@@ -54,18 +54,19 @@ sha256_of() { /usr/bin/shasum -a 256 "$1" | cut -d' ' -f1; }
 # guest-controlled text never reaches the terminal raw
 sanitize() { LC_ALL=C tr -cd '\11\12\15\40-\176'; }
 
-# --- pid files (CLI-owned): a pid counts only if it still runs the expected kit binary -------
+# --- pid files: a unit counts as alive only if (1) machine/<unit>.pid (the $! recorded by the
+# CLI) equals run/<unit>.pid (written by the unit itself inside its sandbox, with the kernel boot
+# time, so a pid left over from before a reboot is never mistaken for a live unit), and (2) the
+# pid still exists. No `ps`: it cannot be executed inside a Seatbelt sandbox.
+boot_time() { /usr/sbin/sysctl -n kern.boottime 2>/dev/null | sed -n 's/.*sec = \([0-9]*\).*/\1/p'; }
 pid_of() { cat "$MACHINE/$1.pid" 2>/dev/null; }
-pid_alive() { # <name> ; name = krunkit | gvproxy | helper | forwarder
-  local pid bin cmd; pid="$(pid_of "$1")"; [[ -n "$pid" ]] || return 1
-  case "$1" in helper|forwarder) bin="$BIN/virtgpu-helper";; *) bin="$BIN/$1";; esac
-  kill -0 "$pid" 2>/dev/null || return 1
-  # the pid keeps its identity through the exec chain: ggml-virt start <unit> -> sandbox-exec
-  # -> ggml-virt --inner start_<unit> -> the kit binary. Accept every stage, nothing else.
-  cmd="$(ps -o command= -p "$pid" 2>/dev/null)"
-  [[ "$cmd" == *"$bin"* || "$cmd" == *"$VIRTGPU_CLI start $1"* || "$cmd" == *"$VIRTGPU_CLI --inner start_$1"* || "$cmd" == *"sandbox-exec -f "*"/$1.sb "* ]]
+pid_alive() { # <unit> ; unit = krunkit | gvproxy | helper | forwarder
+  local pid inner; pid="$(pid_of "$1")"; [[ -n "$pid" ]] || return 1
+  read -r inner boot < "$RUN/$1.pid" 2>/dev/null || return 1
+  [[ "$inner" == "$pid" && "$boot" == "$(boot_time)" ]] || return 1
+  kill -0 "$pid" 2>/dev/null
 }
-kill_pid() { # <name> [signal]
+kill_pid() { # <unit> [signal]
   local pid; pid_alive "$1" || { rm -f "${MACHINE:?}/$1.pid"; return 0; }
   pid="$(pid_of "$1")"; kill "-${2:-TERM}" "$pid" 2>/dev/null || true
 }

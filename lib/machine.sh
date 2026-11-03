@@ -110,7 +110,6 @@ start_gvproxy() {
   exec "$BIN/gvproxy" \
     --listen "unix://$GV_API_SOCK" \
     --listen-vfkit "unixgram://$NET_SOCK" \
-    --pid-file "$RUN/gvproxy.pid" \
     --api-token-file "$GV_TOKEN" \
     --ssh-port -1 \
     --forward-sock "$PODMAN_SOCK" --forward-dest /run/user/1000/podman/podman.sock \
@@ -148,8 +147,7 @@ start_krunkit() { # [first-boot]
     --device "virtio-serial,logFilePath=$LOGS/console.log" \
     ${extra[@]+"${extra[@]}"} \
     --restful-uri "unix://$KRUN_SOCK" \
-    --log-file "$LOGS/krunkit.log" \
-    --pidfile "$RUN/krunkit.pid"
+    --log-file "$LOGS/krunkit.log"
 }
 
 wait_for_socket() { local i n="${2:-50}"; for i in $(seq 1 "$n"); do [[ -S "$1" ]] && return 0; sleep 0.1; done; return 1; }   # <socket> [tenths-of-seconds]
