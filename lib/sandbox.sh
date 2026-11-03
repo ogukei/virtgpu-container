@@ -16,7 +16,7 @@
 
 # Are we already inside a Seatbelt sandbox (the development envelope)? Nesting is impossible,
 # so applying any profile fails with EPERM; that failure is the test.
-# Is this process inside a Seatbelt sandbox? Used only as a check (inner_guard, tests): applying
+# Is this process inside a Seatbelt sandbox? Used only as a check (inner_guard): applying
 # a trivial profile fails with exactly "sandbox_apply: Operation not permitted" when nested.
 in_sandbox() {
   local err; err="$(/usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>&1 >/dev/null)" && return 1

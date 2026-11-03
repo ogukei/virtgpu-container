@@ -89,8 +89,8 @@ cmd_socket() { echo "unix://$PODMAN_SOCK"; }
 cmd_logs() {
   local name="${1:-console}" f
   case "$name" in
-    console|apir-virgl|apir-ggml|gvproxy|krunkit|krunkit.stderr|helper|forwarder|up) f="$LOGS/$name.log";;
-    *) die "logs: one of console apir-virgl apir-ggml gvproxy krunkit krunkit.stderr helper forwarder up";;
+    console|apir-virgl|apir-ggml|gvproxy|krunkit|krunkit.stderr|helper|forwarder) f="$LOGS/$name.log";;
+    *) die "logs: one of console apir-virgl apir-ggml gvproxy krunkit krunkit.stderr helper forwarder";;
   esac
   [[ -f "$f" ]] || die "no such log yet: $f"
   tail -n "${LINES_:-50}" "$f" | sanitize

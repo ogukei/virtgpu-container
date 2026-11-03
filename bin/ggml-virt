@@ -55,9 +55,7 @@ case "$cmd" in
            inner_guard                     # fail closed: refuse if not actually sandboxed
            source "$VIRTGPU_LIB/machine.sh"
            fn="${1:-}"; shift || true
-           case "$fn" in start_gvproxy|start_helper|start_forwarder|start_krunkit|start_llama_bench) "$fn" "$@";; *) die "--inner: unknown body $fn";; esac;;
-  --profile) # internal: print the generated profile path for <name> (lib/sandbox.sh profile_for)
-           [[ -n "${1:-}" ]] || die "--profile <name>"; profile_for "$1";;
+           case "$fn" in start_gvproxy|start_helper|start_forwarder|start_krunkit) "$fn" "$@";; *) die "--inner: unknown body $fn";; esac;;
   help|-h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
   *) die "unknown command: $cmd (try: ggml-virt help)";;
 esac

@@ -48,7 +48,10 @@ bench() {
   local PP="${PP:-512}" TG="${TG:-128}" REPS="${REPS:-3}" out; out="$LOGS/bench-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$out"
   local common=(-p "$PP" -n "$TG" -r "$REPS" -ngl 99 -o json)
   log "[1/2] native Metal: $BIN/llama-bench"
-  ( sandboxed llama-bench.sb start_llama_bench "$gguf" "$out/native.json" "${common[@]}" ) || { tail -5 "$out/native.json.err" >&2; die "native bench failed (run from an unsandboxed shell: Seatbelt cannot be nested)"; }
+  # the native run under kit.sb + the llama-bench fragment (developer tool: sandbox-exec written out here)
+  /usr/bin/sandbox-exec -f "$(profile_for llama-bench.sb)" -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" \
+    "$BIN/llama-bench" -m "$gguf" "${common[@]}" > "$out/native.json" 2> "$out/native.err" \
+    || { tail -5 "$out/native.err" >&2; die "native bench failed (run from an unsandboxed shell: Seatbelt cannot be nested)"; }
   log "[2/2] VirtGPU (container -> host Metal) via $cli"
   "$cli" run --rm --device /dev/dri -v "$(dirname "$vm_gguf")":/models:ro --entrypoint llama-bench "${GUEST_IMAGE_TAG:-localhost/llama-cpp-virtgpu:latest}" \
     -m "/models/$(basename "$gguf")" "${common[@]}" > "$out/virtgpu.json" 2> "$out/virtgpu.err" || { tail -20 "$out/virtgpu.err" >&2; die "container bench failed"; }

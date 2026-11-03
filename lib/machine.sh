@@ -152,12 +152,6 @@ start_krunkit() { # [first-boot]
     --pidfile "$RUN/krunkit.pid"
 }
 
-start_llama_bench() { # <gguf> <out.json> <args...>   (developer benchmark, dev/bench.sh)
-  local gguf="$1" out="$2"; shift 2
-  exec > "$out" 2> "$out.err"
-  exec "$BIN/llama-bench" -m "$gguf" "$@"
-}
-
 wait_for_socket() { local i; for i in $(seq 1 50); do [[ -S "$1" ]] && return 0; sleep 0.1; done; return 1; }
 
 wait_for_vm() {
@@ -218,7 +212,7 @@ autoload_guest_image() {
   DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" "$cli" load -i "$archive" >/dev/null 2>&1 || warn "could not load the guest image"
 }
 
-rotate_logs() { local l; for l in gvproxy krunkit krunkit.stderr helper forwarder console up; do [[ -s "$LOGS/$l.log" ]] && mv -f "$LOGS/$l.log" "$LOGS/$l.log.1"; done; :; }
+rotate_logs() { local l; for l in gvproxy krunkit krunkit.stderr helper forwarder console; do [[ -s "$LOGS/$l.log" ]] && mv -f "$LOGS/$l.log" "$LOGS/$l.log.1"; done; :; }
 
 up_lock() { mkdir "$MACHINE/.up.lock" 2>/dev/null || die "another ggml-virt up is running (or remove $MACHINE/.up.lock)"; trap 'rmdir "$MACHINE/.up.lock" 2>/dev/null' EXIT; }
 

@@ -112,7 +112,7 @@ log stream --predicate 'eventMessage CONTAINS "virtgpu-kit"' --style compact
 
 Everything is pinned in `VERSIONS` (llama.cpp commit, virglrenderer commit, libkrun / krunkit tags,
 EDK2 firmware hash, MoltenVK / libepoxy versions, gvproxy hash, FCOS release + hash). `manifest.json`
-in the bundle lists the SHA-256 of every file; `ggml-virt status` re-checks it.
+in the bundle lists the SHA-256 of every file and the release tag.
 
 ## Developers
 
