@@ -52,6 +52,7 @@ case "$cmd" in
              *) die "start: one of gvproxy helper krunkit forwarder";;
            esac;;
   --inner) # we are INSIDE sandbox-exec now: run the process body (ends with exec of the kit binary)
+           inner_guard                     # fail closed: refuse if not actually sandboxed
            source "$VIRTGPU_LIB/machine.sh"
            fn="${1:-}"; shift || true
            case "$fn" in start_gvproxy|start_helper|start_forwarder|start_krunkit|start_llama_bench) "$fn" "$@";; *) die "--inner: unknown body $fn";; esac;;

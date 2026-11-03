@@ -16,9 +16,13 @@
 
 # Are we already inside a Seatbelt sandbox (the development envelope)? Nesting is impossible,
 # so applying any profile fails with EPERM; that failure is the test.
+# Are we inside a Seatbelt sandbox already? Nesting is impossible, so applying a trivial profile
+# fails with exactly "sandbox_apply: Operation not permitted"; only that message counts. Any other
+# outcome (success, missing tool, other error) means "not sandboxed".
 in_sandbox() {
   if [[ -z "${IN_SANDBOX_CACHED:-}" ]]; then
-    if /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>/dev/null; then IN_SANDBOX_CACHED=0; else IN_SANDBOX_CACHED=1; fi
+    local err; err="$(/usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>&1 >/dev/null)" && IN_SANDBOX_CACHED=0 \
+      || { [[ "$err" == *"sandbox_apply: Operation not permitted"* ]] && IN_SANDBOX_CACHED=1 || IN_SANDBOX_CACHED=0; }
   fi
   [[ "$IN_SANDBOX_CACHED" == 1 ]]
 }
@@ -51,16 +55,27 @@ ancestors() { # print the ancestor directories of <path> below "/" (e.g. /Users 
 sandboxed() {
   local name="$1"; shift
   export VIRTGPU_INNER=1
-  if [[ -n "${VIRTGPU_NO_SANDBOX:-}" ]]; then
-    warn "VIRTGPU_NO_SANDBOX set: starting $1 without a sandbox"
-    exec "$VIRTGPU_CLI" --inner "$@"
+  # Exactly two ways to run a body without sandbox-exec, both explicit, nothing inferred:
+  if [[ "${VIRTGPU_NO_SANDBOX:-}" == 1 ]]; then                       # (a) debugging switch
+    warn "VIRTGPU_NO_SANDBOX=1: starting $1 WITHOUT a sandbox"
+    VIRTGPU_INNER_UNSANDBOXED=1 exec "$VIRTGPU_CLI" --inner "$@"
   fi
-  if in_sandbox; then   # development envelope: this session is already sandboxed, nesting is impossible
-    exec "$VIRTGPU_CLI" --inner "$@"
+  if [[ "${VIRTGPU_SANDBOX:-}" == dev ]] && in_sandbox; then          # (b) the development envelope
+    VIRTGPU_INNER_UNSANDBOXED=1 exec "$VIRTGPU_CLI" --inner "$@"       #     (already sandboxed; nesting is impossible)
   fi
+  # Everything else: apply the profile, or fail. sandbox-exec exits non-zero if it cannot apply it.
   exec /usr/bin/sandbox-exec -f "$(profile_for "$name")" \
     -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" \
     "$VIRTGPU_CLI" --inner "$@"
+}
+
+# inner_guard: called by `ggml-virt --inner` before running a body. Refuses to run a body that did
+# not come through sandboxed() or that is not actually sandboxed (unless sandboxed() itself chose
+# one of the two explicit unsandboxed paths above).
+inner_guard() {
+  [[ "${VIRTGPU_INNER:-}" == 1 ]] || die "--inner is started by sandboxed() only"
+  if [[ "${VIRTGPU_INNER_UNSANDBOXED:-}" == 1 ]]; then return 0; fi
+  IN_SANDBOX_CACHED=""; in_sandbox || die "--inner: not inside a sandbox; refusing to run the process body"
 }
 
 # launch <unit> [args]: `ggml-virt start <unit>` in the background (the dispatcher pairs each unit

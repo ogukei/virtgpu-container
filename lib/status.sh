@@ -14,7 +14,7 @@ cmd_status() {
     echo "ports  : $(curl -s --unix-socket "$GV_API_SOCK" http://gvproxy/services/forwarder/all 2>/dev/null | grep -o '"local":"[^"]*","remote":"[^"]*"' | sed 's/"local":"//; s/","remote":"/ -> /; s/"$//' | tr '\n' ' ')"
   fi
   while read -r n d; do echo "share  : /mnt/$n <- $d (ro)"; done < <(read_shares)
-  echo "sandbox: $(if in_sandbox; then echo "inside an envelope (kit processes inherit it)"; elif [[ -n "${VIRTGPU_NO_SANDBOX:-}" ]]; then echo "DISABLED (VIRTGPU_NO_SANDBOX)"; else echo "kit.sb per process"; fi)"
+  echo "sandbox: $(if [[ "${VIRTGPU_NO_SANDBOX:-}" == 1 ]]; then echo "DISABLED (VIRTGPU_NO_SANDBOX=1)"; elif [[ "${VIRTGPU_SANDBOX:-}" == dev ]] && in_sandbox; then echo "development envelope (kit processes inherit it)"; else echo "kit.sb per process"; fi)"
   echo "pins   : llama.cpp ${LLAMA_CPP_COMMIT:0:8}  virgl ${VIRGL_COMMIT:0:8}  libkrun ${LIBKRUN_TAG:-?}  krunkit ${KRUNKIT_TAG:-?}  FCOS ${FCOS_RELEASE:-?}"
   if [[ -n "${FCOS_RELEASE:-}" ]]; then
     local d="${FCOS_RELEASE%%.*}.$(echo "$FCOS_RELEASE" | cut -d. -f2)"; local ymd="${d#*.}"
