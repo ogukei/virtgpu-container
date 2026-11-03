@@ -4,7 +4,7 @@
 #   QUANT=Q8_0 ./get-qwen3.8-27b.sh -> Q8_0  (~29 GB)
 #   QUANT=Q4_K_M ./get-qwen3.8-27b.sh
 # Requires: pip install -U huggingface_hub   (provides the `hf` CLI)
-source "$(dirname "$0")/../host/env.sh"
+source "$(dirname "$0")/env.sh"
 
 REPO="${REPO:-unsloth/Qwen3.8-27B-GGUF}"
 QUANT="${QUANT:-Q6_K}"

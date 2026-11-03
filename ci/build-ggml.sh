@@ -4,7 +4,7 @@
 #   - libggml-metal.dylib            (loaded by the above; does the real work on the GPU)
 #   - llama-bench / llama-server     (native, for the bare-metal baseline)
 # Pinned to $LLAMA_CPP_COMMIT so it matches the guest image byte-for-byte.
-source "$(dirname "$0")/env.sh"
+source "$(dirname "$0")/../lib/env.sh"
 require_macos
 
 checkout_ref "$LLAMA_SRC" "$LLAMA_CPP_REPO" "master" "$LLAMA_CPP_COMMIT"

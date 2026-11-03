@@ -4,7 +4,7 @@
 #   ./bench.sh                      # uses the Qwen3.8-27B file from models/kit.env
 #   MODEL_GGUF=/path/x.gguf ./bench.sh
 #   PP=512 TG=128 REPS=3 ./bench.sh
-source "$(dirname "$0")/../host/env.sh"
+source "$(dirname "$0")/env.sh"
 export CONTAINERS_MACHINE_PROVIDER=libkrun
 
 PP="${PP:-512}"; TG="${TG:-128}"; REPS="${REPS:-3}"

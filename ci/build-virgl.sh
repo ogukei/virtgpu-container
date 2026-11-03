@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build virglrenderer with the APIR (API Remoting) component for macOS/krunkit.
 # Source: kpouget's fork, branch main-macos (carries slp's macOS fixes + the APIR MR 1590 patchset).
-source "$(dirname "$0")/env.sh"
+source "$(dirname "$0")/../lib/env.sh"
 require_macos
 
 checkout_ref "$VIRGL_SRC" "$VIRGL_REPO" "$VIRGL_BRANCH" "$VIRGL_COMMIT"
