@@ -1,0 +1,6 @@
+;; krunkit.sb — fragment appended to kit.sb for the VMM process. krunkit holds the VM, so it is the
+;; process most exposed to guest input (virglrenderer / APIR). It needs no network of its own:
+;; all guest traffic goes through the unixgram socket to gvproxy.
+(deny network-outbound (remote ip "*:*") (with message "virtgpu-kit-krunkit-net"))
+(deny network-inbound (with message "virtgpu-kit-krunkit-net"))
+(deny network-bind (local ip "*:*") (with message "virtgpu-kit-krunkit-net"))
