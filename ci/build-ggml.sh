@@ -28,10 +28,10 @@ cmake -S "$LLAMA_SRC" -B "$LLAMA_BUILD" -G Ninja \
 
 cmake --build "$LLAMA_BUILD" --parallel "$JOBS" --target ggml-virtgpu-backend ggml-metal llama-bench
 
-# The configure step fetched venus_hw.h without URL_HASH; pin it here.
-VENUS_HW="$(find "$LLAMA_SRC/ggml/src/ggml-virtgpu" "$LLAMA_BUILD" -name venus_hw.h -print -quit)"
-[[ -n "$VENUS_HW" ]] || die "venus_hw.h not found after configure"
-sha256_check "$VENUS_HW" "$VENUS_HW_H_SHA256"
+# venus_hw.h is only fetched for the guest frontend (not built here); the guest image build
+# pins its hash (guest/Containerfile). If a backend-only build ever fetches it, check it too.
+VENUS_HW="$(find "$LLAMA_SRC/ggml/src/ggml-virtgpu" "$LLAMA_BUILD" -name venus_hw.h -print -quit 2>/dev/null || true)"
+[[ -z "$VENUS_HW" ]] || sha256_check "$VENUS_HW" "$VENUS_HW_H_SHA256"
 
 for f in libggml-virtgpu-backend.dylib libggml-metal.dylib libggml-base.dylib libggml.dylib libggml-cpu.dylib libllama.dylib llama-bench; do
   [[ -e "$LLAMA_BUILD/bin/$f" ]] || die "expected build output missing: $LLAMA_BUILD/bin/$f"

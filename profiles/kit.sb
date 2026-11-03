@@ -1,0 +1,124 @@
+;; kit.sb — base Seatbelt profile for the processes `virtgpu` starts (krunkit, gvproxy,
+;; virtgpu-helper, llama-bench). Deny-default allowlist, narrower than dev.sb and nested inside it
+;; on the development Mac. Per-process files (krunkit.sb, gvproxy.sb, helper.sb, llama-bench.sb)
+;; override this one when present; until they exist this profile is the union they need.
+;;
+;; Parameters (passed by lib/common.sh sandboxed()):
+;;   BUNDLE  the release directory (read + map-executable only)
+;;   STATE   the state directory (the only writable place)
+;;   MODELS  the models directory (read only, shared read-only with the VM)
+;;
+;; Derivation: log stream --predicate 'eventMessage CONTAINS "virtgpu-kit"' --style compact
+;; mach-lookup / iokit-open are enumerated; add names from the violation log, never a wildcard.
+
+(version 1)
+(deny default (with message "virtgpu-kit"))
+
+;; ---- processes ---------------------------------------------------------------------------
+(allow process-exec* (subpath (param "BUNDLE")) (subpath "/usr/bin") (subpath "/bin"))
+(allow process-fork)
+(allow process-info* (target same-sandbox))
+(allow signal (target same-sandbox))
+(allow sysctl-read)
+(allow user-preference-read)
+(allow ipc-posix-shm)
+(allow ipc-posix-sem)
+
+;; ---- Mach services (enumerated) ---------------------------------------------------------
+(allow mach-lookup
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.logd")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.opendirectoryd.membership")
+  (global-name "com.apple.bsd.dirhelper")
+  (global-name "com.apple.securityd.xpc")
+  (global-name "com.apple.SecurityServer")
+  (global-name "com.apple.trustd")
+  (global-name "com.apple.trustd.agent")
+  (global-name "com.apple.PowerManagement.control")
+  ;; Metal
+  (global-name "com.apple.MTLCompilerService")
+  (global-name "com.apple.gpumemd.source")
+  ;; networking (gvproxy, ssh forwarding)
+  (global-name "com.apple.SystemConfiguration.configd")
+  (global-name "com.apple.SystemConfiguration.DNSConfiguration")
+  (global-name "com.apple.SystemConfiguration.NetworkInformation")
+  (global-name "com.apple.networkd")
+  (global-name "com.apple.nehelper")
+  (global-name "com.apple.dnssd.service")
+  (global-name "com.apple.mDNSResponder")
+)
+
+;; ---- IOKit: GPU and Hypervisor only -------------------------------------------------------
+(allow iokit-get-properties)
+(allow iokit-open
+  (iokit-registry-entry-class "AGXDeviceUserClient")
+  (iokit-registry-entry-class "AGXSharedUserClient")
+  (iokit-registry-entry-class "IOGPUDeviceUserClient")
+  (iokit-registry-entry-class "IOSurfaceRootUserClient")
+  (iokit-registry-entry-class "RootDomainUserClient")
+  (iokit-user-client-class "IOSurfaceSendRight")
+  (iokit-user-client-class "AGXDeviceUserClient")
+  (iokit-user-client-class "AGXSharedUserClient")
+  (iokit-user-client-class "IOGPUDeviceUserClient")
+)
+
+;; ---- sockets -------------------------------------------------------------------------------
+(allow system-socket (require-all (socket-domain AF_SYSTEM) (socket-protocol 2)))
+(allow system-socket (socket-domain AF_UNIX))
+
+;; ---- file read: system + bundle + state + models --------------------------------------------
+(allow file-read-data (literal "/"))
+(allow file-read-metadata)
+(allow file-read*
+  (subpath "/System")
+  (subpath "/usr")
+  (subpath "/bin")
+  (subpath "/Library/Apple")
+  (subpath "/Library/Preferences")
+  (subpath "/private/etc")
+  (subpath "/private/var/db/timezone")
+  (subpath "/private/var/db/dyld")
+  (subpath "/private/var/db/mds")
+  (subpath "/private/var/select")
+  (subpath "/private/preboot")
+  (subpath "/System/Volumes/Preboot")
+  (subpath "/System/Cryptexes")
+  (subpath "/dev")
+)
+(allow file-map-executable
+  (subpath "/System")
+  (subpath "/usr/lib")
+  (subpath "/Library/Apple")
+  (subpath "/private/var/db/dyld")
+  (subpath "/System/Cryptexes")
+  (subpath (param "BUNDLE"))
+)
+(deny file-read* (subpath "/Users") (with message "virtgpu-kit-home"))
+(deny file-read-metadata (subpath "/Users") (with message "virtgpu-kit-home"))
+(allow file-read* (subpath (param "BUNDLE")))
+(allow file-read* (subpath (param "STATE")))
+(allow file-read* (subpath (param "MODELS")))
+
+;; ---- file write: state only (+ per-user caches for the Metal compiler) ----------------------
+(allow file-write* (subpath (param "STATE")))
+(deny file-write* (subpath (param "MODELS")) (with message "virtgpu-kit-models"))
+(allow file-read* file-write* (subpath "/private/var/folders"))
+(allow file-write-data (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))
+(allow file-ioctl
+  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom")
+  (literal "/dev/dtracehelper") (literal "/dev/tty")
+)
+
+;; ---- network -------------------------------------------------------------------------------
+;; gvproxy is the only process that needs the outside; until per-process profiles exist this
+;; base allows outbound for all. bind/inbound: loopback only. unix sockets: state only.
+(allow network-outbound (remote ip "*:*"))
+(allow network-bind (local ip "localhost:*"))
+(allow network-inbound (local ip "localhost:*"))
+(allow network-bind (local unix-socket (subpath (param "STATE"))))
+(allow network-outbound (remote unix-socket (subpath (param "STATE"))))
+
+(deny lsopen (with message "virtgpu-kit-lsopen"))
+(deny appleevent-send (with message "virtgpu-kit-appleevent"))

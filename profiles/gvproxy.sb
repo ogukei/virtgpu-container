@@ -1,0 +1,6 @@
+;; gvproxy.sb — kit.sb plus: VM -> host loopback is denied by default (the guest can otherwise
+;; reach services bound to 127.0.0.1 on the Mac through gvproxy's NAT, host.containers.internal).
+;; Re-allow specific ports here if a workload needs them.
+(version 1)
+(import "kit.sb")
+(deny network-outbound (remote ip "localhost:*") (with message "virtgpu-kit-loopback"))

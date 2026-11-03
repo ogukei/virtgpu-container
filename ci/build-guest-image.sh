@@ -11,6 +11,7 @@ podman build \
   --build-arg LLAMA_CPP_REPO="$LLAMA_CPP_REPO" \
   --build-arg LLAMA_CPP_COMMIT="$LLAMA_CPP_COMMIT" \
   --build-arg JOBS="$JOBS" \
+  --build-arg VENUS_HW_H_SHA256="$VENUS_HW_H_SHA256" \
   --tag "$GUEST_IMAGE_TAG" \
   "$ROOT/guest"
 IN_IMAGE="$(podman run --rm --entrypoint cat "$GUEST_IMAGE_TAG" /opt/llama.cpp/COMMIT)"

@@ -1,47 +1,39 @@
-#!/usr/bin/env bash
-# Side-by-side llama-bench: host-native Metal vs. container via VirtGPU, same model, same commit.
-# The ratio (virtgpu / native) is the number worth publishing.
-#   ./bench.sh                      # uses the Qwen3.8-27B file from models/kit.env
-#   MODEL_GGUF=/path/x.gguf ./bench.sh
-#   PP=512 TG=128 REPS=3 ./bench.sh
-source "$(dirname "$0")/env.sh"
-export CONTAINERS_MACHINE_PROVIDER=libkrun
+# shellcheck shell=bash
+# virtgpu bench [gguf]: native llama-bench (host Metal) vs. the guest container through VirtGPU,
+# same model, same llama.cpp commit. Prints both JSON results' paths; the ratio is computed from
+# avg_ts with awk (no python on a stock Mac).
+container_cli() {
+  if command -v podman >/dev/null; then echo podman; elif command -v docker >/dev/null; then echo docker; else die "need podman or docker in PATH (eval \"\$(virtgpu env)\")"; fi
+}
 
-PP="${PP:-512}"; TG="${TG:-128}"; REPS="${REPS:-3}"
-if [[ -z "${MODEL_GGUF:-}" ]]; then
-  source "$MODELS_DIR/qwen3.8-27b/kit.env" 2>/dev/null || die "no model; set MODEL_GGUF or run models/get-qwen3.8-27b.sh"
-fi
-[[ -f "$MODEL_GGUF" ]] || die "model missing: $MODEL_GGUF"
-NATIVE_BENCH="$LLAMA_MAC_BUILD/bin/llama-bench"
-[[ -x "$NATIVE_BENCH" ]] || die "host llama-bench missing (host/10-build-llama-host.sh)"
+ensure_guest_image() {
+  local cli="$1" tag="${GUEST_IMAGE_TAG:-localhost/llama-cpp-virtgpu:latest}"
+  if "$cli" image exists "$tag" 2>/dev/null || "$cli" image inspect "$tag" >/dev/null 2>&1; then return; fi
+  local archive="$VIRTGPU_BUNDLE/guest-image.oci.tar"
+  [[ -f "$archive" ]] || die "guest image archive missing: $archive (virtgpu fetch <tag>)"
+  log "loading guest image into the VM ($cli load)"
+  "$cli" load -i "$archive" >/dev/null
+}
 
-OUT="$KIT_LOG/bench-$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$OUT"
-COMMON=(-m "$MODEL_GGUF" -p "$PP" -n "$TG" -r "$REPS" -ngl 99 -o json)
-
-log "[1/2] native Metal (host)"
-"$NATIVE_BENCH" "${COMMON[@]}" > "$OUT/native.json" 2> "$OUT/native.err"
-
-log "[2/2] VirtGPU (container -> host Metal)"
-podman run --rm --device /dev/dri --security-opt label=disable --cgroupns host --user root:root \
-  -v "$MODELS_DIR:$MODELS_DIR:ro" --entrypoint llama-bench "$GUEST_IMAGE_TAG" \
-  "${COMMON[@]}" > "$OUT/virtgpu.json" 2> "$OUT/virtgpu.err"
-
-python3 - "$OUT" <<'PY'
-import json, sys, pathlib
-out = pathlib.Path(sys.argv[1])
-def load(p):
-    d = json.loads(p.read_text())
-    return {r["test"] if "test" in r else f'{"pp" if r.get("n_prompt") else "tg"}{r.get("n_prompt") or r.get("n_gen")}': r for r in d}
-try:
-    nat, vg = load(out/"native.json"), load(out/"virtgpu.json")
-except Exception as e:
-    print("could not parse results:", e); print((out/"virtgpu.err").read_text()[-2000:]); sys.exit(1)
-first = next(iter(nat.values()))
-print(f"\nmodel: {first.get('model_filename','?')}  backend(native)={first.get('backends','?')}  backend(vm)={next(iter(vg.values())).get('backends','?')}")
-print(f"{'test':<8}{'native t/s':>14}{'virtgpu t/s':>14}{'ratio':>8}")
-for k in nat:
-    a = nat[k]["avg_ts"]; b = vg.get(k, {}).get("avg_ts", float('nan'))
-    print(f"{k:<8}{a:>14.2f}{b:>14.2f}{b/a:>8.2f}")
-print(f"\nraw: {out}/")
-PY
+cmd_bench() {
+  local gguf="${1:-}"; [[ -n "$gguf" ]] || gguf="$(ls "$MODELS"/*.gguf 2>/dev/null | head -1)"
+  [[ -f "$gguf" ]] || die "no model (virtgpu model <url> <sha256>)"
+  [[ "$gguf" == "$MODELS"/* ]] || die "model must live under $MODELS (shared read-only with the VM)"
+  local cli; cli="$(container_cli)"
+  export CONTAINER_HOST="unix://$PODMAN_SOCK" DOCKER_HOST="unix://$PODMAN_SOCK"
+  ensure_guest_image "$cli"
+  local PP="${PP:-512}" TG="${TG:-128}" REPS="${REPS:-3}" out; out="$LOGS/bench-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$out"
+  local common=(-p "$PP" -n "$TG" -r "$REPS" -ngl 99 -o json)
+  log "[1/2] native Metal: $BIN/llama-bench"
+  sandboxed llama-bench.sb "$BIN/llama-bench" -m "$gguf" "${common[@]}" > "$out/native.json" 2> "$out/native.err"
+  log "[2/2] VirtGPU (container -> host Metal) via $cli"
+  "$cli" run --rm --device /dev/dri -v /var/mnt/models:/models:ro --entrypoint llama-bench "${GUEST_IMAGE_TAG:-localhost/llama-cpp-virtgpu:latest}" \
+    -m "/models/$(basename "$gguf")" "${common[@]}" > "$out/virtgpu.json" 2> "$out/virtgpu.err" || { tail -20 "$out/virtgpu.err" >&2; die "container bench failed"; }
+  # crude but dependency-free: pull "avg_ts" values in order (pp then tg) from both files
+  local nat vg; nat=($(grep -o '"avg_ts": *[0-9.]*' "$out/native.json" | awk '{print $2}')); vg=($(grep -o '"avg_ts": *[0-9.]*' "$out/virtgpu.json" | awk '{print $2}'))
+  printf '%-8s %14s %14s %8s\n' test native virtgpu ratio
+  local i; for i in "${!nat[@]}"; do
+    printf '%-8s %14.2f %14.2f %8.2f\n' "$([[ $i -eq 0 ]] && echo "pp$PP" || echo "tg$TG")" "${nat[$i]}" "${vg[$i]:-0}" "$(awk -v a="${nat[$i]}" -v b="${vg[$i]:-0}" 'BEGIN{printf "%.3f", (a>0)?b/a:0}')"
+  done
+  log "raw results: $out/"
+}

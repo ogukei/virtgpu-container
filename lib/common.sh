@@ -1,0 +1,61 @@
+# shellcheck shell=bash
+# Shared definitions for the virtgpu CLI. Sourced by bin/virtgpu; do not execute.
+set -euo pipefail
+
+: "${VIRTGPU_BUNDLE:?}"
+# --- state directory ------------------------------------------------------------------------
+# dev Mac (sb-login sets HOME=/Users/agent/virtgpu, VIRTGPU_SANDBOX=dev): $HOME/state
+# otherwise: ~/Library/Application Support/ggml-virt (phase 2). VIRTGPU_STATE overrides.
+if [[ -n "${VIRTGPU_STATE:-}" ]]; then STATE="$VIRTGPU_STATE"
+elif [[ "${VIRTGPU_SANDBOX:-}" == "dev" ]]; then STATE="$HOME/state"
+else STATE="$HOME/Library/Application Support/ggml-virt"; fi
+KITDIR="$(dirname "$STATE")"              # /Users/agent/virtgpu on the dev Mac
+RELEASES="${VIRTGPU_RELEASES:-$KITDIR/releases}"
+MACHINE="$STATE/machine"; MODELS="$STATE/models"; SECRETS="$STATE/secrets"; LOGS="$STATE/log"; TMPD="$STATE/tmp"
+mkdir -p "$MACHINE" "$MODELS" "$SECRETS" "$LOGS" "$TMPD"; chmod 700 "$STATE" "$MACHINE" "$SECRETS" 2>/dev/null || true
+export TMPDIR="$TMPD"
+
+GH_REPO="${VIRTGPU_GH_REPO:-ogukei/ggml-virt}"
+PAT_FILE="$SECRETS/github-pat"
+
+# bundle contents
+BIN="$VIRTGPU_BUNDLE/bin"; LIB="$VIRTGPU_BUNDLE/lib"; SHARE="$VIRTGPU_BUNDLE/share"; PROFILES="$VIRTGPU_BUNDLE/profiles"
+[[ -f "$VIRTGPU_BUNDLE/VERSIONS" ]] && source "$VIRTGPU_BUNDLE/VERSIONS"
+
+# machine files
+FCOS_RAW="$MACHINE/fcos.raw"; IGN="$MACHINE/ignition.json"; IGN_SOCK="$MACHINE/ignition.sock"
+NET_SOCK="$MACHINE/net.sock"; GV_API_SOCK="$MACHINE/gvproxy.sock"; PODMAN_SOCK="$MACHINE/podman.sock"; KRUN_SOCK="$MACHINE/krunkit.sock"
+SSH_KEY="$MACHINE/id_ed25519"; KNOWN_HOSTS="$MACHINE/known_hosts"; SSH_PORT_FILE="$MACHINE/ssh-port"
+GV_TOKEN="$SECRETS/gvproxy-token"
+VM_MAC="5a:94:ef:e4:0f:ee"       # gvproxy's built-in DHCP lease -> 192.168.127.2
+VM_IP="192.168.127.2"
+
+log()  { printf '\033[1;34m[virtgpu]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[virtgpu]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[virtgpu]\033[0m %s\n' "$*" >&2; exit 1; }
+sha256_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
+ssh_port() { cat "$SSH_PORT_FILE" 2>/dev/null || echo "${VIRTGPU_SSH_PORT:-2222}"; }
+pid_alive() { [[ -f "$1" ]] && kill -0 "$(cat "$1")" 2>/dev/null; }
+
+# Seatbelt wrapper for kit processes. VIRTGPU_NO_SANDBOX=1 disables (derivation / debugging).
+sandboxed() { # <profile-name> <command...>
+  local prof="$PROFILES/$1"; shift
+  [[ -f "$prof" ]] || prof="$PROFILES/kit.sb"      # per-process profiles are optional; kit.sb is the base
+  if [[ -n "${VIRTGPU_NO_SANDBOX:-}" || ! -f "$prof" ]]; then "$@"; return; fi
+  ( cd "$PROFILES" && /usr/bin/sandbox-exec -f "$prof" -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" "$@" )   # cd: (import "kit.sb") is relative
+}
+
+cmd_env() {
+  echo "export CONTAINER_HOST=unix://$PODMAN_SOCK"
+  echo "export DOCKER_HOST=unix://$PODMAN_SOCK"
+}
+
+cmd_logs() {
+  local name="${1:-console}" f
+  case "$name" in
+    console) f="$LOGS/console.log";; apir-virgl) f="$LOGS/apir-virgl.log";; apir-ggml) f="$LOGS/apir-ggml.log";;
+    gvproxy|krunkit|helper) f="$LOGS/$name.log";; *) f="$LOGS/$name";;
+  esac
+  [[ -f "$f" ]] || die "no such log: $f"
+  tail -n "${LINES_:-50}" "$f"
+}

@@ -2,7 +2,7 @@
 # Inside the VM, llama.cpp sees a "ggml-virtgpu" device; every GGML op is forwarded over
 # virtio-gpu to the host, where libggml-virtgpu-backend -> libggml-metal runs it on the Apple GPU.
 #
-# Build with guest/build-image.sh (passes the pinned commit from ../VERSIONS).
+# Built by ci/build-guest-image.sh (passes the pins from ../VERSIONS).
 ARG GUEST_BASE_IMAGE=quay.io/fedora/fedora:43
 FROM ${GUEST_BASE_IMAGE} AS build
 USER 0
@@ -10,6 +10,8 @@ USER 0
 ARG LLAMA_CPP_REPO=https://github.com/ggml-org/llama.cpp.git
 ARG LLAMA_CPP_COMMIT=master
 ARG JOBS=4
+# sha256 of venus_hw.h that the configure step downloads (no URL_HASH upstream); pinned in VERSIONS
+ARG VENUS_HW_H_SHA256=
 
 RUN dnf install -y --setopt=install_weak_deps=False \
       git cmake ninja-build gcc gcc-c++ pkgconf-pkg-config \
@@ -35,6 +37,10 @@ RUN cmake -S src -B build -G Ninja \
       -DLLAMA_BUILD_TOOLS=ON \
       -DLLAMA_BUILD_SERVER=ON \
  && cmake --build build --parallel "${JOBS}" \
+ && if [ -n "${VENUS_HW_H_SHA256}" ]; then \
+      h="$(sha256sum "$(find src/ggml/src/ggml-virtgpu build -name venus_hw.h | head -1)" | cut -d' ' -f1)"; \
+      [ "$h" = "${VENUS_HW_H_SHA256}" ] || { echo "venus_hw.h sha256 $h != ${VENUS_HW_H_SHA256}"; exit 1; }; \
+    fi \
  && cmake --install build --prefix /opt/llama.cpp/dist
 
 # ---------------------------------------------------------------------------------------------
