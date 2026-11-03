@@ -30,9 +30,9 @@ GV_TOKEN="$SECRETS/gvproxy-token"
 VM_MAC="5a:94:ef:e4:0c:ee"       # gvproxy static DHCP lease -> 192.168.127.2 (cmd/gvproxy/config.go)
 VM_IP="192.168.127.2"
 
-log()  { printf '\033[1;34m[virtgpu]\033[0m %s\n' "$*"; }
-warn() { printf '\033[1;33m[virtgpu]\033[0m %s\n' "$*" >&2; }
-die()  { printf '\033[1;31m[virtgpu]\033[0m %s\n' "$*" >&2; exit 1; }
+log()  { printf '\033[1;34m[ggml-virt]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[ggml-virt]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[ggml-virt]\033[0m %s\n' "$*" >&2; exit 1; }
 sha256_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
 ssh_port() { cat "$SSH_PORT_FILE" 2>/dev/null || echo "${VIRTGPU_SSH_PORT:-2222}"; }
 pid_alive() { [[ -f "$1" ]] && kill -0 "$(cat "$1")" 2>/dev/null; }
@@ -63,17 +63,10 @@ sandboxed() { # <profile-name> <command...>
   exec /usr/bin/sandbox-exec -f "$prof" -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" "$@"
 }
 
-# Connecting the user's CLI. Nothing here is meant to be eval'ed in the user's shell: the kit
-# either prints a path, runs the user's own CLI with DOCKER_HOST set, or asks the user's docker
-# CLI to create a context (which docker writes into its own configuration).
-cmd_socket() { echo "$PODMAN_SOCK"; }
-
-user_cli() { # <docker|podman>
-  command -v "$1" >/dev/null || die "$1 not found in PATH"
-  echo "$1"
-}
-cmd_docker() { DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" "$(user_cli docker)" "$@"; }
-cmd_podman() { CONTAINER_HOST="unix://$PODMAN_SOCK" DOCKER_HOST="unix://$PODMAN_SOCK" "$(user_cli podman)" "$@"; }
+# Connecting the user's CLI. Nothing here is meant to be eval'ed in the user's shell: `socket`
+# prints a plain URL for DOCKER_HOST, and `context` asks the user's own docker / podman CLI to
+# record the endpoint in its own configuration.
+cmd_socket() { echo "unix://$PODMAN_SOCK"; }
 
 cmd_context() { # register the VM with the user's docker and/or podman CLI under the name ggml-virt
   local name="${1:-ggml-virt}" found=0
@@ -84,7 +77,7 @@ cmd_context() { # register the VM with the user's docker and/or podman CLI under
     else
       docker context create "$name" --description "ggml-virt VM (GPU via VirtGPU)" --docker "host=unix://$PODMAN_SOCK"
     fi
-    log "docker: docker --context $name run --device /dev/dri ...   (or: docker context use $name)"
+    log "docker: docker context use $name   (or per command: docker --context $name ...)"
   fi
   if command -v podman >/dev/null; then
     found=1
@@ -93,7 +86,7 @@ cmd_context() { # register the VM with the user's docker and/or podman CLI under
     else
       podman system connection add "$name" "unix://$PODMAN_SOCK"
     fi
-    log "podman: podman --connection $name run --device /dev/dri ...   (or: podman system connection default $name)"
+    log "podman: podman system connection default $name   (or per command: podman --connection $name ...)"
   fi
   [[ $found -eq 1 ]] || die "neither docker nor podman found in PATH"
 }

@@ -28,7 +28,7 @@ verify_sha_file() { # <file> <file.sha256>
 }
 
 cmd_fetch() { # <tag>
-  local tag="${1:-}"; [[ -n "$tag" ]] || die "usage: virtgpu fetch <tag>"
+  local tag="${1:-}"; [[ -n "$tag" ]] || die "usage: ggml-virt fetch <tag>"
   local dest="$RELEASES/$tag" dl="$TMPD/fetch-$tag" line id name
   mkdir -p "$dl"
   log "release $GH_REPO $tag"

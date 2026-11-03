@@ -29,7 +29,7 @@ cp -R "$STAGING"/lib/libggml-virtgpu-backend*.dylib "$STAGING"/lib/libggml-metal
 cp -L "$BREW_PREFIX/opt/molten-vk/lib/libMoltenVK.dylib" "$BUNDLE/lib/"
 cp -L "$BREW_PREFIX/opt/libepoxy/lib/libepoxy.0.dylib" "$BUNDLE/lib/"
 # kit scripts and profiles
-cp "$ROOT/bin/virtgpu" "$BUNDLE/bin/" 2>/dev/null || warn "bin/virtgpu not present yet"
+cp "$ROOT/bin/ggml-virt" "$BUNDLE/bin/"
 [[ -d "$ROOT/lib" ]] && cp "$ROOT"/lib/*.sh "$BUNDLE/libexec/" 2>/dev/null || true
 cp "$ROOT"/profiles/* "$BUNDLE/profiles/"
 cp "$ROOT/VERSIONS" "$BUNDLE/VERSIONS"

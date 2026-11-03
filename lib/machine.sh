@@ -4,7 +4,7 @@
 # pkg/machine/ignition (linger + user podman.socket, Zincati off, virtiofs with nfs_t context).
 
 require_bundle() {
-  for b in krunkit gvproxy virtgpu-helper; do [[ -x "$BIN/$b" ]] || die "bundle incomplete: $BIN/$b (virtgpu fetch <tag>)"; done
+  for b in krunkit gvproxy virtgpu-helper; do [[ -x "$BIN/$b" ]] || die "bundle incomplete: $BIN/$b (ggml-virt fetch <tag>)"; done
   [[ -f "$SHARE/krunkit/KRUN_EFI.silent.fd" ]] || die "firmware missing: $SHARE/krunkit/KRUN_EFI.silent.fd"
   [[ -f "$LIB/libggml-virtgpu-backend.dylib" && -f "$LIB/libggml-metal.dylib" ]] || die "ggml dylibs missing in $LIB"
 }
@@ -88,7 +88,7 @@ guest_mount_shares() {
 
 prepare_disk() {
   local gz="$MACHINE/fcos-$FCOS_RELEASE.raw.gz"
-  [[ -f "$gz" ]] || die "FCOS image missing: $gz (virtgpu fetch <tag>)"
+  [[ -f "$gz" ]] || die "FCOS image missing: $gz (ggml-virt fetch <tag>)"
   log "expanding FCOS $FCOS_RELEASE to $FCOS_RAW (${MACHINE_DISK_GIB} GiB sparse)"
   gzip -dc "$gz" > "$FCOS_RAW.part"
   dd if=/dev/null of="$FCOS_RAW.part" bs=1 count=0 seek=$(( MACHINE_DISK_GIB * 1024 * 1024 * 1024 )) 2>/dev/null
@@ -172,7 +172,7 @@ vm_ssh() { ssh $(ssh_opts) "core@127.0.0.1" "$@"; }
 
 wait_for_vm() {
   local i
-  log "waiting for ssh on 127.0.0.1:$(ssh_port) (up to 240 s; console: virtgpu logs console)"
+  log "waiting for ssh on 127.0.0.1:$(ssh_port) (up to 240 s; console: ggml-virt logs console)"
   for i in $(seq 1 120); do
     if vm_ssh true 2>/dev/null; then log "VM is up"; return 0; fi
     if ! pid_alive "$MACHINE/krunkit.wrapper.pid"; then
@@ -208,7 +208,7 @@ cmd_up() {
     case "$1" in
       --share) [[ -n "${2:-}" ]] || die "--share needs DIR[:NAME]"; add_share "$2"; shift 2;;
       --share=*) add_share "${1#--share=}"; shift;;
-      -h|--help) echo "usage: virtgpu up [--share DIR[:NAME]]..."; return;;
+      -h|--help) echo "usage: ggml-virt up [--share DIR[:NAME]]..."; return;;
       *) die "up: unknown option $1";;
     esac
   done
@@ -230,7 +230,8 @@ cmd_up() {
   [[ -S "$PODMAN_SOCK" ]] && log "podman API: unix://$PODMAN_SOCK" || warn "podman.sock not forwarded yet (gvproxy log)"
   start_forwarder
   autoload_guest_image
-  log "next: virtgpu context && docker --context ggml-virt run --rm --device /dev/dri -p 8080:8080 ${GUEST_IMAGE_TAG:-<image>} ..."
+  log "API: $(cmd_socket)"
+  log "next: export DOCKER_HOST=\$(ggml-virt socket)   or   ggml-virt context && docker context use ggml-virt"
 }
 
 # the helper runs under a subshell (and, unsandboxed, under sandbox-exec): kill the whole group
@@ -273,7 +274,7 @@ cmd_down() {
 cmd_reset() {
   cmd_down
   rm -f "${FCOS_RAW:?}" "${IGN:?}" "${KNOWN_HOSTS:?}" "$FIRSTBOOT_MARK"
-  log "machine wiped (FCOS download, ssh key and gvproxy token kept); next 'virtgpu up' re-runs Ignition"
+  log "machine wiped (FCOS download, ssh key and gvproxy token kept); next 'ggml-virt up' re-runs Ignition"
 }
 
 cmd_ssh() { require_bundle >/dev/null 2>&1 || true; vm_ssh "$@"; }

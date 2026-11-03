@@ -7,9 +7,9 @@ Status: CI builds the bundle (`v0.0.1-dev.1`); first run on real hardware pendin
 
 ```
 VERSIONS            pinned commits and hashes (sourced by every script)
-bin/virtgpu         single CLI (fetch / up / down / reset / status / ssh / env / bench / logs)
+bin/ggml-virt       single CLI (up / down / status / socket / context; fetch / reset / ssh / logs)
 lib/                CLI implementation (bash)
-helper/             virtgpu-helper (Go): serve-ignition
+helper/             virtgpu-helper (Go): serve-ignition, port-forwarder
 profiles/           Seatbelt profiles (kit.sb) and acceptance tests
 guest/Containerfile guest container image (built in CI)
 ci/                 build scripts run by GitHub Actions
