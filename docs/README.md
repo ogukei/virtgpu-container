@@ -100,7 +100,7 @@ state directory, no access to `secrets/`, reads only the bundle, state and share
 per-process fragment (only gvproxy may use the network; only gvproxy reads its token and ssh key).
 The CLI itself runs unsandboxed but never trusts what those processes could have written: its
 configuration, pid files and generated profiles live in `machine/`, which they cannot write.
-`VIRTGPU_NO_SANDBOX=1` disables the sandbox for debugging (with a warning). Violations:
+There is no switch to run them unsandboxed. Violations:
 
 ```sh
 log stream --predicate 'eventMessage CONTAINS "virtgpu-kit"' --style compact

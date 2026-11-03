@@ -11,20 +11,16 @@
 #
 # Profiles: profiles/kit.sb (deny default) + profiles/<name>.sb fragment + lines computed per run,
 # written to machine/profiles/<name> — a directory the sandboxed processes cannot write.
-# Nesting is impossible (measured: sandbox_apply EPERM), so inside the development envelope the
-# bodies run directly; VIRTGPU_NO_SANDBOX=1 disables the sandbox for debugging, with a warning.
+# There is no way to run a body without the sandbox: sandboxed() applies the profile or fails.
+# (Seatbelt cannot be nested, so `ggml-virt up` must be run from an unsandboxed shell.)
 
 # Are we already inside a Seatbelt sandbox (the development envelope)? Nesting is impossible,
 # so applying any profile fails with EPERM; that failure is the test.
-# Are we inside a Seatbelt sandbox already? Nesting is impossible, so applying a trivial profile
-# fails with exactly "sandbox_apply: Operation not permitted"; only that message counts. Any other
-# outcome (success, missing tool, other error) means "not sandboxed".
+# Is this process inside a Seatbelt sandbox? Used only as a check (inner_guard, tests): applying
+# a trivial profile fails with exactly "sandbox_apply: Operation not permitted" when nested.
 in_sandbox() {
-  if [[ -z "${IN_SANDBOX_CACHED:-}" ]]; then
-    local err; err="$(/usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>&1 >/dev/null)" && IN_SANDBOX_CACHED=0 \
-      || { [[ "$err" == *"sandbox_apply: Operation not permitted"* ]] && IN_SANDBOX_CACHED=1 || IN_SANDBOX_CACHED=0; }
-  fi
-  [[ "$IN_SANDBOX_CACHED" == 1 ]]
+  local err; err="$(/usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>&1 >/dev/null)" && return 1
+  [[ "$err" == *"sandbox_apply: Operation not permitted"* ]]
 }
 
 # Write the profile for <name>: kit.sb + the per-process fragment + lines computed per run
@@ -51,31 +47,20 @@ ancestors() { # print the ancestor directories of <path> below "/" (e.g. /Users 
 # sandboxed <profile-name> <body-function> [args...]
 # Re-enter this CLI under sandbox-exec (`--inner`) and run the body there: the whole function (its
 # log redirection, helper commands and the final exec of the kit binary) lives inside the
-# sandbox. Never returns.
+# sandbox. Never returns; if the profile cannot be applied, sandbox-exec fails and so does the unit.
 sandboxed() {
   local name="$1"; shift
   export VIRTGPU_INNER=1
-  # Exactly two ways to run a body without sandbox-exec, both explicit, nothing inferred:
-  if [[ "${VIRTGPU_NO_SANDBOX:-}" == 1 ]]; then                       # (a) debugging switch
-    warn "VIRTGPU_NO_SANDBOX=1: starting $1 WITHOUT a sandbox"
-    VIRTGPU_INNER_UNSANDBOXED=1 exec "$VIRTGPU_CLI" --inner "$@"
-  fi
-  if [[ "${VIRTGPU_SANDBOX:-}" == dev ]] && in_sandbox; then          # (b) the development envelope
-    VIRTGPU_INNER_UNSANDBOXED=1 exec "$VIRTGPU_CLI" --inner "$@"       #     (already sandboxed; nesting is impossible)
-  fi
-  # Everything else: apply the profile, or fail. sandbox-exec exits non-zero if it cannot apply it.
   exec /usr/bin/sandbox-exec -f "$(profile_for "$name")" \
     -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" \
     "$VIRTGPU_CLI" --inner "$@"
 }
 
-# inner_guard: called by `ggml-virt --inner` before running a body. Refuses to run a body that did
-# not come through sandboxed() or that is not actually sandboxed (unless sandboxed() itself chose
-# one of the two explicit unsandboxed paths above).
+# inner_guard: called by `ggml-virt --inner` before running a body; refuses anything that did not
+# come through sandboxed() or is not actually inside a sandbox.
 inner_guard() {
   [[ "${VIRTGPU_INNER:-}" == 1 ]] || die "--inner is started by sandboxed() only"
-  if [[ "${VIRTGPU_INNER_UNSANDBOXED:-}" == 1 ]]; then return 0; fi
-  IN_SANDBOX_CACHED=""; in_sandbox || die "--inner: not inside a sandbox; refusing to run the process body"
+  in_sandbox || die "--inner: not inside a sandbox; refusing to run the process body"
 }
 
 # launch <unit> [args]: `ggml-virt start <unit>` in the background (the dispatcher pairs each unit

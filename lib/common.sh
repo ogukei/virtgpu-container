@@ -66,8 +66,6 @@ pid_alive() { # <name> ; name = krunkit | gvproxy | helper | forwarder
   local pid bin; pid="$(pid_of "$1")"; [[ -n "$pid" ]] || return 1
   case "$1" in helper|forwarder) bin="$BIN/virtgpu-helper";; *) bin="$BIN/$1";; esac
   kill -0 "$pid" 2>/dev/null || return 1
-  # inside the development envelope `ps` cannot run (and the pid files are the CLI's own anyway)
-  if in_sandbox; then return 0; fi
   ps -o command= -p "$pid" 2>/dev/null | grep -qF "$bin"
 }
 kill_pid() { # <name> [signal]
