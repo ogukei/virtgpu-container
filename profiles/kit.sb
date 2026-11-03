@@ -114,7 +114,7 @@
 (deny file-write* (subpath (param "MODELS")) (with message "virtgpu-kit-models"))
 (allow file-read* file-write* (subpath "/private/var/folders"))
 ;; CoreFoundation reads the user's text-encoding hint from the real home (harmless, noisy if denied)
-(allow file-read-data (home-literal "/.CFUserTextEncoding"))
+(allow file-read-data (regex #"^/Users/[^/]+/\.CFUserTextEncoding$"))
 (allow file-write-data (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))
 (allow file-ioctl
   (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom")
