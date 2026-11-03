@@ -183,8 +183,19 @@ stop_helper() {
   rm -f "${MACHINE:?}/helper.pid"
 }
 
+# Ask the guest to power off cleanly before anything is killed: the VM's filesystem (and the
+# rootless podman storage on it) must not see a dirty shutdown on every `down`.
+guest_poweroff() {
+  pid_alive "$MACHINE/krunkit.wrapper.pid" || return 0
+  if vm_ssh -o ConnectTimeout=3 'sudo systemctl poweroff' >/dev/null 2>&1; then
+    local i; for i in $(seq 1 30); do pid_alive "$MACHINE/krunkit.wrapper.pid" || { log "guest powered off"; return 0; }; sleep 1; done
+    warn "guest did not power off within 30 s; stopping krunkit"
+  fi
+}
+
 cmd_down() {
   local p
+  guest_poweroff
   stop_helper
   for p in krunkit.wrapper gvproxy; do
     if pid_alive "$MACHINE/$p.pid"; then kill "$(cat "$MACHINE/$p.pid")" 2>/dev/null || true; fi
