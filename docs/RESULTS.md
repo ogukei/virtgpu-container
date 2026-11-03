@@ -86,3 +86,13 @@ the Mac at `127.0.0.1:8080` (`/health`, a GPU completion), the port is unpublish
 container stops, `virtgpu down` powers the guest off cleanly. The publishing is done by
 `virtgpu-helper port-forwarder` (events stream → gvproxy host-side API), bound to loopback only.
 `virtgpu model` was dropped: models live in shared directories or are fetched inside containers.
+
+### Release v0.0.1-dev.4 (2026-11-04)
+
+CLI renamed to `ggml-virt` (up / down / status / socket / context; fetch / reset / ssh / logs).
+Verified on the Mac mini with the CI-built release: user bundle 18 MB without llama-bench
+(backend + Metal + base only), devtools overlay 10 MB (llama-bench + libllama, extracted by
+`ggml-virt fetch` on the dev Mac), `export DOCKER_HOST=$(ggml-virt socket)` → `docker ps` /
+`docker run --device /dev/dri`, published ports via the CI-built forwarder, the image entrypoint
+(`IMAGE llama-bench …` runs the tool, `IMAGE -m …` runs llama-server, without `--device /dev/dri`
+it prints a hint and GGML falls back to the CPU), `dev/bench.sh`: pp512 1.00 / tg128 0.98.
