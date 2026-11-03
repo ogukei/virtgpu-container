@@ -40,6 +40,8 @@ case "$cmd" in
            source "$VIRTGPU_LIB/machine.sh"
            fn="${1:-}"; shift || true
            case "$fn" in start_gvproxy|start_helper|start_forwarder|start_krunkit|start_llama_bench) "$fn" "$@";; *) die "--run: unknown function $fn";; esac;;
+  --profile) # internal: print the generated profile path for <name> (e.g. base.sb for tests)
+           [[ -n "${1:-}" ]] || die "--profile <name>"; profile_for "$1";;
   help|-h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
   *) die "unknown command: $cmd (try: ggml-virt help)";;
 esac

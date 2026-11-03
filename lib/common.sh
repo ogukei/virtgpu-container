@@ -64,7 +64,10 @@ pid_of() { cat "$MACHINE/$1.pid" 2>/dev/null; }
 pid_alive() { # <name> ; name = krunkit | gvproxy | helper | forwarder
   local pid bin; pid="$(pid_of "$1")"; [[ -n "$pid" ]] || return 1
   case "$1" in helper|forwarder) bin="$BIN/virtgpu-helper";; *) bin="$BIN/$1";; esac
-  kill -0 "$pid" 2>/dev/null && ps -o command= -p "$pid" 2>/dev/null | grep -qF "$bin"
+  kill -0 "$pid" 2>/dev/null || return 1
+  # inside the development envelope `ps` cannot run (and the pid files are the CLI's own anyway)
+  if in_sandbox; then return 0; fi
+  ps -o command= -p "$pid" 2>/dev/null | grep -qF "$bin"
 }
 kill_pid() { # <name> [signal]
   local pid; pid_alive "$1" || { rm -f "${MACHINE:?}/$1.pid"; return 0; }
@@ -74,7 +77,12 @@ kill_pid() { # <name> [signal]
 # --- sandbox -------------------------------------------------------------------------------
 # Are we already inside a Seatbelt sandbox (the development envelope)? Nesting is impossible,
 # so applying any profile fails with EPERM; that failure is the test.
-in_sandbox() { ! /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>/dev/null; }
+in_sandbox() {
+  if [[ -z "${IN_SANDBOX_CACHED:-}" ]]; then
+    if /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>/dev/null; then IN_SANDBOX_CACHED=0; else IN_SANDBOX_CACHED=1; fi
+  fi
+  [[ "$IN_SANDBOX_CACHED" == 1 ]]
+}
 
 # Write the profile for <name>: kit.sb + the per-process fragment + lines computed per run
 # (directory entries on the way to the state and bundle dirs, read-only shares for krunkit).
