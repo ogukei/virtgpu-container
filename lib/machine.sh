@@ -14,7 +14,7 @@ SSH_OPTS=(-F /dev/null -i "$SSH_KEY" -o "UserKnownHostsFile=$KNOWN_HOSTS" -o Str
 vm_ssh() { /usr/bin/ssh "${SSH_OPTS[@]}" -p "$(ssh_port)" "core@127.0.0.1" "$@"; }
 
 require_bundle() {
-  for b in krunkit gvproxy virtgpu-helper; do [[ -x "$BIN/$b" ]] || die "bundle incomplete: $BIN/$b (ggml-virt fetch <tag>)"; done
+  for b in krunkit gvproxy virtgpu-helper; do [[ -x "$BIN/$b" ]] || die "bundle incomplete: $BIN/$b"; done
   [[ -f "$SHARE/krunkit/KRUN_EFI.silent.fd" ]] || die "firmware missing: $SHARE/krunkit/KRUN_EFI.silent.fd"
   [[ -f "$LIB/libggml-virtgpu-backend.dylib" && -f "$LIB/libggml-metal.dylib" ]] || die "ggml dylibs missing in $LIB"
   [[ -f "$PROFILES/kit.sb" ]] || die "sandbox profile missing: $PROFILES/kit.sb"
@@ -59,7 +59,7 @@ remove_share() { # NAME
 share_devices() { local name dir; while read -r name dir; do printf -- '--device\nvirtio-fs,sharedDir=%s,mountTag=share-%s\n' "$dir" "$name"; done < <(read_shares); }
 guest_mount_shares() {
   local name dir; while read -r name dir; do
-    vm_ssh "sudo mkdir -p /var/mnt/$name && sudo mount -t virtiofs -o ro,context=\"system_u:object_r:nfs_t:s0\" share-$name /var/mnt/$name" >/dev/null 2>&1 \
+    vm_ssh "sudo mkdir -p /var/mnt/$name && { mountpoint -q /var/mnt/$name || sudo mount -t virtiofs -o ro,context=\"system_u:object_r:nfs_t:s0\" share-$name /var/mnt/$name; }" >/dev/null 2>&1 \
       && log "guest: /mnt/$name <- $dir (read-only)" || warn "guest: could not mount share $name"
   done < <(read_shares)
 }
@@ -92,10 +92,8 @@ JSON
 }
 
 prepare_disk() {
-  # the FCOS image comes with the bundle (Homebrew resource, share/fcos/) or from `ggml-virt fetch`
-  local gz="$SHARE/fcos/fcos-$FCOS_RELEASE.raw.gz"
-  [[ -f "$gz" ]] || gz="$MACHINE/fcos-$FCOS_RELEASE.raw.gz"
-  [[ -f "$gz" ]] || die "FCOS image missing: $gz (ggml-virt fetch <tag>)"
+  local gz="$SHARE/fcos/fcos-$FCOS_RELEASE.raw.gz"     # shipped with the bundle (Homebrew resource)
+  [[ -f "$gz" ]] || die "FCOS image missing: $gz"
   [[ "$(sha256_of "$gz")" == "$FCOS_RAW_GZ_SHA256" ]] || die "FCOS image does not match the pinned sha256: $gz"
   log "expanding FCOS $FCOS_RELEASE to $FCOS_RAW (${MACHINE_DISK_GIB} GiB sparse)"
   /usr/bin/gzip -dc "$gz" > "$FCOS_RAW.part"
@@ -152,7 +150,7 @@ start_krunkit() { # [first-boot]
     --pidfile "$RUN/krunkit.pid"
 }
 
-wait_for_socket() { local i; for i in $(seq 1 50); do [[ -S "$1" ]] && return 0; sleep 0.1; done; return 1; }
+wait_for_socket() { local i n="${2:-50}"; for i in $(seq 1 "$n"); do [[ -S "$1" ]] && return 0; sleep 0.1; done; return 1; }   # <socket> [tenths-of-seconds]
 
 wait_for_vm() {
   local i f
@@ -214,7 +212,17 @@ autoload_guest_image() {
 
 rotate_logs() { local l; for l in gvproxy krunkit krunkit.stderr helper forwarder console; do [[ -s "$LOGS/$l.log" ]] && mv -f "$LOGS/$l.log" "$LOGS/$l.log.1"; done; :; }
 
-up_lock() { mkdir "$MACHINE/.up.lock" 2>/dev/null || die "another ggml-virt up is running (or remove $MACHINE/.up.lock)"; trap 'rmdir "$MACHINE/.up.lock" 2>/dev/null' EXIT; }
+# one `up` at a time; a lock left behind by a killed `up` (pid no longer alive) is reclaimed
+up_lock() {
+  local lock="$MACHINE/.up.lock" other
+  if ! mkdir "$lock" 2>/dev/null; then
+    other="$(cat "$lock/pid" 2>/dev/null || true)"
+    if [[ -n "$other" ]] && kill -0 "$other" 2>/dev/null; then die "another ggml-virt up is running (pid $other)"; fi
+    rm -rf "${lock:?}"; mkdir "$lock" 2>/dev/null || die "could not take the up lock $lock"
+  fi
+  echo $$ > "$lock/pid"
+  trap 'rm -rf "${lock:?}"' EXIT
+}
 
 cmd_up() {
   local first=0
@@ -228,7 +236,8 @@ cmd_up() {
     esac
   done
   require_bundle; check_socket_paths; ensure_identity
-  if pid_alive krunkit; then log "already running"; return; fi
+  if pid_alive krunkit && pid_alive gvproxy; then log "already running"; return; fi
+  if pid_alive krunkit || pid_alive gvproxy; then warn "partially running; stopping first"; cmd_down; fi
   up_lock; rotate_logs
   rm -f "${RUN:?}"/*.sock "${RUN:?}"/*.pid
   if [[ ! -f "$FCOS_RAW" ]]; then write_ignition; prepare_disk; rm -f "${KNOWN_HOSTS:?}"; fi
@@ -249,11 +258,11 @@ cmd_up() {
   guest_mount_shares
   if [[ $first == 1 ]]; then kill_pid helper; rm -f "${MACHINE:?}/helper.pid" "$FIRSTBOOT_MARK"; fi
   log "guest: $(vm_ssh 'echo "$(uname -r) $(ls /dev/dri 2>/dev/null | tr "\n" " ")"; systemctl --user is-active podman.socket' 2>&1 | sanitize | tr '\n' ' ')"
-  wait_for_socket "$PODMAN_SOCK" || warn "podman.sock not forwarded yet (gvproxy log)"
+  wait_for_socket "$PODMAN_SOCK" 300 || warn "podman.sock not forwarded yet (gvproxy log)"   # user podman.socket after boot
   launch forwarder
   autoload_guest_image
   log "API: $(cmd_socket)"
-  log "next: export DOCKER_HOST=\"\$(ggml-virt socket)\"; docker run --rm ${GUEST_IMAGE_TAG:-<image>} llama-bench --list-devices"
+  log "next: export DOCKER_HOST=\"\$(ggml-virt socket)\"; docker run --rm --entrypoint llama-bench ${GUEST_IMAGE_TAG:-<image>} --list-devices"
 }
 
 # Ask the guest to power off cleanly before anything is killed: the VM's filesystem (and the

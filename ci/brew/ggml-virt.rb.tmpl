@@ -66,7 +66,7 @@ class GgmlVirt < Formula
   def install
     libexec.install Dir["*"]                      # the relocatable bundle, unchanged
     resource("guest-image").stage { libexec.install "@GUEST_IMAGE_FILE@" => "guest-image.oci.tar" }
-    (libexec/"share/fcos").install resource("fcos")
+    resource("fcos").stage { (libexec/"share/fcos").install Dir["*"].first => "fcos-@FCOS_RELEASE@.raw.gz" }
     bin.install_symlink libexec/"bin/ggml-virt"
   end
 
@@ -75,7 +75,7 @@ class GgmlVirt < Formula
       State directory: ~/Library/Application Support/ggml-virt (VM disk, sockets, logs).
         ggml-virt up
         export DOCKER_HOST="$(ggml-virt socket)"
-        docker run --rm localhost/llama-cpp-virtgpu:@GUEST_TAG@ llama-bench --list-devices
+        docker run --rm --entrypoint llama-bench localhost/llama-cpp-virtgpu:@GUEST_TAG@ --list-devices
       Every process the kit starts runs under a deny-default Seatbelt profile; see
       #{libexec}/profiles/kit.sb.
     EOS

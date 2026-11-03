@@ -2,16 +2,6 @@ name: build
 
 on:
   workflow_dispatch:
-    inputs:
-      stop_after:
-        description: "Stop the macOS job after this step (ggml, virgl, libkrun, krunkit, bundle)"
-        type: choice
-        default: bundle
-        options: [ggml, virgl, libkrun, krunkit, bundle]
-      guest_image:
-        description: "Also build the guest image and verify FCOS (Linux job)"
-        type: boolean
-        default: true
   push:
     tags: ["v*"]
 
@@ -72,22 +62,17 @@ jobs:
       - name: ggml (host backend + llama-bench)
         run: ci/build-ggml.sh
       - name: virglrenderer (APIR)
-        if: inputs.stop_after != 'ggml'
         run: ci/build-virgl.sh
       - name: libkrun-efi
-        if: inputs.stop_after != 'ggml' && inputs.stop_after != 'virgl'
         run: ci/build-libkrun.sh
       - name: krunkit + EDK2
-        if: inputs.stop_after != 'ggml' && inputs.stop_after != 'virgl' && inputs.stop_after != 'libkrun'
         run: ci/build-krunkit.sh
       - name: helper, gvproxy, bundle
-        if: inputs.stop_after == 'bundle' || inputs.stop_after == ''
         run: |
           ci/build-helper.sh
           ci/fetch-gvproxy.sh
           ci/assemble-bundle.sh
       - name: Upload bundle
-        if: inputs.stop_after == 'bundle' || inputs.stop_after == ''
         uses: actions/upload-artifact@v4
         with:
           name: bundle-macos-arm64
@@ -109,7 +94,6 @@ jobs:
     name: guest image + FCOS (ubuntu-24.04-arm)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
-    if: inputs.guest_image || startsWith(github.ref, 'refs/tags/')
     steps:
       - uses: actions/checkout@v4
       - name: Tools

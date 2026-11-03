@@ -12,6 +12,6 @@ sed -e "s|@TAG@|$TAG|g" -e "s|@VERSION@|${TAG#v}|g" \
     -e "s|@BUNDLE_SHA256@|$(cut -d' ' -f1 "$BUNDLE_TAR.sha256")|g" \
     -e "s|@GUEST_IMAGE_FILE@|$GUEST_FILE|g" -e "s|@GUEST_IMAGE_SHA256@|$(cut -d' ' -f1 "$GUEST")|g" \
     -e "s|@GUEST_TAG@|${LLAMA_CPP_COMMIT:0:8}|g" \
-    -e "s|@FCOS_RAW_GZ_URL@|$FCOS_RAW_GZ_URL|g" -e "s|@FCOS_RAW_GZ_SHA256@|$FCOS_RAW_GZ_SHA256|g" \
+    -e "s|@FCOS_RAW_GZ_URL@|$FCOS_RAW_GZ_URL|g" -e "s|@FCOS_RAW_GZ_SHA256@|$FCOS_RAW_GZ_SHA256|g" -e "s|@FCOS_RELEASE@|$FCOS_RELEASE|g" \
     "$ROOT/ci/brew/ggml-virt.rb.tmpl" > "$OUT/ggml-virt.rb"
 log "formula: $OUT/ggml-virt.rb"

@@ -20,9 +20,7 @@ ggml-virt down                                # clean guest power-off
 ```
 
 - Every container in this VM gets the GPU device (`/dev/dri`) by default: the VM's podman is
-  configured with `devices = ["/dev/dri"]`, so no `--device` flag is needed (it still works if you
-  pass it). If a container is started without the device anyway, the image's entrypoint prints a
-  hint and GGML falls back to the CPU.
+  configured with `devices = ["/dev/dri"]`, so no `--device` flag is needed.
 - Models: share a directory read-only with `ggml-virt up --share ~/my-models` (visible at
   `/mnt/my-models`; the VM's root is immutable, so Mac paths are not mirrored, use the `/mnt/...`
   path in `-v`; `--unshare my-models` removes it), or let the container fetch them
@@ -31,8 +29,8 @@ ggml-virt down                                # clean guest power-off
   and 2222 are not forwarded). From the VM, the Mac's own addresses are blocked (nftables in the
   guest, re-applied on every `up`); the rest of your LAN and the Internet are reachable, as from
   any process of yours.
-- The image's entrypoint runs `llama-server`; pass a tool name to run something else
-  (`... localhost/llama-cpp-virtgpu:<commit> llama-bench --list-devices`).
+- The image's entrypoint is `llama-server`; for other tools use `--entrypoint`
+  (`docker run --rm --entrypoint llama-bench localhost/llama-cpp-virtgpu:<commit> --list-devices`).
 - `ggml-virt status` shows processes, published ports and shares; `ggml-virt logs <name>`,
   `ggml-virt ssh`, `ggml-virt reset` (wipe the VM disk) are there when something is wrong.
 - Nothing is ever meant to be `eval`ed into your shell: `ggml-virt socket` prints a URL and that is all.
@@ -57,8 +55,8 @@ podman system connection default ggml-virt
 ```
 
 The guest image is loaded into the VM automatically on `ggml-virt up` when a docker or podman CLI is
-available; otherwise `docker load -i current/guest-image.oci.tar` once. apple/container is not a
-Docker client and its runtime cannot use VirtGPU, so it is out of scope.
+available. apple/container is not a Docker client and its runtime cannot use VirtGPU, so it is out
+of scope.
 
 ## Install with Homebrew (private stage)
 
@@ -69,28 +67,20 @@ Both the tap clone and the release assets need GitHub credentials while the repo
 gh auth setup-git                                   # lets git (and so `brew tap`) clone the private repo
 export HOMEBREW_GITHUB_API_TOKEN=<read-only PAT>    # fine-grained, Contents: read on ogukei/ggml-virt
 brew tap ogukei/ggml-virt https://github.com/ogukei/ggml-virt
-brew install ogukei/ggml-virt/ggml-virt            # bundle + guest image + Fedora CoreOS, all checksummed
+brew install ogukei/ggml-virt/ggml-virt            # bundle + guest image + Fedora CoreOS, all checksummed (the only install path)
 ```
 
 It is a formula, not a cask, on purpose: Homebrew's own downloads carry no quarantine attribute,
 so the ad-hoc signed binaries of this stage run without notarization (the public release will be a
 notarized cask). `brew upgrade ggml-virt` follows new releases. The state directory is created on
-first `ggml-virt up`; `ggml-virt fetch` is not needed with Homebrew.
+first `ggml-virt up`.
 
-## Getting a release without Homebrew (development stage)
+## State directory
 
-```sh
-# read-only fine-grained PAT (Contents: read) for the private repo; paste it, then Ctrl-D
-# (not on the command line: it would end up in your shell history)
-( umask 077; cat > "$HOME/Library/Application Support/ggml-virt/secrets/github-pat" )
-ggml-virt fetch v0.0.1-dev.5        # bundle + guest image + manifest, SHA-256 verified; FCOS from Fedora
-```
-
-The state directory is `~/Library/Application Support/ggml-virt` (override with `VIRTGPU_STATE`;
-on the development Mac it is `/Users/agent/virtgpu/state`). Inside it: `releases/<tag>` and the
-`current` link (the bundle), `machine/` (VM config, ssh known_hosts, generated profiles), `secrets/`
-(ssh key, gvproxy token, PAT), `models/`, and the parts the VM processes may write: `run/`
-(sockets), `log/`, `disk/` (the 60 GiB sparse VM image, excluded from Time Machine), `tmp/`.
+`~/Library/Application Support/ggml-virt` (override with `VIRTGPU_STATE`): `machine/` (VM config,
+generated profiles), `secrets/` (ssh key, gvproxy token), `models/`, and the parts the VM processes
+may write: `run/` (sockets), `log/`, `disk/` (the 60 GiB sparse VM image, excluded from Time
+Machine), `tmp/`.
 
 ## Sandboxing
 

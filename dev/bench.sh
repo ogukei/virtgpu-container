@@ -2,7 +2,7 @@
 # dev/bench.sh <model.gguf> — developer tool, not part of the user CLI. Native llama-bench (host
 # Metal) vs. the guest container through VirtGPU, same model, same llama.cpp commit; prints the
 # ratio (awk, no python on a stock Mac). Needs the "devtools" overlay (llama-bench + libllama)
-# extracted over the bundle: `ggml-virt fetch <tag>` does that on the development Mac.
+# from the release extracted over the bundle.
 #   VIRTGPU_BUNDLE=<bundle dir> dev/bench.sh <model.gguf>     (default: <kit>/current)
 set -euo pipefail
 VIRTGPU_BUNDLE="${VIRTGPU_BUNDLE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../current" 2>/dev/null && pwd -P || true)}"
@@ -13,7 +13,7 @@ export VIRTGPU_BUNDLE VIRTGPU_LIB="$VIRTGPU_BUNDLE/libexec" VIRTGPU_CLI="$VIRTGP
 source "$VIRTGPU_LIB/common.sh"
 source "$VIRTGPU_LIB/sandbox.sh"
 source "$VIRTGPU_LIB/machine.sh"
-[[ -x "$BIN/llama-bench" ]] || die "devtools overlay missing: $BIN/llama-bench (ggml-virt fetch <tag> on the dev Mac)"
+[[ -x "$BIN/llama-bench" ]] || die "devtools overlay missing: $BIN/llama-bench (extract ggml-virt-devtools-*.tar.gz over the bundle)"
 container_cli() {
   if command -v podman >/dev/null; then echo podman; elif command -v docker >/dev/null; then echo docker; else die "need podman or docker in PATH"; fi
 }

@@ -25,20 +25,15 @@ case "$STATE" in /|"$HOME"|/Users|/Users/*/|/private/*|/tmp|/tmp/*) die "refusin
 STATE="$(cd "$STATE" && pwd -P)"
 
 # Trust boundary inside the state directory (see profiles/kit.sb):
-#   written only by this CLI (unsandboxed)  : machine/ secrets/ releases/ models/ current
+#   written only by this CLI (unsandboxed)  : machine/ secrets/ models/
 #   writable by the sandboxed kit processes  : run/ log/ disk/ tmp/
 MACHINE="$STATE/machine"; SECRETS="$STATE/secrets"; MODELS="$STATE/models"
 RUN="$STATE/run"; LOGS="$STATE/log"; DISK="$STATE/disk"; TMPD="$STATE/tmp"
 PROFILES_OUT="$MACHINE/profiles"
-if [[ "${VIRTGPU_SANDBOX:-}" == "dev" ]]; then RELEASES="${VIRTGPU_RELEASES:-$HOME/releases}"; CURRENT="$HOME/current"
-else RELEASES="${VIRTGPU_RELEASES:-$STATE/releases}"; CURRENT="$STATE/current"; fi
 if [[ -z "${VIRTGPU_INNER:-}" ]]; then
   for d in "$MACHINE" "$SECRETS" "$MODELS" "$RUN" "$LOGS" "$DISK" "$TMPD" "$PROFILES_OUT"; do [[ -d "$d" ]] || mkdir -p "$d"; done
   chmod 700 "$STATE" "$MACHINE" "$SECRETS" "$RUN" 2>/dev/null || true
 fi
-
-GH_REPO="${VIRTGPU_GH_REPO:-ogukei/ggml-virt}"
-PAT_FILE="$SECRETS/github-pat"
 
 # bundle contents
 BIN="$VIRTGPU_BUNDLE/bin"; LIB="$VIRTGPU_BUNDLE/lib"; SHARE="$VIRTGPU_BUNDLE/share"; PROFILES="$VIRTGPU_BUNDLE/profiles"

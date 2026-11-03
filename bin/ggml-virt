@@ -11,7 +11,6 @@
 #                                         export DOCKER_HOST="$(ggml-virt socket)"
 #                                         docker context create ggml-virt --docker "host=$(ggml-virt socket)"
 #
-#   ggml-virt fetch <tag>               download a release into releases/<tag> and make it current
 #   ggml-virt reset                     wipe the VM disk (Ignition runs again on the next up)
 #   ggml-virt ssh [cmd]                 ssh into the VM as core
 #   ggml-virt logs [name]               tail a log (console, apir-virgl, apir-ggml, gvproxy, krunkit, forwarder)
@@ -35,7 +34,6 @@ case "$cmd" in
   down)    source "$VIRTGPU_LIB/machine.sh"; cmd_down "$@";;
   status)  source "$VIRTGPU_LIB/status.sh";  cmd_status "$@";;
   socket)  cmd_socket;;
-  fetch)   source "$VIRTGPU_LIB/fetch.sh";   cmd_fetch "$@";;
   reset)   source "$VIRTGPU_LIB/machine.sh"; cmd_reset "$@";;
   ssh)     source "$VIRTGPU_LIB/machine.sh"; cmd_ssh "$@";;
   logs)    cmd_logs "$@";;
@@ -56,6 +54,6 @@ case "$cmd" in
            source "$VIRTGPU_LIB/machine.sh"
            fn="${1:-}"; shift || true
            case "$fn" in start_gvproxy|start_helper|start_forwarder|start_krunkit) "$fn" "$@";; *) die "--inner: unknown body $fn";; esac;;
-  help|-h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
+  help|-h|--help) sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
   *) die "unknown command: $cmd (try: ggml-virt help)";;
 esac
