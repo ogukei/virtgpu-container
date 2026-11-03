@@ -213,15 +213,17 @@ autoload_guest_image() {
 rotate_logs() { local l; for l in gvproxy krunkit krunkit.stderr helper forwarder console; do [[ -s "$LOGS/$l.log" ]] && mv -f "$LOGS/$l.log" "$LOGS/$l.log.1"; done; :; }
 
 # one `up` at a time; a lock left behind by a killed `up` (pid no longer alive) is reclaimed
+UP_LOCK=""
 up_lock() {
-  local lock="$MACHINE/.up.lock" other
-  if ! mkdir "$lock" 2>/dev/null; then
-    other="$(cat "$lock/pid" 2>/dev/null || true)"
+  local other
+  UP_LOCK="$MACHINE/.up.lock"
+  if ! mkdir "$UP_LOCK" 2>/dev/null; then
+    other="$(cat "$UP_LOCK/pid" 2>/dev/null || true)"
     if [[ -n "$other" ]] && kill -0 "$other" 2>/dev/null; then die "another ggml-virt up is running (pid $other)"; fi
-    rm -rf "${lock:?}"; mkdir "$lock" 2>/dev/null || die "could not take the up lock $lock"
+    rm -rf "${UP_LOCK:?}"; mkdir "$UP_LOCK" 2>/dev/null || die "could not take the up lock $UP_LOCK"
   fi
-  echo $$ > "$lock/pid"
-  trap 'rm -rf "${lock:?}"' EXIT
+  echo $$ > "$UP_LOCK/pid"
+  trap 'rm -rf "${UP_LOCK:?}"' EXIT
 }
 
 cmd_up() {
