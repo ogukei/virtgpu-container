@@ -31,7 +31,7 @@ source "$VIRTGPU_LIB/sandbox.sh"     # profile_for / sandboxed / launch: how kit
 
 cmd="${1:-help}"; shift || true
 case "$cmd" in
-  up)      source "$VIRTGPU_LIB/machine.sh"; cmd_up "$@";;
+  up)      source "$VIRTGPU_LIB/machine.sh"; cmd_up "$@";;      # orchestration; the VM processes are started via `start` below
   down)    source "$VIRTGPU_LIB/machine.sh"; cmd_down "$@";;
   status)  source "$VIRTGPU_LIB/status.sh";  cmd_status "$@";;
   socket)  cmd_socket;;
@@ -39,11 +39,22 @@ case "$cmd" in
   reset)   source "$VIRTGPU_LIB/machine.sh"; cmd_reset "$@";;
   ssh)     source "$VIRTGPU_LIB/machine.sh"; cmd_ssh "$@";;
   logs)    cmd_logs "$@";;
-  --run)   # internal: we are now INSIDE sandbox-exec (see lib/sandbox.sh sandboxed()); run the
-           # process body start_<name> from lib/machine.sh, which ends with exec of the kit binary
+
+  # ---- the sandboxed units: one line each, <Seatbelt profile> <process body> ----------------
+  # `sandboxed` (lib/sandbox.sh) generates machine/profiles/<profile> from profiles/kit.sb + the
+  # fragment and re-enters this script under /usr/bin/sandbox-exec as `--inner <body>`.
+  start)   source "$VIRTGPU_LIB/machine.sh"
+           case "${1:-}" in
+             gvproxy)   sandboxed gvproxy.sb   start_gvproxy;;
+             helper)    sandboxed helper.sb    start_helper;;
+             krunkit)   sandboxed krunkit.sb   start_krunkit "${2:-}";;
+             forwarder) sandboxed forwarder.sb start_forwarder;;
+             *) die "start: one of gvproxy helper krunkit forwarder";;
+           esac;;
+  --inner) # we are INSIDE sandbox-exec now: run the process body (ends with exec of the kit binary)
            source "$VIRTGPU_LIB/machine.sh"
            fn="${1:-}"; shift || true
-           case "$fn" in start_gvproxy|start_helper|start_forwarder|start_krunkit|start_llama_bench) "$fn" "$@";; *) die "--run: unknown function $fn";; esac;;
+           case "$fn" in start_gvproxy|start_helper|start_forwarder|start_krunkit|start_llama_bench) "$fn" "$@";; *) die "--inner: unknown body $fn";; esac;;
   --profile) # internal: print the generated profile path for <name> (lib/sandbox.sh profile_for)
            [[ -n "${1:-}" ]] || die "--profile <name>"; profile_for "$1";;
   help|-h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;

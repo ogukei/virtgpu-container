@@ -1,9 +1,9 @@
 # shellcheck shell=bash
 # ggml-virt up / down / reset / ssh and the sandboxed process bodies (start_*).
 #
-# Structure: cmd_up orchestrates from the unsandboxed CLI; every kit process is started as
-#   ( sandboxed <profile> start_<name> ) &
-# which re-enters this CLI under sandbox-exec and runs the start_<name> function there. Those
+# Structure: cmd_up orchestrates from the unsandboxed CLI; every kit process is started with
+#   launch <unit>   ->   ggml-virt start <unit>   ->   sandboxed <profile> start_<unit>   (bin/ggml-virt)
+# which re-enters the CLI under sandbox-exec and runs the start_<unit> function there. Those
 # functions redirect their own log and end with `exec` of the kit binary, so nothing they do
 # (log files, helper commands) happens outside the sandbox.
 
@@ -105,7 +105,7 @@ prepare_disk() {
   : > "$FIRSTBOOT_MARK"
 }
 
-# ---- process bodies: run INSIDE the sandbox via `sandboxed <profile> start_<name>` -------
+# ---- process bodies: run INSIDE the sandbox (bin/ggml-virt: start <unit> -> sandboxed ...) ----
 start_gvproxy() {
   exec >> "$LOGS/gvproxy.log" 2>&1
   exec "$BIN/gvproxy" \
@@ -240,14 +240,14 @@ cmd_up() {
   if [[ ! -f "$FCOS_RAW" ]]; then write_ignition; prepare_disk; rm -f "${KNOWN_HOSTS:?}"; fi
   [[ -f "$FIRSTBOOT_MARK" ]] && first=1   # disk prepared but never booted: serve Ignition (again)
 
-  launch gvproxy gvproxy.sb start_gvproxy
+  launch gvproxy
   wait_for_socket "$NET_SOCK" || { tail -5 "$LOGS/gvproxy.log" >&2; cmd_down; die "gvproxy did not create $NET_SOCK"; }
   if [[ $first == 1 ]]; then
-    launch helper helper.sb start_helper
+    launch helper
     wait_for_socket "$IGN_SOCK" || { cmd_down; die "helper did not create $IGN_SOCK"; }
-    launch krunkit krunkit.sb start_krunkit first
+    launch krunkit first
   else
-    launch krunkit krunkit.sb start_krunkit
+    launch krunkit
   fi
   wait_for_vm
   guest_block_host_ips
@@ -256,7 +256,7 @@ cmd_up() {
   if [[ $first == 1 ]]; then kill_pid helper; rm -f "${MACHINE:?}/helper.pid" "$FIRSTBOOT_MARK"; fi
   log "guest: $(vm_ssh 'echo "$(uname -r) $(ls /dev/dri 2>/dev/null | tr "\n" " ")"; systemctl --user is-active podman.socket' 2>&1 | sanitize | tr '\n' ' ')"
   wait_for_socket "$PODMAN_SOCK" || warn "podman.sock not forwarded yet (gvproxy log)"
-  launch forwarder forwarder.sb start_forwarder
+  launch forwarder
   autoload_guest_image
   log "API: $(cmd_socket)"
   log "next: export DOCKER_HOST=\"\$(ggml-virt socket)\"; docker run --rm ${GUEST_IMAGE_TAG:-<image>} llama-bench --list-devices"

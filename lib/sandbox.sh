@@ -2,12 +2,12 @@
 # The sandbox module: how every kit process ends up under Seatbelt.
 #
 #   cmd_up (lib/machine.sh)          unsandboxed CLI
-#     └─ launch gvproxy gvproxy.sb start_gvproxy
-#          └─ ( sandboxed gvproxy.sb start_gvproxy ) &        pid recorded in machine/gvproxy.pid
+#     └─ launch gvproxy                `"$VIRTGPU_CLI" start gvproxy &`, pid recorded in machine/gvproxy.pid
+#          └─ bin/ggml-virt start gvproxy   ->  sandboxed gvproxy.sb start_gvproxy      (visible in the dispatcher)
 #               └─ exec /usr/bin/sandbox-exec -f machine/profiles/gvproxy.sb -D BUNDLE=.. -D STATE=.. -D MODELS=..
-#                    "$VIRTGPU_CLI" --run start_gvproxy
-#                      └─ bin/ggml-virt --run  (inside the sandbox) sources lib/machine.sh and runs
-#                           start_gvproxy: redirects its log, exec "$BIN/gvproxy" ...
+#                    "$VIRTGPU_CLI" --inner start_gvproxy
+#                      └─ bin/ggml-virt --inner  (inside the sandbox) runs start_gvproxy from lib/machine.sh:
+#                           redirects its log, exec "$BIN/gvproxy" ...
 #
 # Profiles: profiles/kit.sb (deny default) + profiles/<name>.sb fragment + lines computed per run,
 # written to machine/profiles/<name> — a directory the sandboxed processes cannot write.
@@ -44,29 +44,30 @@ ancestors() { # print the ancestor directories of <path> below "/" (e.g. /Users 
   while [[ -n "$p" && "$p" != "/" ]]; do echo "$p"; p="${p%/*}"; done
 }
 
-# sandboxed <profile-name> <function> [args...]
-# Re-enter this CLI under sandbox-exec and run <function> there: the whole function body (its
+# sandboxed <profile-name> <body-function> [args...]
+# Re-enter this CLI under sandbox-exec (`--inner`) and run the body there: the whole function (its
 # log redirection, helper commands and the final exec of the kit binary) lives inside the
-# sandbox. Returns only if the sandbox cannot be applied.
+# sandbox. Never returns.
 sandboxed() {
   local name="$1"; shift
   export VIRTGPU_INNER=1
   if [[ -n "${VIRTGPU_NO_SANDBOX:-}" ]]; then
     warn "VIRTGPU_NO_SANDBOX set: starting $1 without a sandbox"
-    exec "$VIRTGPU_CLI" --run "$@"
+    exec "$VIRTGPU_CLI" --inner "$@"
   fi
   if in_sandbox; then   # development envelope: this session is already sandboxed, nesting is impossible
-    exec "$VIRTGPU_CLI" --run "$@"
+    exec "$VIRTGPU_CLI" --inner "$@"
   fi
   exec /usr/bin/sandbox-exec -f "$(profile_for "$name")" \
     -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" \
-    "$VIRTGPU_CLI" --run "$@"
+    "$VIRTGPU_CLI" --inner "$@"
 }
 
-# launch <name> <profile> <function> [args]: start the body in the sandbox, record its pid
+# launch <unit> [args]: `ggml-virt start <unit>` in the background (the dispatcher pairs each unit
+# with its profile via `sandboxed`), pid recorded in machine/<unit>.pid
 launch() {
-  local name="$1" prof="$2"; shift 2
-  ( sandboxed "$prof" "$@" ) &
-  echo $! > "$MACHINE/$name.pid"
+  local unit="$1"; shift
+  "$VIRTGPU_CLI" start "$unit" "$@" &
+  echo $! > "$MACHINE/$unit.pid"
 }
 
