@@ -15,6 +15,10 @@ FULL_VERSION="$(sed -n 's/^FULL_VERSION=//p' "$LIBKRUN_SRC/Makefile" | head -1)"
 export PKG_CONFIG_PATH="$STAGING/lib/pkgconfig:$BREW_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 EMPTY_INIT="$BUILD/empty-init"; : > "$EMPTY_INIT"
 export KRUN_INIT_BINARY_PATH="$EMPTY_INIT"
+# krun-display generates bindings with bindgen (runtime libclang); point it at Xcode's toolchain
+if [[ -z "${LIBCLANG_PATH:-}" ]]; then
+  export LIBCLANG_PATH="$(dirname "$(xcrun --find clang)")/../lib"
+fi
 ( cd "$LIBKRUN_SRC" && cargo build --release --features efi,gpu )
 
 SRC_DYLIB="$LIBKRUN_SRC/target/release/libkrun.dylib"
