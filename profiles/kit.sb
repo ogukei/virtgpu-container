@@ -16,6 +16,9 @@
 
 ;; ---- processes ---------------------------------------------------------------------------
 (allow process-exec* (subpath (param "BUNDLE")) (subpath "/usr/bin") (subpath "/bin"))
+;; setuid binaries: the sandbox survives a uid change, but a user with a cached sudo timestamp
+;; must not be able to lend root to a kit process. process-exec (specific) beats process-exec*.
+(deny process-exec (literal "/usr/bin/sudo") (literal "/usr/bin/su") (literal "/usr/bin/login") (with message "virtgpu-kit-setuid"))
 (allow process-fork)
 (allow process-info* (target same-sandbox))
 ; signal: every sandbox-exec invocation is a separate sandbox instance, so `virtgpu down` from a
@@ -92,6 +95,8 @@
   (subpath "/System/Cryptexes")
   (subpath "/dev")
 )
+;; raw disks: never (permissions normally forbid it anyway)
+(deny file-read* (regex #"^/dev/r?disk[0-9]") (with message "virtgpu-kit-rawdisk"))
 (allow file-map-executable
   (subpath "/System")
   (subpath "/usr/lib")

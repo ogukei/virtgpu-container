@@ -57,7 +57,12 @@ sandboxed() { # <profile-name> <command...>
   else
     prof="$base"
   fi
-  exec /usr/bin/sandbox-exec -f "$prof" -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" "$@"
+  # the Mac's own non-loopback IPv4 addresses (up to 4), denied as VM targets in gvproxy.sb;
+  # unused slots get an unroutable placeholder so the parameters are always defined
+  local ips=() ip; while read -r ip; do ips+=("$ip:*"); done < <(ifconfig 2>/dev/null | awk '/inet / && $2 != "127.0.0.1" {print $2}' | head -4)
+  while (( ${#ips[@]} < 4 )); do ips+=("0.0.0.1:*"); done
+  exec /usr/bin/sandbox-exec -f "$prof" -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" \
+    -D "HOSTIP1=${ips[0]}" -D "HOSTIP2=${ips[1]}" -D "HOSTIP3=${ips[2]}" -D "HOSTIP4=${ips[3]}" "$@"
 }
 
 cmd_env() {
