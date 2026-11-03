@@ -29,10 +29,10 @@ docker --context ggml-virt run --rm --device /dev/dri -p 8080:8080 \
 curl http://127.0.0.1:8080/health # published ports appear on the Mac's loopback
 ```
 
-- `virtgpu model <url> <sha256>` downloads a GGUF into the kit's models directory, which the VM sees
-  read-only at `/mnt/models`. `virtgpu up --share ~/my-models` adds another read-only share, visible
-  at `/mnt/my-models` (the VM's root is immutable, so Mac paths are not mirrored; use the `/mnt/...`
-  path in `-v`).
+- Models: keep them where you like and share the directory read-only with
+  `virtgpu up --share ~/my-models` (visible at `/mnt/my-models`; the VM's root is immutable, so Mac
+  paths are not mirrored, use the `/mnt/...` path in `-v`). Or let the container fetch them
+  (`llama-server -hf <repo>` into a volume). The kit's own `state/models` is `/mnt/models`.
 - `-p HOST:GUEST` works like Docker Desktop, bound to `127.0.0.1` only (a small forwarder watches
   the VM's events and asks gvproxy to publish the port).
 - The image's entrypoint runs `llama-server`; pass a tool name to run something else
@@ -40,7 +40,7 @@ curl http://127.0.0.1:8080/health # published ports appear on the Mac's loopback
   `--device /dev/dri` the entrypoint prints a hint and GGML falls back to the CPU.
 - `virtgpu docker ...` / `virtgpu podman ...` run your CLI against the VM without a context, and
   `virtgpu socket` prints the API socket path. Nothing is ever meant to be `eval`ed into your shell.
-- `virtgpu bench` compares native Metal and the container; `virtgpu ssh`, `virtgpu logs <name>`,
+- `virtgpu bench <model.gguf>` (a file under a shared directory) compares native Metal and the container; `virtgpu ssh`, `virtgpu logs <name>`,
   `virtgpu status`, `virtgpu down` (clean guest power-off), `virtgpu reset` (wipe the disk).
 
 The guest image is loaded into the VM automatically on `virtgpu up` when a docker or podman CLI is

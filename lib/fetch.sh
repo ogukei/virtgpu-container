@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# virtgpu fetch / model. Downloads from a private GitHub Release with the read-only PAT, and
-# GGUF models from any URL; verifies SHA-256 before anything is used.
+# virtgpu fetch: downloads a release from the private GitHub repo with the read-only PAT and the
+# pinned FCOS image from Fedora; verifies SHA-256 before anything is used.
 
 gh_curl() { # <url> [curl args...]  (adds the PAT and GitHub headers)
   local url="$1"; shift
@@ -64,16 +64,4 @@ fetch_fcos() {
   curl -fsSL --retry 3 -o "$gz.part" "$FCOS_RAW_GZ_URL"
   [[ "$(sha256_of "$gz.part")" == "$FCOS_RAW_GZ_SHA256" ]] || die "FCOS sha256 mismatch"
   mv "$gz.part" "$gz"; log "sha256 ok: $(basename "$gz")"
-}
-
-cmd_model() { # <url> <sha256> [name]
-  local url="${1:-}" sha="${2:-}" name="${3:-}"
-  [[ -n "$url" && -n "$sha" ]] || die "usage: virtgpu model <url> <sha256> [filename]"
-  name="${name:-$(basename "$url")}"
-  local f="$MODELS/$name"
-  if [[ -f "$f" ]] && [[ "$(sha256_of "$f")" == "$sha" ]]; then log "model present: $name"; return; fi
-  log "downloading $name"
-  curl -fsSL --retry 3 -o "$f.part" "$url"
-  [[ "$(sha256_of "$f.part")" == "$sha" ]] || die "sha256 mismatch for $name"
-  mv "$f.part" "$f"; log "sha256 ok: $name"
 }

@@ -15,10 +15,21 @@ ensure_guest_image() {
   "$cli" load -i "$archive" >/dev/null
 }
 
+# Map a Mac path to where the VM sees it: the kit's models directory is /mnt/models, every
+# `--share DIR[:NAME]` is /mnt/NAME.
+vm_path_of() { # <mac-path>
+  local p; p="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"
+  if [[ "$p" == "$MODELS"/* ]]; then echo "/mnt/models/${p#"$MODELS"/}"; return; fi
+  local name dir; while read -r name dir; do
+    [[ "$p" == "$dir"/* ]] && { echo "/mnt/$name/${p#"$dir"/}"; return; }
+  done < <(cat "$MACHINE/shares" 2>/dev/null)
+  return 1
+}
+
 cmd_bench() {
   local gguf="${1:-}"; [[ -n "$gguf" ]] || gguf="$(ls "$MODELS"/*.gguf 2>/dev/null | head -1)"
-  [[ -f "$gguf" ]] || die "no model (virtgpu model <url> <sha256>)"
-  [[ "$gguf" == "$MODELS"/* ]] || die "model must live under $MODELS (shared read-only with the VM)"
+  [[ -f "$gguf" ]] || die "usage: virtgpu bench <model.gguf>  (under $MODELS or a --share directory)"
+  local vm_gguf; vm_gguf="$(vm_path_of "$gguf")" || die "model must be under $MODELS or a directory given to 'virtgpu up --share'"
   local cli; cli="$(container_cli)"
   export CONTAINER_HOST="unix://$PODMAN_SOCK" DOCKER_HOST="unix://$PODMAN_SOCK"
   ensure_guest_image "$cli"
@@ -27,7 +38,7 @@ cmd_bench() {
   log "[1/2] native Metal: $BIN/llama-bench"
   ( sandboxed llama-bench.sb "$BIN/llama-bench" -m "$gguf" "${common[@]}" ) > "$out/native.json" 2> "$out/native.err"
   log "[2/2] VirtGPU (container -> host Metal) via $cli"
-  "$cli" run --rm --device /dev/dri -v /var/mnt/models:/models:ro --entrypoint llama-bench "${GUEST_IMAGE_TAG:-localhost/llama-cpp-virtgpu:latest}" \
+  "$cli" run --rm --device /dev/dri -v "$(dirname "$vm_gguf")":/models:ro --entrypoint llama-bench "${GUEST_IMAGE_TAG:-localhost/llama-cpp-virtgpu:latest}" \
     -m "/models/$(basename "$gguf")" "${common[@]}" > "$out/virtgpu.json" 2> "$out/virtgpu.err" || { tail -20 "$out/virtgpu.err" >&2; die "container bench failed"; }
   # crude but dependency-free: pull "avg_ts" values in order (pp then tg) from both files
   local nat vg; nat=($(grep -o '"avg_ts": *[0-9.]*' "$out/native.json" | awk '{print $2}')); vg=($(grep -o '"avg_ts": *[0-9.]*' "$out/virtgpu.json" | awk '{print $2}'))

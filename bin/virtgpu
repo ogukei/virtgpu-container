@@ -4,7 +4,6 @@
 # podman / docker CLI. Everything the kit writes goes under one state directory.
 #
 #   virtgpu fetch <tag>       download a GitHub Release into releases/<tag> and make it current
-#   virtgpu model <url> <sha> download a GGUF into state/models and verify it
 #   virtgpu up [--share DIR[:NAME]]  start the machine; DIR appears read-only at /mnt/NAME in the VM
 #   virtgpu down | reset      stop / wipe the machine (reset re-runs Ignition next time)
 #   virtgpu status            processes, sockets, pins, manifest check
@@ -29,7 +28,6 @@ source "$VIRTGPU_LIB/common.sh"
 cmd="${1:-help}"; shift || true
 case "$cmd" in
   fetch)   source "$VIRTGPU_LIB/fetch.sh";   cmd_fetch "$@";;
-  model)   source "$VIRTGPU_LIB/fetch.sh";   cmd_model "$@";;
   up)      source "$VIRTGPU_LIB/machine.sh"; cmd_up "$@";;
   down)    source "$VIRTGPU_LIB/machine.sh"; cmd_down "$@";;
   reset)   source "$VIRTGPU_LIB/machine.sh"; cmd_reset "$@";;
@@ -41,6 +39,6 @@ case "$cmd" in
   status)  source "$VIRTGPU_LIB/status.sh";  cmd_status "$@";;
   bench)   source "$VIRTGPU_LIB/bench.sh";   cmd_bench "$@";;
   logs)    cmd_logs "$@";;
-  help|-h|--help) sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
+  help|-h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
   *) die "unknown command: $cmd (try: virtgpu help)";;
 esac
