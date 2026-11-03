@@ -71,6 +71,7 @@ start_gvproxy() {
   sandboxed gvproxy.sb "$BIN/gvproxy" \
     --listen "unix://$GV_API_SOCK" \
     --listen-vfkit "unixgram://$NET_SOCK" \
+    --pid-file "$MACHINE/gvproxy.real.pid" \
     --api-token-file "$GV_TOKEN" \
     --ssh-port "$(ssh_port)" \
     --forward-sock "$PODMAN_SOCK" --forward-dest /run/user/1000/podman/podman.sock \
@@ -110,7 +111,7 @@ start_krunkit() { # <first-boot:0|1>
       --device "virtio-net,type=unixgram,path=$NET_SOCK,mac=$VM_MAC,offloading=on,vfkitMagic=on" \
       --device "virtio-fs,sharedDir=$MODELS,mountTag=models" \
       --device "virtio-serial,logFilePath=$LOGS/console.log" \
-      "${extra[@]}" \
+      ${extra[@]+"${extra[@]}"} \
       --restful-uri "unix://$KRUN_SOCK" \
       --log-file "$LOGS/krunkit.log" \
       --pidfile "$MACHINE/krunkit.pid"
@@ -126,7 +127,10 @@ wait_for_vm() {
   log "waiting for ssh on 127.0.0.1:$(ssh_port) (up to 240 s; console: virtgpu logs console)"
   for i in $(seq 1 120); do
     if vm_ssh true 2>/dev/null; then log "VM is up"; return 0; fi
-    pid_alive "$MACHINE/krunkit.wrapper.pid" || { tail -20 "$LOGS/krunkit.stderr.log" "$LOGS/krunkit.log" "$LOGS/console.log" 2>/dev/null >&2; cmd_down; die "krunkit exited"; }
+    if ! pid_alive "$MACHINE/krunkit.wrapper.pid"; then
+      local f; for f in krunkit.stderr.log krunkit.log console.log; do [[ -f "$LOGS/$f" ]] && { echo "== $f"; tail -20 "$LOGS/$f"; } >&2; done
+      cmd_down; die "krunkit exited"
+    fi
     sleep 2
   done
   cmd_down; die "VM did not answer on ssh"
