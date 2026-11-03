@@ -35,6 +35,7 @@ cp "$ROOT"/profiles/* "$BUNDLE/profiles/"
 cp "$ROOT/VERSIONS" "$BUNDLE/VERSIONS"
 
 # ---- relocate: every Mach-O gets @rpath ids and @rpath dependencies -------------------------
+rpaths_of() { otool -arch arm64 -l "$1" | awk '$1 == "cmd" && $2 == "LC_RPATH" { getline; getline; print $2 }'; }
 relocate() { # <file> <rpath>
   local f="$1" rpath="$2" dep base
   if [[ "$f" == *.dylib ]]; then install_name_tool -id "@rpath/$(basename "$f")" "$f"; fi
@@ -52,6 +53,8 @@ relocate() { # <file> <rpath>
     [[ -f "$BUNDLE/lib/$base" || ( -n "${EXTRA_LIBDIR:-}" && -f "$EXTRA_LIBDIR/$base" ) ]] || die "$f depends on $dep but $base is not in the bundle"
     install_name_tool -change "$dep" "@rpath/$base" "$f"
   done < <(otool -arch arm64 -L "$f" | tail -n +2 | awk '{print $1}')
+  # absolute rpaths (the CI build directory) would be searched before the bundle: drop them
+  while read -r dep; do install_name_tool -delete_rpath "$dep" "$f"; done < <(rpaths_of "$f" | grep -v '^@')
   install_name_tool -add_rpath "$rpath" "$f" 2>/dev/null || true
 }
 for f in "$BUNDLE"/lib/*.dylib; do [[ -L "$f" ]] || relocate "$f" "@loader_path"; done
@@ -63,6 +66,9 @@ for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/krunkit "$BUNDLE"/bin/gvproxy "$BUN
   [[ -L "$f" ]] && continue
   if otool -arch arm64 -L "$f" | tail -n +2 | awk '{print $1}' | grep -Ev '^(/usr/lib/|/System/|@rpath/)' ; then
     warn "external reference in $f"; bad=1
+  fi
+  if rpaths_of "$f" | grep -v '^@'; then
+    warn "absolute rpath in $f"; bad=1
   fi
 done
 [[ $bad -eq 0 ]] || die "bundle is not self-contained"
