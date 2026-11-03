@@ -62,7 +62,7 @@ case "$cmd" in
            source "$VIRTGPU_LIB/machine.sh"
            fn="${1:-}"; shift || true
            case "$fn" in start_gvproxy|start_helper|start_forwarder|start_krunkit) ;; *) die "--inner: unknown body $fn";; esac
-           echo "$$ $(boot_time)" > "$RUN/${fn#start_}.pid"     # liveness token, see pid_alive
+           echo "$$" > "$RUN/${fn#start_}.pid"     # liveness token, see pid_alive
            "$fn" "$@";;
   help|-h|--help) sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
   *) die "unknown command: $cmd (try: ggml-virt help)";;

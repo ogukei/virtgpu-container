@@ -54,16 +54,17 @@ sha256_of() { /usr/bin/shasum -a 256 "$1" | cut -d' ' -f1; }
 # guest-controlled text never reaches the terminal raw
 sanitize() { LC_ALL=C tr -cd '\11\12\15\40-\176'; }
 
-# --- pid files: a unit counts as alive only if (1) machine/<unit>.pid (the $! recorded by the
-# CLI) equals run/<unit>.pid (written by the unit itself inside its sandbox, with the kernel boot
-# time, so a pid left over from before a reboot is never mistaken for a live unit), and (2) the
-# pid still exists. No `ps`: it cannot be executed inside a Seatbelt sandbox.
+# --- pid files: a unit counts as alive only if (1) machine/<unit>.pid ("<pid> <boot time>", the
+# $! recorded by the CLI at launch) names the current boot (a pid left over from before a reboot
+# is never mistaken for a live unit), (2) run/<unit>.pid (the pid the unit wrote itself inside its
+# sandbox) is the same pid, and (3) the pid still exists. No `ps`: it cannot run in a sandbox.
 boot_time() { /usr/sbin/sysctl -n kern.boottime 2>/dev/null | sed -n 's/.*sec = \([0-9]*\).*/\1/p'; }
-pid_of() { cat "$MACHINE/$1.pid" 2>/dev/null; }
+pid_of() { cut -d' ' -f1 "$MACHINE/$1.pid" 2>/dev/null; }
 pid_alive() { # <unit> ; unit = krunkit | gvproxy | helper | forwarder
-  local pid inner; pid="$(pid_of "$1")"; [[ -n "$pid" ]] || return 1
-  read -r inner boot < "$RUN/$1.pid" 2>/dev/null || return 1
-  [[ "$inner" == "$pid" && "$boot" == "$(boot_time)" ]] || return 1
+  local pid boot inner
+  read -r pid boot < "$MACHINE/$1.pid" 2>/dev/null || return 1
+  [[ -n "$pid" && "$boot" == "$(boot_time)" ]] || return 1
+  inner="$(cat "$RUN/$1.pid" 2>/dev/null)"; [[ "$inner" == "$pid" ]] || return 1
   kill -0 "$pid" 2>/dev/null
 }
 kill_pid() { # <unit> [signal]

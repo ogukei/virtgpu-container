@@ -81,6 +81,6 @@ inner_guard() {
 launch() {
   local unit="$1"; shift
   "$VIRTGPU_CLI" start "$unit" "$@" &
-  echo $! > "$MACHINE/$unit.pid"
+  echo "$! $(boot_time)" > "$MACHINE/$unit.pid"
 }
 
