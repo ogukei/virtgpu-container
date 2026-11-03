@@ -83,7 +83,7 @@ func readAll(resp *http.Response) (string, error) {
 
 func short(id string) string {
 	if len(id) > 12 {
-		return short(id)
+		return id[:12]
 	}
 	return id
 }
