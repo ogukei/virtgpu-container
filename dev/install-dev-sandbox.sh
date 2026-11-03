@@ -30,6 +30,9 @@ for d in "$KIT" "$KIT/releases" "$KIT/state" "$KIT/state/machine" "$KIT/state/mo
   install -d -o "$AGENT" -g "$AGENT_GROUP" -m 700 "$d"
 done
 
+if [ -s "$KIT/state/secrets/github-pat" ]; then echo "      read-only PAT present: $KIT/state/secrets/github-pat"; chown "$AGENT:$AGENT_GROUP" "$KIT/state/secrets/github-pat"; chmod 600 "$KIT/state/secrets/github-pat";
+else echo "      NOTE: no PAT at $KIT/state/secrets/github-pat yet (OWNER-SETUP.md step 6); virtgpu fetch will need it"; fi
+
 echo "[3/4] login shell of $AGENT -> $SB_DIR/sb-login"
 dscl . -create "/Users/$AGENT" UserShell "$SB_DIR/sb-login"
 
