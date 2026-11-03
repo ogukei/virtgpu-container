@@ -1,23 +1,18 @@
 #!/usr/bin/env bash
-# Build the HOST side of llama.cpp:
-#   - libggml-virtgpu-backend.dylib  (loaded by virglrenderer inside the krunkit process)
-#   - libggml-metal.dylib            (loaded by the above; does the real work on the GPU)
-#   - llama-bench / llama-server     (native, for the bare-metal baseline)
-# Pinned to $LLAMA_CPP_COMMIT so it matches the guest image byte-for-byte.
-source "$(dirname "$0")/../lib/env.sh"
+# Build the HOST side of llama.cpp at the pinned commit:
+#   libggml-virtgpu-backend.dylib  loaded by virglrenderer (APIR) inside the krunkit process
+#   libggml-metal.dylib            loaded by the backend; does the work on the GPU
+#   llama-bench                    native, for the bare-metal baseline
+source "$(dirname "$0")/common.sh"
 require_macos
 
+LLAMA_SRC="$SRC/llama.cpp"; LLAMA_BUILD="$BUILD/ggml"
 checkout_ref "$LLAMA_SRC" "$LLAMA_CPP_REPO" "master" "$LLAMA_CPP_COMMIT"
 
-# Notes on flags:
-#  GGML_VIRTGPU=ON + GGML_VIRTGPU_BACKEND=ONLY  -> build only the host-side APIR backend, not the guest frontend
-#  GGML_METAL=ON                                -> the backend the host will load
-#  GGML_METAL_EMBED_LIBRARY=ON (default w/ Metal) -> metallib embedded in the dylib. Important: inside krunkit
-#                                                  there is no llama.cpp executable next to which to find
-#                                                  default.metallib, so it must be embedded.
-#  GGML_NATIVE=OFF                              -> reproducible, per upstream docs
-#  BUILD_SHARED_LIBS=ON                         -> each backend is its own dylib (needed for dlopen by path)
-cmake -S "$LLAMA_SRC" -B "$LLAMA_MAC_BUILD" \
+# GGML_VIRTGPU=ON + GGML_VIRTGPU_BACKEND=ONLY -> host-side APIR backend only (no guest frontend)
+# GGML_METAL_EMBED_LIBRARY=ON -> metallib embedded (inside krunkit there is no default.metallib nearby)
+# GGML_NATIVE=OFF -> reproducible; BUILD_SHARED_LIBS=ON -> each backend is its own dylib (dlopen by path)
+cmake -S "$LLAMA_SRC" -B "$LLAMA_BUILD" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_SHARED_LIBS=ON \
   -DGGML_NATIVE=OFF \
@@ -25,28 +20,24 @@ cmake -S "$LLAMA_SRC" -B "$LLAMA_MAC_BUILD" \
   -DGGML_METAL_EMBED_LIBRARY=ON \
   -DGGML_VIRTGPU=ON \
   -DGGML_VIRTGPU_BACKEND=ONLY \
-  -DLLAMA_CURL=ON \
+  -DLLAMA_CURL=OFF \
   -DLLAMA_BUILD_TESTS=OFF \
   -DLLAMA_BUILD_EXAMPLES=OFF \
   -DLLAMA_BUILD_TOOLS=ON \
-  -DLLAMA_BUILD_SERVER=ON \
-  2>&1 | tee "$KIT_LOG/llama-host-configure.log"
+  -DLLAMA_BUILD_SERVER=OFF
 
-cmake --build "$LLAMA_MAC_BUILD" --parallel "$(sysctl -n hw.ncpu)" \
-  --target ggml-virtgpu-backend ggml-metal llama-bench llama-server llama-cli \
-  2>&1 | tee "$KIT_LOG/llama-host-build.log"
+cmake --build "$LLAMA_BUILD" --parallel "$JOBS" --target ggml-virtgpu-backend ggml-metal llama-bench
 
-BACKEND_DYLIB="$LLAMA_MAC_BUILD/bin/libggml-virtgpu-backend.dylib"
-METAL_DYLIB="$LLAMA_MAC_BUILD/bin/libggml-metal.dylib"
-for f in "$BACKEND_DYLIB" "$METAL_DYLIB" "$LLAMA_MAC_BUILD/bin/llama-bench"; do
-  [[ -e "$f" ]] || die "expected build output missing: $f"
+# The configure step fetched venus_hw.h without URL_HASH; pin it here.
+VENUS_HW="$(find "$LLAMA_SRC/ggml/src/ggml-virtgpu" "$LLAMA_BUILD" -name venus_hw.h -print -quit)"
+[[ -n "$VENUS_HW" ]] || die "venus_hw.h not found after configure"
+sha256_check "$VENUS_HW" "$VENUS_HW_H_SHA256"
+
+for f in libggml-virtgpu-backend.dylib libggml-metal.dylib libggml-base.dylib libggml.dylib libggml-cpu.dylib libllama.dylib llama-bench; do
+  [[ -e "$LLAMA_BUILD/bin/$f" ]] || die "expected build output missing: $LLAMA_BUILD/bin/$f"
 done
-
-# Ad-hoc sign so the hardened krunkit process accepts them (library validation is disabled
-# in krunkit's entitlements, but unsigned Mach-O can still be refused by dyld on recent macOS).
-codesign --force -s - "$BACKEND_DYLIB" "$METAL_DYLIB" "$LLAMA_MAC_BUILD"/bin/libggml*.dylib "$LLAMA_MAC_BUILD"/bin/libllama*.dylib 2>/dev/null || true
-
-log "host build OK"
-log "  backend: $BACKEND_DYLIB"
-log "  metal:   $METAL_DYLIB"
-otool -L "$METAL_DYLIB" | sed 's/^/    /' | head -8
+install -d "$STAGING/lib" "$STAGING/bin"
+cp "$LLAMA_BUILD"/bin/libggml*.dylib "$LLAMA_BUILD"/bin/libllama*.dylib "$STAGING/lib/"
+cp "$LLAMA_BUILD/bin/llama-bench" "$STAGING/bin/"
+log "ggml host build OK"
+otool -L "$STAGING/lib/libggml-metal.dylib" | sed 's/^/    /' | head -8

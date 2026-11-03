@@ -1,0 +1,129 @@
+name: build
+
+on:
+  workflow_dispatch:
+    inputs:
+      stop_after:
+        description: "Stop the macOS job after this step (ggml, virgl, libkrun, krunkit, bundle)"
+        type: choice
+        default: bundle
+        options: [ggml, virgl, libkrun, krunkit, bundle]
+      guest_image:
+        description: "Also build the guest image and verify FCOS (Linux job)"
+        type: boolean
+        default: true
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  WORK: ${{ github.workspace }}/.work
+  CARGO_TERM_COLOR: always
+
+jobs:
+  host-macos:
+    name: host (macos-26, arm64)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build inputs from Homebrew (never used at runtime)
+        run: |
+          brew install meson molten-vk libepoxy
+          brew list --versions meson molten-vk libepoxy
+          echo "cargo $(cargo --version) | go $(go version) | cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .work/src/libkrun/target/release
+            .work/src/krunkit/target/release
+          key: cargo-${{ runner.os }}-${{ hashFiles('VERSIONS') }}
+          restore-keys: cargo-${{ runner.os }}-
+
+      - name: Cache ggml and virgl build dirs
+        uses: actions/cache@v4
+        with:
+          path: |
+            .work/build/ggml
+            .work/build/virglrenderer
+          key: cmake-${{ runner.os }}-${{ hashFiles('VERSIONS') }}
+          restore-keys: cmake-${{ runner.os }}-
+
+      - name: ggml (host backend + llama-bench)
+        run: ci/build-ggml.sh
+      - name: virglrenderer (APIR)
+        if: inputs.stop_after != 'ggml'
+        run: ci/build-virgl.sh
+      - name: libkrun-efi
+        if: inputs.stop_after != 'ggml' && inputs.stop_after != 'virgl'
+        run: ci/build-libkrun.sh
+      - name: krunkit + EDK2
+        if: inputs.stop_after != 'ggml' && inputs.stop_after != 'virgl' && inputs.stop_after != 'libkrun'
+        run: ci/build-krunkit.sh
+      - name: helper, gvproxy, bundle
+        if: inputs.stop_after == 'bundle' || inputs.stop_after == ''
+        run: |
+          ci/build-helper.sh
+          ci/fetch-gvproxy.sh
+          ci/assemble-bundle.sh
+      - name: Upload bundle
+        if: inputs.stop_after == 'bundle' || inputs.stop_after == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-macos-arm64
+          path: .work/out/
+          if-no-files-found: error
+
+  guest-image:
+    name: guest image + FCOS (ubuntu-24.04-arm)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    if: inputs.guest_image || startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          command -v podman || (sudo apt-get update && sudo apt-get install -y podman)
+          podman --version; gpg --version | head -1; uname -m
+      - name: Verify Fedora CoreOS pin
+        run: ci/fetch-fcos.sh
+      - name: Build guest image (OCI archive)
+        run: ci/build-guest-image.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guest-image-arm64
+          path: |
+            .work/out/guest-image-*.oci.tar
+            .work/out/guest-image-*.oci.tar.sha256
+            .work/out/fcos.json
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    needs: [host-macos, guest-image]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -lR dist
+          gh release create "${GITHUB_REF_NAME}" --prerelease --title "${GITHUB_REF_NAME}" --notes "Automated build of ${GITHUB_SHA}" \
+            dist/bundle-macos-arm64/* dist/guest-image-arm64/*

@@ -1,39 +1,33 @@
 #!/usr/bin/env bash
-# Build virglrenderer with the APIR (API Remoting) component for macOS/krunkit.
-# Source: kpouget's fork, branch main-macos (carries slp's macOS fixes + the APIR MR 1590 patchset).
-source "$(dirname "$0")/../lib/env.sh"
+# Build virglrenderer with the APIR component (kpouget main-macos) into $STAGING.
+# Build inputs from Homebrew: libepoxy (pkg-config) and MoltenVK (meson.build of this branch
+# hardcodes -lMoltenVK and /opt/homebrew/opt/molten-vk/libexec/include). Both dylibs are copied
+# into the bundle later and re-signed; nothing is loaded from /opt/homebrew at runtime.
+source "$(dirname "$0")/common.sh"
 require_macos
+brew_input libepoxy "$LIBEPOXY_VERSION"
+brew_input molten-vk "$MOLTENVK_VERSION"
+command -v meson >/dev/null || die "meson missing (brew install meson)"
 
+VIRGL_SRC="$SRC/virglrenderer"; VIRGL_BUILD="$BUILD/virglrenderer"
 checkout_ref "$VIRGL_SRC" "$VIRGL_REPO" "$VIRGL_BRANCH" "$VIRGL_COMMIT"
 
-# Deps the brew virglrenderer formula already pulled in (libepoxy, molten-vk); meson finds them via pkg-config.
 export PKG_CONFIG_PATH="$BREW_PREFIX/lib/pkgconfig:$BREW_PREFIX/share/pkgconfig:${PKG_CONFIG_PATH:-}"
+export LDFLAGS="-L$BREW_PREFIX/lib ${LDFLAGS:-}"
+export CFLAGS="-I$BREW_PREFIX/include ${CFLAGS:-}"
 
-# -Dvenus=true is required even though we are not using Vulkan: in the transition mode the APIR
-# requests ride on the Venus capset and are rerouted on the host with VIRGL_ROUTE_VENUS_TO_APIR=1.
+# -Dvenus=true is forced by this branch anyway: in transition mode the APIR requests ride on the
+# Venus capset and are rerouted on the host with VIRGL_ROUTE_VENUS_TO_APIR=1.
 if [[ ! -f "$VIRGL_BUILD/build.ninja" ]]; then
-  meson setup "$VIRGL_BUILD" "$VIRGL_SRC" \
-    --buildtype=release \
-    -Dvenus=true \
-    -Dapir=true \
-    2>&1 | tee "$KIT_LOG/virgl-configure.log"
-else
-  meson configure "$VIRGL_BUILD" -Dvenus=true -Dapir=true >/dev/null
+  meson setup "$VIRGL_BUILD" "$VIRGL_SRC" --prefix "$STAGING" --libdir lib --buildtype=release \
+    -Dvenus=true -Dapir=true -Drender-server=false
 fi
+meson compile -C "$VIRGL_BUILD"
+meson install -C "$VIRGL_BUILD"
 
-ninja -C "$VIRGL_BUILD" 2>&1 | tee "$KIT_LOG/virgl-build.log"
-
-VIRGL_DYLIB="$(ls "$VIRGL_BUILD"/src/libvirglrenderer.1.dylib 2>/dev/null || ls "$VIRGL_BUILD"/src/libvirglrenderer*.dylib | head -1)"
-[[ -n "$VIRGL_DYLIB" ]] || die "libvirglrenderer dylib not found under $VIRGL_BUILD/src"
-
-codesign --force -s - "$VIRGL_DYLIB"
-
-# Sanity: the APIR symbols must be present, otherwise -Dapir did not take effect.
-if nm -gU "$VIRGL_DYLIB" | grep -qi apir; then
-  log "APIR symbols present in $(basename "$VIRGL_DYLIB")"
-else
-  die "no APIR symbols in $VIRGL_DYLIB — check $KIT_LOG/virgl-configure.log for '-Dapir'"
-fi
-
+VIRGL_DYLIB="$STAGING/lib/libvirglrenderer.1.dylib"
+[[ -e "$VIRGL_DYLIB" ]] || die "libvirglrenderer.1.dylib not installed under $STAGING/lib"
+nm -gU "$VIRGL_DYLIB" | grep -qi apir || die "no APIR symbols in $VIRGL_DYLIB (-Dapir did not take effect)"
+[[ -f "$STAGING/lib/pkgconfig/virglrenderer.pc" ]] || die "virglrenderer.pc missing (libkrun needs it)"
 log "virglrenderer build OK: $VIRGL_DYLIB"
-echo "VIRGL_DYLIB=\"$VIRGL_DYLIB\"" > "$KIT_PREFIX/virgl.env"
+otool -L "$VIRGL_DYLIB" | sed 's/^/    /'

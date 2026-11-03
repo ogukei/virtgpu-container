@@ -1,0 +1,67 @@
+# shellcheck shell=bash
+# Shared setup for ci/*.sh. Source, do not execute. Runs on the GitHub-hosted macos-26 runner
+# (Apple Silicon) unless noted; Linux-only scripts say so at the top.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../VERSIONS
+source "$ROOT/VERSIONS"
+
+WORK="${WORK:-$ROOT/.work}"
+SRC="$WORK/src"            # upstream checkouts
+BUILD="$WORK/build"        # out-of-tree build dirs
+STAGING="$WORK/staging"    # install prefix for our own libraries (lib/, include/, lib/pkgconfig/)
+BUNDLE="$WORK/bundle"      # the relocatable bundle being assembled
+OUT="$WORK/out"            # artifacts to upload
+BREW_PREFIX="${BREW_PREFIX:-/opt/homebrew}"
+JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc)}"
+
+mkdir -p "$SRC" "$BUILD" "$STAGING/lib/pkgconfig" "$STAGING/include" "$BUNDLE" "$OUT"
+
+log()  { printf '\033[1;34m[ci]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[ci]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[ci]\033[0m %s\n' "$*" >&2; exit 1; }
+
+require_macos() {
+  [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]] || die "this script runs on an Apple Silicon macOS runner"
+}
+
+sha256_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
+
+# sha256_check <file> <expected>; empty expected = print and accept (first-run pinning)
+sha256_check() {
+  local f="$1" want="$2" got
+  got="$(sha256_of "$f")"
+  if [[ -z "$want" ]]; then
+    warn "no pin for $(basename "$f"); observed sha256 $got (add it to VERSIONS)"
+  elif [[ "$got" != "$want" ]]; then
+    die "sha256 mismatch for $f: got $got want $want"
+  else
+    log "sha256 ok: $(basename "$f")"
+  fi
+}
+
+# Clone-or-update a repo to an exact ref. Usage: checkout_ref <dir> <repo> <ref-or-branch> [<commit>]
+checkout_ref() {
+  local dir="$1" repo="$2" ref="$3" commit="${4:-}"
+  if [[ ! -d "$dir/.git" ]]; then
+    log "cloning $repo -> $dir"
+    git clone --filter=blob:none "$repo" "$dir"
+  fi
+  git -C "$dir" fetch --quiet origin "$ref"
+  if [[ -n "$commit" ]]; then
+    git -C "$dir" checkout --quiet --detach "$commit"
+  else
+    git -C "$dir" checkout --quiet --detach FETCH_HEAD
+  fi
+  log "$(basename "$dir") @ $(git -C "$dir" rev-parse --short HEAD) ($(git -C "$dir" log -1 --format=%cd --date=short))"
+}
+
+# Homebrew formulas used as build inputs (never at runtime). Verifies the installed version.
+brew_input() { # <formula> <expected-version>
+  local f="$1" want="$2" got
+  got="$(brew list --versions "$f" 2>/dev/null | awk '{print $2}' | head -1 || true)"
+  [[ -n "$got" ]] || die "brew formula $f is not installed (workflow should 'brew install $f')"
+  [[ "$got" == "$want"* ]] || die "brew $f is $got, VERSIONS pins $want"
+  log "build input: $f $got"
+}
