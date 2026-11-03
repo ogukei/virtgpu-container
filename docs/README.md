@@ -26,7 +26,7 @@ ggml-virt down                                # clean guest power-off
   path in `-v`; `--unshare my-models` removes it), or let the container fetch them
   (`llama-server -hf <repo>` into a volume). The kit's own `state/models` is `/mnt/models`.
 - `-p HOST:GUEST` works like Docker Desktop, bound to `127.0.0.1` only (host ports below 1024
-  and 2222 are not forwarded). From the VM, the Mac's own addresses are blocked (nftables in the
+  are not forwarded). From the VM, the Mac's own addresses are blocked (nftables in the
   guest, re-applied on every `up`); the rest of your LAN and the Internet are reachable, as from
   any process of yours.
 - The image's entrypoint is `llama-server`; for other tools use `--entrypoint`

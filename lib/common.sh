@@ -41,17 +41,16 @@ BIN="$VIRTGPU_BUNDLE/bin"; LIB="$VIRTGPU_BUNDLE/lib"; SHARE="$VIRTGPU_BUNDLE/sha
 
 # machine files (CLI-owned)
 IGN="$MACHINE/ignition.json"; SSH_KEY="$SECRETS/id_ed25519"; KNOWN_HOSTS="$MACHINE/known_hosts"
-SSH_PORT_FILE="$MACHINE/ssh-port"; SHARES_FILE="$MACHINE/shares"; FIRSTBOOT_MARK="$MACHINE/.ignition-pending"
+SHARES_FILE="$MACHINE/shares"; FIRSTBOOT_MARK="$MACHINE/.ignition-pending"
 GV_TOKEN="$SECRETS/gvproxy-token"
 # kit-writable files
 FCOS_RAW="$DISK/fcos.raw"
-IGN_SOCK="$RUN/ignition.sock"; NET_SOCK="$RUN/net.sock"; GV_API_SOCK="$RUN/gvproxy.sock"
+IGN_SOCK="$RUN/ignition.sock"; SSH_VSOCK="$RUN/ssh-vsock.sock"; NET_SOCK="$RUN/net.sock"; GV_API_SOCK="$RUN/gvproxy.sock"
 PODMAN_SOCK="$RUN/podman.sock"; KRUN_SOCK="$RUN/krunkit.sock"
 VM_MAC="5a:94:ef:e4:0c:ee"       # gvproxy's static DHCP lease -> 192.168.127.2 (cmd/gvproxy/config.go)
 VM_IP="192.168.127.2"
 
 sha256_of() { /usr/bin/shasum -a 256 "$1" | cut -d' ' -f1; }
-ssh_port() { cat "$SSH_PORT_FILE" 2>/dev/null || echo "${VIRTGPU_SSH_PORT:-2222}"; }
 # guest-controlled text never reaches the terminal raw
 sanitize() { LC_ALL=C tr -cd '\11\12\15\40-\176'; }
 

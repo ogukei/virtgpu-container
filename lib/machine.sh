@@ -7,11 +7,13 @@
 # functions redirect their own log and end with `exec` of the kit binary, so nothing they do
 # (log files, helper commands) happens outside the sandbox.
 
-# ---- ssh to the guest: fixed options, never the user's ~/.ssh/config or agent -------------
+# ---- ssh to the guest over vsock (krunkit proxies $SSH_VSOCK to the guest's vsock port 22, where
+# systemd's ssh generator makes sshd listen). Independent of gvproxy, so `down` can always ask the
+# guest to power off cleanly. Fixed options, never the user's ~/.ssh/config or agent.
 SSH_OPTS=(-F /dev/null -i "$SSH_KEY" -o "UserKnownHostsFile=$KNOWN_HOSTS" -o StrictHostKeyChecking=accept-new
           -o IdentitiesOnly=yes -o IdentityAgent=none -o ForwardAgent=no -o ClearAllForwardings=yes
           -o PermitLocalCommand=no -o BatchMode=yes -o ConnectTimeout=5 -o LogLevel=ERROR)
-vm_ssh() { /usr/bin/ssh "${SSH_OPTS[@]}" -p "$(ssh_port)" "core@127.0.0.1" "$@"; }
+vm_ssh() { /usr/bin/ssh "${SSH_OPTS[@]}" -o "ProxyCommand=/usr/bin/nc -U $SSH_VSOCK" "core@ggml-virt" "$@"; }
 
 require_bundle() {
   for b in krunkit gvproxy virtgpu-helper; do [[ -x "$BIN/$b" ]] || die "bundle incomplete: $BIN/$b"; done
@@ -24,7 +26,7 @@ require_bundle() {
 # 104-byte sun_path limit (issue #689 used to kill the vCPU thread silently).
 check_socket_paths() {
   local p
-  for p in "$NET_SOCK" "$GV_API_SOCK" "$PODMAN_SOCK" "$KRUN_SOCK" "$IGN_SOCK" "$TMPD/krun-net-99999-0.sock"; do
+  for p in "$NET_SOCK" "$GV_API_SOCK" "$PODMAN_SOCK" "$KRUN_SOCK" "$IGN_SOCK" "$SSH_VSOCK" "$TMPD/krun-net-99999-0.sock"; do
     (( ${#p} < 100 )) || die "socket path too long (${#p} >= 100): $p — set VIRTGPU_STATE to a shorter directory"
   done
 }
@@ -36,7 +38,6 @@ ensure_identity() {
   if [[ ! -f "$GV_TOKEN" ]]; then
     (umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$GV_TOKEN")
   fi
-  [[ -f "$SSH_PORT_FILE" ]] || echo "${VIRTGPU_SSH_PORT:-2222}" > "$SSH_PORT_FILE"
   chmod 600 "$SSH_KEY" "$GV_TOKEN"
 }
 
@@ -111,7 +112,6 @@ start_gvproxy() {
     --listen-vfkit "unixgram://$NET_SOCK" \
     --pid-file "$RUN/gvproxy.pid" \
     --api-token-file "$GV_TOKEN" \
-    --ssh-port "$(ssh_port)" \
     --forward-sock "$PODMAN_SOCK" --forward-dest /run/user/1000/podman/podman.sock \
     --forward-user core --forward-identity "$SSH_KEY"
 }
@@ -126,6 +126,7 @@ start_forwarder() {
 start_krunkit() { # [first-boot]
   local extra=() d
   [[ "${1:-}" == first ]] && extra+=(--device "virtio-vsock,port=1024,socketURL=$IGN_SOCK")
+  extra+=(--device "virtio-vsock,port=22,socketURL=$SSH_VSOCK,connect")   # management ssh, see vm_ssh
   while IFS= read -r d; do [[ -n "$d" ]] && extra+=("$d"); done < <(share_devices)
   # APIR environment read by virglrenderer and libggml-virtgpu-backend inside krunkit
   # (llama.cpp docs/backend/VirtGPU/configuration.md). Transition mode: Venus capset -> APIR.
@@ -154,7 +155,7 @@ wait_for_socket() { local i n="${2:-50}"; for i in $(seq 1 "$n"); do [[ -S "$1" 
 
 wait_for_vm() {
   local i f
-  log "waiting for ssh on 127.0.0.1:$(ssh_port) (up to 240 s; console: ggml-virt logs console)"
+  log "waiting for the guest (ssh over vsock, up to 240 s; console: ggml-virt logs console)"
   for i in $(seq 1 120); do
     if vm_ssh true 2>/dev/null; then log "VM is up"; return 0; fi
     if ! pid_alive krunkit; then

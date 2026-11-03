@@ -88,7 +88,7 @@ func short(id string) string {
 	return id
 }
 
-// ports the guest may not take on the Mac's loopback: privileged ports and the kit's own
+// ports the guest may not take on the Mac's loopback: privileged ports
 func portAllowed(p string) bool {
 	n := 0
 	for _, c := range p {
@@ -97,7 +97,7 @@ func portAllowed(p string) bool {
 		}
 		n = n*10 + int(c-'0')
 	}
-	return n >= 1024 && n <= 65535 && n != 2222
+	return n >= 1024 && n <= 65535
 }
 
 func (f *forwarder) expose(id string, ports map[string][]portBinding) {
@@ -111,7 +111,7 @@ func (f *forwarder) expose(id string, ports map[string][]portBinding) {
 				continue
 			}
 			if !portAllowed(b.HostPort) {
-				log.Printf("refusing to publish host port %s for container %s (ports below 1024 and 2222 are not forwarded)", b.HostPort, short(id))
+				log.Printf("refusing to publish host port %s for container %s (ports below 1024 are not forwarded)", b.HostPort, short(id))
 				continue
 			}
 			key := proto + ":" + b.HostPort
