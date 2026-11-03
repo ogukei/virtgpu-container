@@ -169,6 +169,11 @@ cmd_down() {
     rm -f "${MACHINE:?}/${p:?}.pid"
   done
   [[ -f "$MACHINE/krunkit.pid" ]] && { kill "$(cat "$MACHINE/krunkit.pid")" 2>/dev/null || true; rm -f "${MACHINE:?}/krunkit.pid"; }
+  # fallback: anything of ours still attached to this machine's sockets (orphans from older runs)
+  pkill -TERM -u "$(id -u)" -f "path=$NET_SOCK" 2>/dev/null || true
+  pkill -TERM -u "$(id -u)" -f "listen-vfkit unixgram://$NET_SOCK" 2>/dev/null || true
+  local i; for i in 1 2 3 4 5; do pgrep -u "$(id -u)" -f "$NET_SOCK" >/dev/null 2>&1 || break; sleep 1; done
+  pkill -KILL -u "$(id -u)" -f "$NET_SOCK" 2>/dev/null || true
   rm -f "${NET_SOCK:?}" "${GV_API_SOCK:?}" "${PODMAN_SOCK:?}" "${KRUN_SOCK:?}" "${IGN_SOCK:?}"
   log "stopped"
 }
