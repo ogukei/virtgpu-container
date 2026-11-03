@@ -58,7 +58,7 @@ sanitize() { LC_ALL=C tr -cd '\11\12\15\40-\176'; }
 # $! recorded by the CLI at launch) names the current boot (a pid left over from before a reboot
 # is never mistaken for a live unit), (2) run/<unit>.pid (the pid the unit wrote itself inside its
 # sandbox) is the same pid, and (3) the pid still exists. No `ps`: it cannot run in a sandbox.
-boot_time() { /usr/sbin/sysctl -n kern.boottime 2>/dev/null | sed -n 's/.*sec = \([0-9]*\).*/\1/p'; }
+boot_time() { /usr/sbin/sysctl -n kern.boottime 2>/dev/null | sed -n 's/.*{ sec = \([0-9]*\),.*/\1/p'; }
 pid_of() { cut -d' ' -f1 "$MACHINE/$1.pid" 2>/dev/null; }
 pid_alive() { # <unit> ; unit = krunkit | gvproxy | helper | forwarder
   local pid boot inner

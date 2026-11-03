@@ -88,12 +88,14 @@ Every process the kit starts (krunkit, gvproxy, the Ignition helper, the port fo
 `sandbox-exec` with `profiles/kit.sb` (deny default; writes only under `run/ log/ disk/ tmp/` of the
 state directory, no access to `secrets/`, reads only the bundle, state and shares) plus a
 per-process fragment (only gvproxy may use the network; only gvproxy reads its token and ssh key).
-The CLI itself runs unsandboxed but never trusts what those processes could have written: its
-configuration, pid files and generated profiles live in `machine/`, which they cannot write.
-There is no switch to run them unsandboxed. Violations:
+The CLI itself runs under `profiles/cli.sb` (writes only inside the state directory, no IP network,
+no home directory); its only way out is starting `/usr/bin/sandbox-exec`, which immediately applies a
+kit profile to the VM process it starts. It never trusts what those processes could have written:
+its configuration, pid files and generated profiles live in `machine/`, which they cannot write.
+There is no switch to run anything unsandboxed. Violations:
 
 ```sh
-log stream --predicate 'eventMessage CONTAINS "virtgpu-kit"' --style compact
+log stream --predicate 'eventMessage CONTAINS "virtgpu-"' --style compact
 ```
 
 `profiles/tests.sh` is the acceptance test: commands that must be denied, and a few that must work.
