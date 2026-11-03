@@ -38,8 +38,7 @@ jobs:
         run: |
           brew install meson molten-vk libepoxy
           # virglrenderer's gallium meson needs PyYAML in whichever python3 meson finds first
-          python3 -m pip install --quiet pyyaml
-          /opt/homebrew/bin/python3 -m pip install --quiet --break-system-packages pyyaml || true
+          python3 -m pip install --quiet --user --break-system-packages pyyaml
           python3 -c 'import yaml, sys; print("pyyaml", yaml.__version__, sys.executable)'
           brew list --versions meson molten-vk libepoxy
           echo "cargo $(cargo --version) | go $(go version) | cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"
