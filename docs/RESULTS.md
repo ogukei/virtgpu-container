@@ -96,3 +96,19 @@ Verified on the Mac mini with the CI-built release: user bundle 18 MB without ll
 `docker run --device /dev/dri`, published ports via the CI-built forwarder, the image entrypoint
 (`IMAGE llama-bench …` runs the tool, `IMAGE -m …` runs llama-server, without `--device /dev/dri`
 it prints a hint and GGML falls back to the CPU), `dev/bench.sh`: pp512 1.00 / tg128 0.98.
+
+### Host-safety pass (2026-11-04)
+
+Independent review before running on the owner's own account found one blocker (ssh options
+word-split on the default state path with a space) and a design gap (the whole state directory was
+writable by the sandboxed processes, so a compromised krunkit could have tampered with what the
+unsandboxed CLI reads: shares, generated profiles, pid files, log targets, secrets). Fixed and
+verified on the Mac mini: the state directory is split into CLI-owned (`machine/ secrets/ releases/
+models/`) and kit-writable (`run/ log/ disk/ tmp/`) parts enforced by `kit.sb`; secrets are
+unreadable to kit processes except gvproxy's token and ssh key; each process body runs via
+`sandboxed <profile> start_<name>` (CLI re-entered under `sandbox-exec`); pid files are validated;
+root is refused; `fetch` validates tags and asset names and never puts the PAT in argv; ssh uses
+`-F /dev/null` with no agent or forwardings. Verified with a state path containing a space
+(`.../Application Support/ggml-virt`): first boot, `-p` from the Mac, trust-boundary probes
+(secrets denied, `machine/` not writable, `run/` writable), acceptance tests 17/17 under the
+generated base profile; the development envelope and `dev/bench.sh` (0.99 / 0.97) still work.
