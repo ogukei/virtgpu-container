@@ -241,7 +241,7 @@ cmd_up() {
   [[ -f "$FIRSTBOOT_MARK" ]] && first=1   # disk prepared but never booted: serve Ignition (again)
 
   launch gvproxy
-  wait_for_socket "$NET_SOCK" || { tail -5 "$LOGS/gvproxy.log" >&2; cmd_down; die "gvproxy did not create $NET_SOCK"; }
+  wait_for_socket "$NET_SOCK" || { [[ -f "$LOGS/gvproxy.log" ]] && tail -5 "$LOGS/gvproxy.log" >&2; cmd_down; die "gvproxy did not start (it must be started from an unsandboxed shell: Seatbelt cannot be nested)"; }
   if [[ $first == 1 ]]; then
     launch helper
     wait_for_socket "$IGN_SOCK" || { cmd_down; die "helper did not create $IGN_SOCK"; }
