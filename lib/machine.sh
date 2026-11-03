@@ -162,8 +162,11 @@ autoload_guest_image() {
   local archive="$VIRTGPU_BUNDLE/guest-image.oci.tar" cli tag="${GUEST_IMAGE_TAG:-}"
   [[ -f "$archive" && -n "$tag" ]] || return 0
   if command -v docker >/dev/null; then cli=docker; elif command -v podman >/dev/null; then cli=podman; else return 0; fi
-  if DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" "$cli" image inspect "$tag" >/dev/null 2>&1; then return 0; fi
-  log "loading guest image $tag into the VM ($cli load)"
+  # already loaded from this release? (same commit tag, but a newer build carries a newer label)
+  local want have; want="$(sed -n 's/.*"tag": *"\([^"]*\)".*/\1/p' "$VIRTGPU_BUNDLE/manifest.json" 2>/dev/null | head -1)"
+  have="$(DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" "$cli" image inspect "$tag" --format '{{index .Config.Labels "org.ggml-virt.release"}}' 2>/dev/null || true)"
+  if [[ -n "$have" && "$have" == "$want" ]]; then return 0; fi
+  log "loading guest image $tag ($want) into the VM ($cli load)"
   DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" "$cli" load -i "$archive" >/dev/null 2>&1 || warn "could not load the guest image"
 }
 
