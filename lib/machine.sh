@@ -112,6 +112,7 @@ start_gvproxy() {
     --listen-vfkit "unixgram://$NET_SOCK" \
     --pid-file "$RUN/gvproxy.pid" \
     --api-token-file "$GV_TOKEN" \
+    --ssh-port -1 \
     --forward-sock "$PODMAN_SOCK" --forward-dest /run/user/1000/podman/podman.sock \
     --forward-user core --forward-identity "$SSH_KEY"
 }
@@ -204,11 +205,16 @@ autoload_guest_image() {
   local archive="$VIRTGPU_BUNDLE/guest-image.oci.tar" cli tag="${GUEST_IMAGE_TAG:-}" want have
   [[ -f "$archive" && -n "$tag" ]] || return 0
   if command -v docker >/dev/null; then cli=docker; elif command -v podman >/dev/null; then cli=podman; else return 0; fi
+  (
+  # the user's CLI runs inside cli.sb here: keep its own config writes inside the state directory
+  mkdir -p "$TMPD/docker" "$TMPD/xdg"
+  export DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" DOCKER_CONFIG="$TMPD/docker" XDG_CONFIG_HOME="$TMPD/xdg" HOME="$TMPD"
   want="$(sed -n 's/.*"tag": *"\([^"]*\)".*/\1/p' "$VIRTGPU_BUNDLE/manifest.json" 2>/dev/null | head -1)"
-  have="$(DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" "$cli" image inspect "$tag" --format '{{index .Config.Labels "org.ggml-virt.release"}}' 2>/dev/null || true)"
+  have="$("$cli" image inspect "$tag" --format '{{index .Config.Labels "org.ggml-virt.release"}}' 2>/dev/null || true)"
   [[ -n "$have" && "$have" == "$want" ]] && return 0
   log "loading guest image $tag ($want) into the VM ($cli load)"
-  DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" "$cli" load -i "$archive" >/dev/null 2>&1 || warn "could not load the guest image"
+  "$cli" load -i "$archive" >/dev/null 2>&1 || warn "could not load the guest image"
+  )
 }
 
 rotate_logs() { local l; for l in gvproxy krunkit krunkit.stderr helper forwarder console; do [[ -s "$LOGS/$l.log" ]] && mv -f "$LOGS/$l.log" "$LOGS/$l.log.1"; done; :; }

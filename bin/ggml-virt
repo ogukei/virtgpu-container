@@ -29,6 +29,14 @@ source "$VIRTGPU_LIB/common.sh"      # state layout, pid files, shares, logs
 source "$VIRTGPU_LIB/sandbox.sh"     # profile_for / sandboxed / launch: how kit processes get their Seatbelt profile
 
 cmd="${1:-help}"; shift || true
+
+# ---- the CLI runs under its own Seatbelt profile (profiles/cli.sb): re-execute under it ------
+# Not for --inner (already inside a kit profile) and not for help/socket (nothing to protect).
+if [[ "${VIRTGPU_CLI_SANDBOXED:-}" != 1 && "$cmd" != --inner && "$cmd" != help && "$cmd" != -h && "$cmd" != --help && "$cmd" != socket ]]; then
+  export VIRTGPU_CLI_SANDBOXED=1
+  exec /usr/bin/sandbox-exec -f "$(cli_profile)" -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" "$VIRTGPU_CLI" "$cmd" "$@"
+fi
+
 case "$cmd" in
   up)      source "$VIRTGPU_LIB/machine.sh"; cmd_up "$@";;      # orchestration; the VM processes are started via `start` below
   down)    source "$VIRTGPU_LIB/machine.sh"; cmd_down "$@";;

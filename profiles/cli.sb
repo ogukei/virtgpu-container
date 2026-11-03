@@ -1,0 +1,82 @@
+;; cli.sb — the profile of the `ggml-virt` CLI itself (the dispatcher). bin/ggml-virt re-executes
+;; itself under this profile at start-up, so a mistake in the shell code cannot touch anything
+;; outside the state directory. The one exception is `/usr/bin/sandbox-exec`, started WITHOUT this
+;; sandbox (SBPL `with no-sandbox`) so that it can apply the narrower kit.sb to each VM process.
+;;
+;; Parameters: BUNDLE, STATE. The CLI appends the directory entries on the way to both.
+
+(version 1)
+(deny default (with message "virtgpu-cli"))
+
+;; ---- processes -----------------------------------------------------------------------------
+(allow process-fork)
+(allow process-exec* (subpath (param "BUNDLE")) (subpath "/usr/bin") (subpath "/bin") (subpath "/usr/sbin") (subpath "/sbin")
+  ;; the user's docker / podman CLI, wherever Docker Desktop or Homebrew put it
+  (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/usr/local"))
+(deny process-exec (literal "/usr/bin/sudo") (literal "/usr/bin/su") (literal "/usr/bin/login") (with message "virtgpu-cli-setuid"))
+;; the only way out: sandbox-exec starts unsandboxed and immediately applies a kit profile
+(allow process-exec (with no-sandbox) (literal "/usr/bin/sandbox-exec"))
+(allow process-info*)
+(allow signal)
+(allow sysctl-read)
+(allow user-preference-read)
+(allow ipc-posix-shm)
+(allow ipc-posix-sem)
+
+;; ---- Mach services (enumerated) ------------------------------------------------------------
+(allow mach-lookup
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.logd")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.opendirectoryd.membership")
+  (global-name "com.apple.bsd.dirhelper")
+  (global-name "com.apple.securityd.xpc")
+  (global-name "com.apple.SecurityServer")
+  (global-name "com.apple.trustd")
+  (global-name "com.apple.trustd.agent")
+  (global-name "com.apple.sysmond")
+  (global-name "com.apple.SystemConfiguration.configd")
+  (global-name "com.apple.backupd.xpc")          ; tmutil addexclusion
+)
+(allow iokit-get-properties)
+
+;; ---- sockets: unix only (ssh over vsock, gvproxy's API, the podman socket); no IP network ---
+(allow system-socket)                           ; ifconfig needs AF_INET/AF_ROUTE sockets for ioctl
+(allow network-bind (local unix-socket (subpath (param "STATE"))))
+(allow network-outbound (remote unix-socket (subpath (param "STATE"))))
+(deny network-outbound (remote ip "*:*") (with message "virtgpu-cli-net"))
+(deny network-inbound (with message "virtgpu-cli-net"))
+
+;; ---- file read: system, bundle, state, the places docker / podman live ------------------------
+(allow file-read-data (literal "/"))
+(allow file-read-metadata)
+(allow file-read*
+  (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin")
+  (subpath "/Library/Apple") (subpath "/Library/Preferences") (subpath "/Library/Perl")
+  (subpath "/private/etc") (literal "/private/var/run/resolv.conf")
+  (subpath "/private/var/db/timezone") (subpath "/private/var/db/dyld") (subpath "/private/var/db/mds")
+  (subpath "/private/var/select") (subpath "/private/preboot") (subpath "/System/Volumes/Preboot") (subpath "/System/Cryptexes")
+  (subpath "/dev")
+  (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/usr/local"))
+(allow file-map-executable
+  (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin") (subpath "/Library/Apple")
+  (subpath "/private/var/db/dyld") (subpath "/System/Cryptexes")
+  (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/usr/local")
+  (subpath (param "BUNDLE")))
+(deny file-read* (subpath "/Users") (with message "virtgpu-cli-home"))
+(deny file-read-metadata (subpath "/Users") (with message "virtgpu-cli-home"))
+(allow file-read* (subpath (param "BUNDLE")) (subpath (param "STATE")))
+(allow file-read-metadata (subpath (param "BUNDLE")) (subpath (param "STATE")))
+(deny file-read* (regex #"^/dev/r?disk[0-9]") (with message "virtgpu-cli-rawdisk"))
+
+;; ---- file write: the state directory only ----------------------------------------------------
+(allow file-write* (subpath (param "STATE")))
+(allow file-read* file-write* (subpath "/private/var/folders"))
+(allow file-write-data (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/tty"))
+(allow file-ioctl (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom")
+  (literal "/dev/dtracehelper") (literal "/dev/tty") (regex #"^/dev/tty"))
+(allow pseudo-tty)
+
+(deny lsopen (with message "virtgpu-cli-lsopen"))
+(deny appleevent-send (with message "virtgpu-cli-appleevent"))

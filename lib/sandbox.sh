@@ -12,7 +12,8 @@
 # Profiles: profiles/kit.sb (deny default) + profiles/<name>.sb fragment + lines computed per run,
 # written to machine/profiles/<name> — a directory the sandboxed processes cannot write.
 # There is no way to run a body without the sandbox: sandboxed() applies the profile or fails.
-# (Seatbelt cannot be nested, so `ggml-virt up` must be run from an unsandboxed shell.)
+# The CLI itself runs under profiles/cli.sb (see cli_profile), which lets /usr/bin/sandbox-exec
+# start without that sandbox (`with no-sandbox`) so the kit profiles can still be applied.
 
 # Are we already inside a Seatbelt sandbox (the development envelope)? Nesting is impossible,
 # so applying any profile fails with EPERM; that failure is the test.
@@ -42,6 +43,18 @@ profile_for() { # <name> -> path
 ancestors() { # print the ancestor directories of <path> below "/" (e.g. /Users /Users/me ...), never "/"
   local p="$1"; p="${p%/*}"
   while [[ -n "$p" && "$p" != "/" ]]; do echo "$p"; p="${p%/*}"; done
+}
+
+# cli_profile: the dispatcher's own profile (profiles/cli.sb + the directory entries on the way to
+# the state and bundle directories), written to machine/profiles/cli.sb. bin/ggml-virt re-executes
+# itself under it before doing anything else.
+cli_profile() {
+  local out="$PROFILES_OUT/cli.sb" d
+  [[ -f "$PROFILES/cli.sb" ]] || die "sandbox profile missing: $PROFILES/cli.sb"
+  { cat "$PROFILES/cli.sb"; echo; echo ";; ---- directory entries on the way to the state and bundle directories (names only)"
+    for d in $(ancestors "$STATE") $(ancestors "$VIRTGPU_BUNDLE"); do printf '(allow file-read* file-read-metadata (literal "%s"))\n' "$d"; done
+  } > "$out"
+  echo "$out"
 }
 
 # sandboxed <profile-name> <body-function> [args...]
