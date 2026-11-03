@@ -3,7 +3,7 @@
 GGML (llama.cpp) on Apple Silicon, GPU-accelerated through the GGML-VirtGPU (API Remoting)
 backend, with the workload isolated in a Linux container inside a libkrun/krunkit VM.
 
-Status: restructuring the scaffold into the kit layout. Nothing here runs yet.
+Status: CI builds the bundle (`v0.0.1-dev.1`); first run on real hardware pending. Usage: [docs/README.md](docs/README.md).
 
 ```
 VERSIONS            pinned commits and hashes (sourced by every script)
