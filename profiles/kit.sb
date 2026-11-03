@@ -120,6 +120,8 @@
 (allow network-outbound (remote ip "*:*"))
 (allow network-bind (local ip "localhost:*"))
 (allow network-inbound (local ip "localhost:*"))
+;; DNS: libsystem_info talks to mDNSResponder over this unix socket (no TCP/UDP from the process)
+(allow network-outbound (remote unix-socket (literal "/private/var/run/mDNSResponder")))
 (allow network-bind (local unix-socket (subpath (param "STATE"))))
 (allow network-outbound (remote unix-socket (subpath (param "STATE"))))
 

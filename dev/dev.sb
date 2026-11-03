@@ -137,6 +137,8 @@
 ;; ---- file write: kit area, per-user caches, devices ---------------------------------------
 (allow file-write* (subpath (param "KIT")))
 (allow file-read* file-write* (subpath "/private/var/folders"))
+;; violation log collected by the owner (log stream > file); agent cannot read the unified log itself
+(allow file-read* (literal "/private/tmp/virtgpu-violations.log"))
 (allow file-write-data
   (literal "/dev/null")
   (literal "/dev/zero")
@@ -167,6 +169,8 @@
 (allow network-bind (local ip "localhost:*"))
 (allow network-inbound (local ip "localhost:*"))
 ;; unix sockets: only under the kit area (podman.sock, gvproxy.sock, net.sock, krunkit.sock ...)
+;; DNS: libsystem_info talks to mDNSResponder over this unix socket (no TCP/UDP from the process)
+(allow network-outbound (remote unix-socket (literal "/private/var/run/mDNSResponder")))
 (allow network-bind (local unix-socket (subpath (param "KIT"))))
 (allow network-outbound (remote unix-socket (subpath (param "KIT"))))
 
