@@ -120,11 +120,18 @@
 )
 
 ;; ---- file read: hide every home directory, then re-open the kit area ----------------------
+;; Seatbelt precedence (measured on macOS 26.7, 2026-11-03): a rule on a more specific operation
+;; name (file-read-metadata) beats any rule on the general name (file-read*) regardless of order;
+;; among rules on the same operation the last match wins. So the carve-out below is written per
+;; operation: deny on both names, re-allow on both names.
 (deny file-read* (subpath "/Users") (with message "virtgpu-dev-home"))
 (deny file-read-metadata (subpath "/Users") (with message "virtgpu-dev-home"))
-(allow file-read-metadata (literal "/Users"))
-(allow file-read-metadata (literal "/Users/agent"))
 (allow file-read* (subpath (param "KIT")))
+(allow file-read-metadata (subpath (param "KIT")))
+; the two directory nodes on the way to the kit area: getcwd() and path resolution need them
+; (literal = that directory entry only, not what is under it)
+(allow file-read* (literal "/Users") (literal "/Users/agent"))
+(allow file-read-metadata (literal "/Users") (literal "/Users/agent"))
 (allow file-map-executable (subpath (param "KIT")))
 
 ;; ---- file write: kit area, per-user caches, devices ---------------------------------------

@@ -97,9 +97,12 @@
 )
 (deny file-read* (subpath "/Users") (with message "virtgpu-kit-home"))
 (deny file-read-metadata (subpath "/Users") (with message "virtgpu-kit-home"))
-(allow file-read* (subpath (param "BUNDLE")))
-(allow file-read* (subpath (param "STATE")))
-(allow file-read* (subpath (param "MODELS")))
+;; precedence: a rule on a specific operation (file-read-metadata) beats a rule on the general
+;; file-read* regardless of order; same-operation rules: last match wins. Re-allow on both names.
+(allow file-read* (subpath (param "BUNDLE")) (subpath (param "STATE")) (subpath (param "MODELS")))
+(allow file-read-metadata (subpath (param "BUNDLE")) (subpath (param "STATE")) (subpath (param "MODELS")))
+(allow file-read* (literal "/Users") (literal "/Users/agent"))
+(allow file-read-metadata (literal "/Users") (literal "/Users/agent"))
 
 ;; ---- file write: state only (+ per-user caches for the Metal compiler) ----------------------
 (allow file-write* (subpath (param "STATE")))
