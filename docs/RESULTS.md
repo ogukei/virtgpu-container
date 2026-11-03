@@ -1,0 +1,40 @@
+# Results
+
+## 2026-11-03 — first end-to-end run (release v0.0.1-dev.1)
+
+Host: Mac mini (Mac16,11), Apple M4 Pro, 64 GiB, macOS 26.7.1 (25G241). Bundle built on the
+GitHub-hosted `macos-26` runner (Xcode 26.6), ad-hoc signed. Everything ran under the development
+Seatbelt envelope (`dev/dev.sb`, deny default) as the non-admin `agent` user.
+
+| component | version |
+| --- | --- |
+| llama.cpp (host backend, native llama-bench, guest frontend) | `3f8af15a` |
+| virglrenderer (kpouget `main-macos`, APIR) | `40a802c0` |
+| libkrun-efi | 1.19.7 |
+| krunkit | v1.3.2 (EDK2 `9ba725c2…`) |
+| MoltenVK / libepoxy (bundled from Homebrew bottles) | 1.4.2 / 1.5.10 |
+| gvproxy | v0.9.0 |
+| Fedora CoreOS (guest) | 44.20261023.3.1, kernel 7.2.11-200.fc44.aarch64, podman 5.8.9 |
+| podman client on the Mac (dev only, unpacked release) | 6.1.4 |
+
+Scaffold success criteria:
+
+1. `lsof` on krunkit shows the bundled `lib/libvirglrenderer.1.dylib` (plus `libkrun-efi`,
+   `libMoltenVK`, `libggml-metal`). ✔
+2. `podman run --rm --device /dev/dri … llama-bench --list-devices` →
+   `[virtgpu] MTL0: Apple M4 Pro (53084 MiB, 53083 MiB free)` (Venus capset, APIR handshake guest 0.2 / host 0.1). ✔
+3. Ratio virtgpu / native with Llama 3.2 3B Instruct Q4_K_M (bartowski, 1.87 GiB), `-p 512 -n 128 -r 3 -ngl 99`: ✔
+
+   | test  | native (Metal) t/s | virtgpu (container) t/s | ratio |
+   | ----- | -----------------: | ----------------------: | ----: |
+   | pp512 | 872.53 ± 3.55      | 873.78 ± 0.27           | 1.00  |
+   | tg128 | 95.39 ± 0.16       | 92.12 ± 0.33            | 0.97  |
+
+   Upstream's reference on an M-series Mac: pp512 ≈ 991, tg128 ≈ 86 (docs/backend/VirtGPU/development.md).
+4. Host logs: `apir-virgl.log` has the APIR backend load, `apir-ggml.log` has
+   `ggml_metal_init: picking default device: Apple M4 Pro`. ✔
+
+Notes: `/dev/dri` worked with neither `--security-opt label=disable` nor any SELinux boolean
+change; the models virtiofs mount needs `context="system_u:object_r:nfs_t:s0"`. First boot to
+Ignition applied: ~30 s. Seatbelt cannot be nested, so inside `dev.sb` the kit profile is not
+applied (see `docs/README.md`).

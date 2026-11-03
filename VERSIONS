@@ -56,3 +56,9 @@ GUEST_IMAGE_TAG="${GUEST_IMAGE_NAME}:${LLAMA_CPP_COMMIT:0:8}"
 MACHINE_CPUS="${MACHINE_CPUS:-4}"
 MACHINE_MEMORY_MIB="${MACHINE_MEMORY_MIB:-8192}"
 MACHINE_DISK_GIB="${MACHINE_DISK_GIB:-60}"
+
+# ---- record of what actually worked (2026-11-03, release v0.0.1-dev.1) -----------------------
+# macOS 26.7.1 (25G241) on Mac16,11 (M4 Pro, 64 GiB); Xcode 26.6 on the macos-26 runner.
+# libkrun 1.19.7, krunkit v1.3.2, virglrenderer 40a802c0, FCOS 44.20261023.3.1 (kernel 7.2.11),
+# guest podman 5.8.9, podman-remote 6.1.4 (dev). Ratio virtgpu/native: pp512 1.00, tg128 0.97.
+# Details: docs/RESULTS.md

@@ -73,7 +73,7 @@ cmd_model() { # <url> <sha256> [name]
   local f="$MODELS/$name"
   if [[ -f "$f" ]] && [[ "$(sha256_of "$f")" == "$sha" ]]; then log "model present: $name"; return; fi
   log "downloading $name"
-  curl -fL --retry 3 -o "$f.part" "$url"
+  curl -fsSL --retry 3 -o "$f.part" "$url"
   [[ "$(sha256_of "$f.part")" == "$sha" ]] || die "sha256 mismatch for $name"
   mv "$f.part" "$f"; log "sha256 ok: $name"
 }
