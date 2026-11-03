@@ -58,7 +58,24 @@ The guest image is loaded into the VM automatically on `ggml-virt up` when a doc
 available; otherwise `docker load -i current/guest-image.oci.tar` once. apple/container is not a
 Docker client and its runtime cannot use VirtGPU, so it is out of scope.
 
-## Getting a release (development stage)
+## Install with Homebrew (private stage)
+
+The repository doubles as a Homebrew tap (`Formula/ggml-virt.rb`, written by CI for every release).
+Both the tap clone and the release assets need GitHub credentials while the repository is private:
+
+```sh
+gh auth setup-git                                   # lets git (and so `brew tap`) clone the private repo
+export HOMEBREW_GITHUB_API_TOKEN=<read-only PAT>    # fine-grained, Contents: read on ogukei/ggml-virt
+brew tap ogukei/ggml-virt https://github.com/ogukei/ggml-virt
+brew install ogukei/ggml-virt/ggml-virt            # bundle + guest image + Fedora CoreOS, all checksummed
+```
+
+It is a formula, not a cask, on purpose: Homebrew's own downloads carry no quarantine attribute,
+so the ad-hoc signed binaries of this stage run without notarization (the public release will be a
+notarized cask). `brew upgrade ggml-virt` follows new releases. The state directory is created on
+first `ggml-virt up`; `ggml-virt fetch` is not needed with Homebrew.
+
+## Getting a release without Homebrew (development stage)
 
 ```sh
 # read-only fine-grained PAT (Contents: read) for the private repo; paste it, then Ctrl-D

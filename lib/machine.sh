@@ -90,8 +90,11 @@ JSON
 }
 
 prepare_disk() {
-  local gz="$MACHINE/fcos-$FCOS_RELEASE.raw.gz"
+  # the FCOS image comes with the bundle (Homebrew resource, share/fcos/) or from `ggml-virt fetch`
+  local gz="$SHARE/fcos/fcos-$FCOS_RELEASE.raw.gz"
+  [[ -f "$gz" ]] || gz="$MACHINE/fcos-$FCOS_RELEASE.raw.gz"
   [[ -f "$gz" ]] || die "FCOS image missing: $gz (ggml-virt fetch <tag>)"
+  [[ "$(sha256_of "$gz")" == "$FCOS_RAW_GZ_SHA256" ]] || die "FCOS image does not match the pinned sha256: $gz"
   log "expanding FCOS $FCOS_RELEASE to $FCOS_RAW (${MACHINE_DISK_GIB} GiB sparse)"
   /usr/bin/gzip -dc "$gz" > "$FCOS_RAW.part"
   /bin/dd if=/dev/null of="$FCOS_RAW.part" bs=1 count=0 seek=$(( MACHINE_DISK_GIB * 1024 * 1024 * 1024 )) 2>/dev/null

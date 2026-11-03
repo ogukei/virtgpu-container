@@ -19,10 +19,11 @@ set -euo pipefail
 
 # physical paths: Seatbelt matches resolved paths, so the bundle must not be referred to via the
 # `current` symlink when it is passed as a profile parameter
-VIRTGPU_SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# Homebrew links bin/ggml-virt into its prefix: resolve the symlink first, then the directory.
+VIRTGPU_SELF="$(cd "$(dirname "$(/usr/bin/readlink -f "${BASH_SOURCE[0]}")")" && pwd -P)"
 if [[ -d "$VIRTGPU_SELF/../libexec" ]]; then VIRTGPU_LIB="$(cd "$VIRTGPU_SELF/../libexec" && pwd -P)"; else VIRTGPU_LIB="$(cd "$VIRTGPU_SELF/../lib" && pwd -P)"; fi
 export VIRTGPU_BUNDLE="$(cd "$VIRTGPU_SELF/.." && pwd -P)"
-export VIRTGPU_LIB VIRTGPU_CLI="$VIRTGPU_SELF/$(basename "${BASH_SOURCE[0]}")"
+export VIRTGPU_LIB VIRTGPU_CLI="$VIRTGPU_SELF/ggml-virt"
 # shellcheck source=../lib/common.sh
 source "$VIRTGPU_LIB/common.sh"
 

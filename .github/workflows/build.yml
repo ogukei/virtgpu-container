@@ -139,6 +139,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Render the Homebrew formula
+        run: |
+          mkdir -p src/.work/out
+          cp dist/bundle-macos-arm64/* dist/guest-image-arm64/* src/.work/out/
+          cd src && BUNDLE_TAG="${GITHUB_REF_NAME}" WORK="$PWD/.work" ci/make-formula.sh
+          ruby -c .work/out/ggml-virt.rb
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -146,4 +155,11 @@ jobs:
         run: |
           ls -lR dist
           gh release create "${GITHUB_REF_NAME}" --prerelease --title "${GITHUB_REF_NAME}" --notes "Automated build of ${GITHUB_SHA}" \
-            dist/bundle-macos-arm64/* dist/guest-image-arm64/*
+            dist/bundle-macos-arm64/* dist/guest-image-arm64/* src/.work/out/ggml-virt.rb
+      - name: Publish the formula on main (the repository doubles as the Homebrew tap)
+        run: |
+          cd src
+          git fetch --depth 1 origin main && git checkout -B main origin/main
+          mkdir -p Formula && cp .work/out/ggml-virt.rb Formula/ggml-virt.rb
+          git config user.name "github-actions[bot]" && git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Formula/ggml-virt.rb && git commit -m "Formula: ${GITHUB_REF_NAME}" && git push origin main
