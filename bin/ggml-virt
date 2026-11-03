@@ -7,9 +7,9 @@
 #   ggml-virt up [--share DIR[:NAME]]   start the VM (DIR appears read-only at /mnt/NAME)
 #   ggml-virt down                      stop the VM (clean guest power-off)
 #   ggml-virt status                    processes, published ports, shares, pins
-#   ggml-virt socket                    print the API URL:  export DOCKER_HOST=$(ggml-virt socket)
-#   ggml-virt context [name]            register "ggml-virt" with your docker / podman CLI, then
-#                                       docker context use ggml-virt
+#   ggml-virt socket                    print the API URL (plain string), e.g.
+#                                         export DOCKER_HOST=$(ggml-virt socket)
+#                                         docker context create ggml-virt --docker "host=$(ggml-virt socket)"
 #
 #   ggml-virt fetch <tag>               download a release into releases/<tag> and make it current
 #   ggml-virt reset                     wipe the VM disk (Ignition runs again on the next up)
@@ -34,10 +34,9 @@ case "$cmd" in
   down)    source "$VIRTGPU_LIB/machine.sh"; cmd_down "$@";;
   reset)   source "$VIRTGPU_LIB/machine.sh"; cmd_reset "$@";;
   ssh)     source "$VIRTGPU_LIB/machine.sh"; cmd_ssh "$@";;
-  context) cmd_context "$@";;
   socket)  cmd_socket;;
   status)  source "$VIRTGPU_LIB/status.sh";  cmd_status "$@";;
   logs)    cmd_logs "$@";;
-  help|-h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
+  help|-h|--help) sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
   *) die "unknown command: $cmd (try: ggml-virt help)";;
 esac

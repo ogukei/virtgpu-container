@@ -234,7 +234,7 @@ cmd_up() {
   start_forwarder
   autoload_guest_image
   log "API: $(cmd_socket)"
-  log "next: export DOCKER_HOST=\$(ggml-virt socket)   or   ggml-virt context && docker context use ggml-virt"
+  log "next: export DOCKER_HOST=\$(ggml-virt socket)   (or: docker context create ggml-virt --docker \"host=\$(ggml-virt socket)\")"
 }
 
 # the helper runs under a subshell (and, unsandboxed, under sandbox-exec): kill the whole group

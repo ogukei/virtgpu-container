@@ -12,7 +12,7 @@ installed on the host; the kit is a relocatable directory, and it only writes to
 
 ```sh
 ggml-virt up                                  # first boot ~2 minutes (Fedora CoreOS + Ignition)
-export DOCKER_HOST=$(ggml-virt socket)        # or: ggml-virt context && docker context use ggml-virt
+export DOCKER_HOST=$(ggml-virt socket)        # the API socket URL, see "Connecting" below
 docker run --rm --device /dev/dri -p 8080:8080 -v /mnt/models:/models:ro \
   localhost/llama-cpp-virtgpu:<commit> -m /models/model.gguf
 curl http://127.0.0.1:8080/health             # published ports appear on the Mac's loopback
@@ -30,8 +30,26 @@ ggml-virt down                                # clean guest power-off
   (`... localhost/llama-cpp-virtgpu:<commit> llama-bench --list-devices`).
 - `ggml-virt status` shows processes, published ports and shares; `ggml-virt logs <name>`,
   `ggml-virt ssh`, `ggml-virt reset` (wipe the VM disk) are there when something is wrong.
-- Nothing is ever meant to be `eval`ed into your shell: `ggml-virt socket` prints a URL, and
-  `ggml-virt context` lets your own docker / podman CLI record the endpoint.
+- Nothing is ever meant to be `eval`ed into your shell: `ggml-virt socket` prints a URL and that is all.
+
+## Connecting your CLI
+
+`ggml-virt socket` prints the Docker-compatible API socket of the VM, a unix socket under the kit's
+state directory (`~/Library/Application Support/ggml-virt/machine/podman.sock` for a normal user).
+Use it as you prefer:
+
+```sh
+# per shell
+export DOCKER_HOST=$(ggml-virt socket)
+
+# as a docker context (persistent, switch with `docker context use`)
+docker context create ggml-virt --docker "host=$(ggml-virt socket)"
+docker context use ggml-virt            # back to Docker Desktop: docker context use desktop-linux
+
+# podman
+podman system connection add ggml-virt $(ggml-virt socket)
+podman system connection default ggml-virt
+```
 
 The guest image is loaded into the VM automatically on `ggml-virt up` when a docker or podman CLI is
 available; otherwise `docker load -i current/guest-image.oci.tar` once. apple/container is not a

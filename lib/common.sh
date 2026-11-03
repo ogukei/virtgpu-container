@@ -63,33 +63,9 @@ sandboxed() { # <profile-name> <command...>
   exec /usr/bin/sandbox-exec -f "$prof" -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" "$@"
 }
 
-# Connecting the user's CLI. Nothing here is meant to be eval'ed in the user's shell: `socket`
-# prints a plain URL for DOCKER_HOST, and `context` asks the user's own docker / podman CLI to
-# record the endpoint in its own configuration.
+# Connecting the user's CLI: `socket` prints the API URL as a plain string. Registering it with
+# docker or podman is the user's own command (see docs/README.md); nothing is eval'ed.
 cmd_socket() { echo "unix://$PODMAN_SOCK"; }
-
-cmd_context() { # register the VM with the user's docker and/or podman CLI under the name ggml-virt
-  local name="${1:-ggml-virt}" found=0
-  if command -v docker >/dev/null; then
-    found=1
-    if docker context inspect "$name" >/dev/null 2>&1; then
-      log "docker context '$name' exists: $(docker context inspect "$name" --format '{{.Endpoints.docker.Host}}')"
-    else
-      docker context create "$name" --description "ggml-virt VM (GPU via VirtGPU)" --docker "host=unix://$PODMAN_SOCK"
-    fi
-    log "docker: docker context use $name   (or per command: docker --context $name ...)"
-  fi
-  if command -v podman >/dev/null; then
-    found=1
-    if podman system connection list --format '{{.Name}}' 2>/dev/null | grep -qx "$name"; then
-      log "podman connection '$name' exists"
-    else
-      podman system connection add "$name" "unix://$PODMAN_SOCK"
-    fi
-    log "podman: podman system connection default $name   (or per command: podman --connection $name ...)"
-  fi
-  [[ $found -eq 1 ]] || die "neither docker nor podman found in PATH"
-}
 
 cmd_logs() {
   local name="${1:-console}" f
