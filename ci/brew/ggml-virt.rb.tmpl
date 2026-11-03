@@ -75,7 +75,7 @@ class GgmlVirt < Formula
       State directory: ~/Library/Application Support/ggml-virt (VM disk, sockets, logs).
         ggml-virt up
         export DOCKER_HOST="$(ggml-virt socket)"
-        docker run --rm --device /dev/dri localhost/llama-cpp-virtgpu:@GUEST_TAG@ llama-bench --list-devices
+        docker run --rm localhost/llama-cpp-virtgpu:@GUEST_TAG@ llama-bench --list-devices
       Every process the kit starts runs under a deny-default Seatbelt profile; see
       #{libexec}/profiles/kit.sb.
     EOS

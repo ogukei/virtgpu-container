@@ -13,14 +13,16 @@ installed on the host; the kit is a relocatable directory, and it only writes to
 ```sh
 ggml-virt up                                  # first boot ~2 minutes (Fedora CoreOS + Ignition)
 export DOCKER_HOST="$(ggml-virt socket)"      # the API socket URL, see "Connecting" below
-docker run --rm --device /dev/dri -p 8080:8080 -v /mnt/models:/models:ro \
+docker run --rm -p 8080:8080 -v /mnt/models:/models:ro \
   localhost/llama-cpp-virtgpu:<commit> -m /models/model.gguf
 curl http://127.0.0.1:8080/health             # published ports appear on the Mac's loopback
 ggml-virt down                                # clean guest power-off
 ```
 
-- `--device /dev/dri` is what gives the container the GPU; without it the image's entrypoint prints
-  a hint and GGML falls back to the CPU.
+- Every container in this VM gets the GPU device (`/dev/dri`) by default: the VM's podman is
+  configured with `devices = ["/dev/dri"]`, so no `--device` flag is needed (it still works if you
+  pass it). If a container is started without the device anyway, the image's entrypoint prints a
+  hint and GGML falls back to the CPU.
 - Models: share a directory read-only with `ggml-virt up --share ~/my-models` (visible at
   `/mnt/my-models`; the VM's root is immutable, so Mac paths are not mirrored, use the `/mnt/...`
   path in `-v`; `--unshare my-models` removes it), or let the container fetch them

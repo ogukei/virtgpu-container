@@ -74,7 +74,9 @@ write_ignition() {
   "storage": {
     "files": [
       {"path": "/etc/hostname", "mode": 420, "overwrite": true, "contents": {"source": "data:,ggml-virt"}},
-      {"path": "/var/lib/systemd/linger/core", "mode": 420, "overwrite": true, "contents": {"source": "data:,"}}
+      {"path": "/var/lib/systemd/linger/core", "mode": 420, "overwrite": true, "contents": {"source": "data:,"}},
+      {"path": "/etc/containers/containers.conf.d/10-ggml-virt.conf", "mode": 420, "overwrite": true,
+       "contents": {"source": "data:,%5Bcontainers%5D%0Adevices%20%3D%20%5B%22%2Fdev%2Fdri%22%5D%0A"}}
     ],
     "links": [
       {"path": "/etc/systemd/user/sockets.target.wants/podman.socket", "target": "/usr/lib/systemd/user/podman.socket", "overwrite": true, "hard": false}
@@ -203,9 +205,12 @@ table inet virtgpu {
 NFT" >/dev/null 2>&1 && log "guest: host addresses blocked ($v4${v6:+ $v6})" || warn "guest: could not install the nftables host-address filter"
 }
 
-guest_mount_shares_and_image() {
-  guest_mount_shares
-  autoload_guest_image
+# Every container in this VM gets /dev/dri by default (the VM exists for the GPU), so
+# `docker run IMAGE ...` needs no --device. Ignition writes it for new VMs; this keeps older VMs
+# in step and is idempotent.
+guest_default_devices() {
+  vm_ssh 'f=/etc/containers/containers.conf.d/10-ggml-virt.conf; c=$(printf "[containers]\ndevices = [\"/dev/dri\"]"); if [ ! -f "$f" ] || [ "$(cat "$f")" != "$c" ]; then sudo mkdir -p /etc/containers/containers.conf.d && printf "%s\n" "$c" | sudo tee "$f" >/dev/null && systemctl --user try-restart podman.service 2>/dev/null; fi; test -f "$f"' >/dev/null 2>&1 \
+    || warn "guest: could not set the default /dev/dri device"
 }
 
 # Load the release's guest image into the VM with whatever CLI the user has (no-op without one).
@@ -253,6 +258,7 @@ cmd_up() {
   fi
   wait_for_vm
   guest_block_host_ips
+  guest_default_devices
   guest_mount_shares
   if [[ $first == 1 ]]; then kill_pid helper; rm -f "${MACHINE:?}/helper.pid" "$FIRSTBOOT_MARK"; fi
   log "guest: $(vm_ssh 'echo "$(uname -r) $(ls /dev/dri 2>/dev/null | tr "\n" " ")"; systemctl --user is-active podman.socket' 2>&1 | sanitize | tr '\n' ' ')"
@@ -260,7 +266,7 @@ cmd_up() {
   launch forwarder forwarder.sb start_forwarder
   autoload_guest_image
   log "API: $(cmd_socket)"
-  log "next: export DOCKER_HOST=\"\$(ggml-virt socket)\"   (or: docker context create ggml-virt --docker \"host=\$(ggml-virt socket)\")"
+  log "next: export DOCKER_HOST=\"\$(ggml-virt socket)\"; docker run --rm ${GUEST_IMAGE_TAG:-<image>} llama-bench --list-devices"
 }
 
 # Ask the guest to power off cleanly before anything is killed: the VM's filesystem (and the
