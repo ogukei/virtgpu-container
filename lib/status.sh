@@ -10,6 +10,10 @@ cmd_status() {
     printf 'socket : %-60s %s (len %d)\n' "$s" "$([[ -S "$s" ]] && echo present || echo absent)" "${#s}"
   done
   echo "ssh    : 127.0.0.1:$(ssh_port)"
+  if [[ -S "$GV_API_SOCK" ]]; then
+    echo "ports  : $(curl -s --unix-socket "$GV_API_SOCK" http://gvproxy/services/forwarder/all 2>/dev/null | grep -o '"local":"[^"]*","remote":"[^"]*"' | sed 's/"local":"//; s/","remote":"/ -> /; s/"$//' | tr '\n' ' ')"
+  fi
+  if [[ -s "$MACHINE/shares" ]]; then while read -r n d; do echo "share  : /mnt/$n <- $d (ro)"; done < "$MACHINE/shares"; fi
   echo "pins   : llama.cpp ${LLAMA_CPP_COMMIT:0:8}  virgl ${VIRGL_COMMIT:0:8}  libkrun ${LIBKRUN_TAG:-?}  krunkit ${KRUNKIT_TAG:-?}  FCOS ${FCOS_RELEASE:-?}"
   if [[ -n "${FCOS_RELEASE:-}" ]]; then
     local d="${FCOS_RELEASE%%.*}.$(echo "$FCOS_RELEASE" | cut -d. -f2)"; local ymd="${d#*.}"

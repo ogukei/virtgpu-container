@@ -55,6 +55,36 @@ JSON
 }
 
 FIRSTBOOT_MARK="$MACHINE/.ignition-pending"   # exists from disk preparation until the first successful boot
+SHARES_FILE="$MACHINE/shares"                  # "<name> <dir>" per line; shown in the VM at /mnt/<name> (read-only)
+
+# `virtgpu up --share DIR[:NAME]` adds a read-only virtiofs share of DIR, visible in the VM at
+# /mnt/NAME (FCOS's root is immutable, so the Mac path cannot be mirrored). Persisted across ups.
+add_share() { # DIR[:NAME]
+  local spec="$1" dir name
+  dir="${spec%%:*}"; name="${spec#*:}"; [[ "$name" == "$spec" ]] && name="$(basename "$dir")"
+  dir="$(cd "$dir" 2>/dev/null && pwd -P)" || die "share: not a directory: ${spec%%:*}"
+  [[ "$name" =~ ^[A-Za-z0-9_.-]+$ ]] || die "share: bad name '$name' (use letters, digits, . _ -)"
+  [[ "$name" != "models" ]] || die "share: 'models' is the kit's own share"
+  touch "$SHARES_FILE"; grep -v "^$name " "$SHARES_FILE" > "$SHARES_FILE.tmp" || true
+  echo "$name $dir" >> "$SHARES_FILE.tmp"; mv "$SHARES_FILE.tmp" "$SHARES_FILE"
+  log "share: /mnt/$name -> $dir (read-only)"
+}
+share_devices() { # prints --device args for the extra shares
+  [[ -f "$SHARES_FILE" ]] || return 0
+  local name dir; while read -r name dir; do [[ -d "$dir" ]] && printf -- '--device\nvirtio-fs,sharedDir=%s,mountTag=share-%s\n' "$dir" "$name"; done < "$SHARES_FILE"
+}
+share_profile_lines() { # read-only access for krunkit to the shared directories
+  [[ -f "$SHARES_FILE" ]] || return 0
+  local name dir; while read -r name dir; do [[ -d "$dir" ]] && printf '(allow file-read* file-read-metadata (subpath "%s"))\n' "$dir"; done < "$SHARES_FILE"
+}
+guest_mount_shares() {
+  [[ -f "$SHARES_FILE" ]] || return 0
+  local name dir; while read -r name dir; do
+    [[ -d "$dir" ]] || { warn "share $name: $dir is gone, skipped"; continue; }
+    vm_ssh "sudo mkdir -p /var/mnt/$name && sudo mount -t virtiofs -o ro,context=\"system_u:object_r:nfs_t:s0\" share-$name /var/mnt/$name" >/dev/null 2>&1 \
+      && log "guest: /mnt/$name <- $dir (read-only)" || warn "guest: could not mount share $name"
+  done < "$SHARES_FILE"
+}
 
 prepare_disk() {
   local gz="$MACHINE/fcos-$FCOS_RELEASE.raw.gz"
@@ -93,6 +123,8 @@ start_helper() {
 start_krunkit() { # <first-boot:0|1>
   local first="$1" extra=()
   [[ "$first" == 1 ]] && extra=(--device "virtio-vsock,port=1024,socketURL=$IGN_SOCK")
+  local d; while IFS= read -r d; do [[ -n "$d" ]] && extra+=("$d"); done < <(share_devices)
+  export VIRTGPU_SB_EXTRA="$(share_profile_lines)"   # appended to krunkit's combined profile
   rm -f "${KRUN_SOCK:?}"
   # APIR environment read by virglrenderer and libggml-virtgpu-backend inside krunkit
   # (llama.cpp docs/backend/VirtGPU/configuration.md). Transition mode: Venus capset -> APIR.
@@ -117,6 +149,22 @@ start_krunkit() { # <first-boot:0|1>
       --pidfile "$MACHINE/krunkit.pid"
   ) &
   echo $! > "$MACHINE/krunkit.wrapper.pid"
+  unset VIRTGPU_SB_EXTRA
+}
+
+start_forwarder() {
+  ( exec >> "$LOGS/forwarder.log" 2>&1; sandboxed forwarder.sb "$BIN/virtgpu-helper" port-forwarder "$PODMAN_SOCK" "$GV_API_SOCK" "$VM_IP" ) &
+  echo $! > "$MACHINE/forwarder.pid"
+}
+
+# Load the release's guest image into the VM with whatever CLI the user has (no-op without one).
+autoload_guest_image() {
+  local archive="$VIRTGPU_BUNDLE/guest-image.oci.tar" cli tag="${GUEST_IMAGE_TAG:-}"
+  [[ -f "$archive" && -n "$tag" ]] || return 0
+  if command -v docker >/dev/null; then cli=docker; elif command -v podman >/dev/null; then cli=podman; else return 0; fi
+  if DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" "$cli" image inspect "$tag" >/dev/null 2>&1; then return 0; fi
+  log "loading guest image $tag into the VM ($cli load)"
+  DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" "$cli" load -i "$archive" >/dev/null 2>&1 || warn "could not load the guest image"
 }
 
 ssh_opts() { echo -i "$SSH_KEY" -o "UserKnownHostsFile=$KNOWN_HOSTS" -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -o ConnectTimeout=5 -o LogLevel=ERROR -p "$(ssh_port)"; }
@@ -136,7 +184,7 @@ wait_for_vm() {
   cmd_down; die "VM did not answer on ssh"
 }
 
-rotate_logs() { local l; for l in gvproxy krunkit krunkit.stderr helper console; do [[ -s "$LOGS/$l.log" ]] && mv -f "$LOGS/$l.log" "$LOGS/$l.log.1"; done; :; }
+rotate_logs() { local l; for l in gvproxy krunkit krunkit.stderr helper forwarder console; do [[ -s "$LOGS/$l.log" ]] && mv -f "$LOGS/$l.log" "$LOGS/$l.log.1"; done; :; }
 
 # The VM reaches the Internet through gvproxy's NAT, which also makes the Mac's own LAN addresses
 # reachable (services bound to 0.0.0.0, e.g. sshd). Seatbelt cannot express "the host's IPs", so
@@ -156,6 +204,14 @@ NFT" >/dev/null 2>&1 && log "guest: host addresses blocked ($ips)" || warn "gues
 }
 
 cmd_up() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --share) [[ -n "${2:-}" ]] || die "--share needs DIR[:NAME]"; add_share "$2"; shift 2;;
+      --share=*) add_share "${1#--share=}"; shift;;
+      -h|--help) echo "usage: virtgpu up [--share DIR[:NAME]]..."; return;;
+      *) die "up: unknown option $1";;
+    esac
+  done
   require_bundle; check_socket_paths; ensure_identity
   if pid_alive "$MACHINE/krunkit.wrapper.pid"; then log "already running"; return; fi
   rotate_logs
@@ -167,11 +223,14 @@ cmd_up() {
   start_krunkit "$first"
   wait_for_vm
   guest_block_host_ips
+  guest_mount_shares
   if [[ "$first" == 1 ]]; then stop_helper; rm -f "$FIRSTBOOT_MARK"; fi
   log "guest: $(vm_ssh 'echo "$(uname -r) $(ls /dev/dri 2>/dev/null | tr "\n" " ")"; ls -l /var/mnt/models | head -3; systemctl --user is-active podman.socket' 2>&1 | tr '\n' ' ')"
   local i; for i in $(seq 1 30); do [[ -S "$PODMAN_SOCK" ]] && break; sleep 1; done
   [[ -S "$PODMAN_SOCK" ]] && log "podman API: unix://$PODMAN_SOCK" || warn "podman.sock not forwarded yet (gvproxy log)"
-  log "next: virtgpu context && docker --context ggml-virt info   (or: virtgpu docker info)"
+  start_forwarder
+  autoload_guest_image
+  log "next: virtgpu context && docker --context ggml-virt run --rm --device /dev/dri -p 8080:8080 ${GUEST_IMAGE_TAG:-<image>} ..."
 }
 
 # the helper runs under a subshell (and, unsandboxed, under sandbox-exec): kill the whole group
@@ -197,7 +256,7 @@ cmd_down() {
   local p
   guest_poweroff
   stop_helper
-  for p in krunkit.wrapper gvproxy; do
+  for p in forwarder krunkit.wrapper gvproxy; do
     if pid_alive "$MACHINE/$p.pid"; then kill "$(cat "$MACHINE/$p.pid")" 2>/dev/null || true; fi
     rm -f "${MACHINE:?}/${p:?}.pid"
   done

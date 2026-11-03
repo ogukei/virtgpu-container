@@ -23,22 +23,32 @@ Development Mac: `$STATE` is `/Users/agent/virtgpu/state`, the bundle lands in
 
 ```sh
 virtgpu up                        # first boot: Ignition over vsock, ~2 minutes
-virtgpu context                   # creates docker context "ggml-virt" (your docker CLI writes it)
-docker --context ggml-virt info   # your CLI talks to the VM's rootless podman
-virtgpu docker ps                 # same, without a context (runs your docker with DOCKER_HOST set)
-virtgpu socket                    # just the socket path, if you prefer DOCKER_HOST=... yourself
-virtgpu model <url> <sha256>      # GGUF into state/models (shared read-only with the VM at /var/mnt/models)
-virtgpu bench                     # native llama-bench vs. container via VirtGPU, prints the ratio
-virtgpu ssh                       # core@VM
-virtgpu logs apir-ggml            # console | apir-virgl | apir-ggml | gvproxy | krunkit | helper
-virtgpu status
-virtgpu down
-virtgpu reset                     # wipe the disk; next `up` re-runs Ignition
+virtgpu context                   # registers "ggml-virt" with your docker and/or podman CLI
+docker --context ggml-virt run --rm --device /dev/dri -p 8080:8080 \
+  -v /mnt/models:/models:ro localhost/llama-cpp-virtgpu:<commit> -m /models/Llama-3.2-3B-Instruct-Q4_K_M.gguf
+curl http://127.0.0.1:8080/health # published ports appear on the Mac's loopback
 ```
 
-Nothing is ever meant to be `eval`ed into your shell. Containers use the GPU with `--device /dev/dri` and read models from `-v /var/mnt/models:/models:ro`.
-The guest image `localhost/llama-cpp-virtgpu:<commit>` is loaded from the release's OCI archive on
-the first `virtgpu bench`; load it yourself with `podman load -i current/guest-image.oci.tar`.
+- `virtgpu model <url> <sha256>` downloads a GGUF into the kit's models directory, which the VM sees
+  read-only at `/mnt/models`. `virtgpu up --share ~/my-models` adds another read-only share, visible
+  at `/mnt/my-models` (the VM's root is immutable, so Mac paths are not mirrored; use the `/mnt/...`
+  path in `-v`).
+- `-p HOST:GUEST` works like Docker Desktop, bound to `127.0.0.1` only (a small forwarder watches
+  the VM's events and asks gvproxy to publish the port).
+- The image's entrypoint runs `llama-server`; pass a tool name to run something else
+  (`... localhost/llama-cpp-virtgpu:<commit> llama-bench --list-devices`). Without
+  `--device /dev/dri` the entrypoint prints a hint and GGML falls back to the CPU.
+- `virtgpu docker ...` / `virtgpu podman ...` run your CLI against the VM without a context, and
+  `virtgpu socket` prints the API socket path. Nothing is ever meant to be `eval`ed into your shell.
+- `virtgpu bench` compares native Metal and the container; `virtgpu ssh`, `virtgpu logs <name>`,
+  `virtgpu status`, `virtgpu down` (clean guest power-off), `virtgpu reset` (wipe the disk).
+
+The guest image is loaded into the VM automatically on `virtgpu up` when a docker or podman CLI is
+available; otherwise `docker load -i current/guest-image.oci.tar` once.
+
+Docker Desktop keeps working alongside: the kit is a second engine (with the GPU) that your CLI
+selects with `--context ggml-virt`. Docker Desktop's own VM cannot use the GPU, and apple/container
+is neither a Docker client nor a VirtGPU-capable runtime.
 
 ## Sandboxing
 

@@ -51,9 +51,12 @@ sandboxed() { # <profile-name> <command...>
   # already contains everything kit.sb would grant; kit.sb is applied when virtgpu runs unsandboxed.
   cd "$STATE" || true   # kit processes must not depend on a cwd outside their profile
   if [[ "${VIRTGPU_SANDBOX:-}" == "dev" ]]; then exec "$@"; fi
-  if [[ -f "$frag" ]]; then
+  if [[ -f "$frag" || -n "${VIRTGPU_SB_EXTRA:-}" ]]; then
     prof="$TMPD/${name%.sb}.combined.sb"
-    { cat "$base"; echo; echo ";; ---- fragment: $name"; grep -v '^(version\|^(import' "$frag"; } > "$prof"
+    { cat "$base"; echo
+      [[ -f "$frag" ]] && { echo ";; ---- fragment: $name"; grep -v '^(version\|^(import' "$frag"; }
+      [[ -n "${VIRTGPU_SB_EXTRA:-}" ]] && { echo ";; ---- per-run additions (shares)"; echo "$VIRTGPU_SB_EXTRA"; }
+    } > "$prof"
   else
     prof="$base"
   fi
@@ -72,14 +75,27 @@ user_cli() { # <docker|podman>
 cmd_docker() { DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" "$(user_cli docker)" "$@"; }
 cmd_podman() { CONTAINER_HOST="unix://$PODMAN_SOCK" DOCKER_HOST="unix://$PODMAN_SOCK" "$(user_cli podman)" "$@"; }
 
-cmd_context() { # create (or show) a docker context named ggml-virt pointing at the VM
-  local name="${1:-ggml-virt}" d; d="$(user_cli docker)"
-  if "$d" context inspect "$name" >/dev/null 2>&1; then
-    log "docker context '$name' exists: $("$d" context inspect "$name" --format '{{.Endpoints.docker.Host}}')"
-  else
-    "$d" context create "$name" --description "ggml-virt VM (GPU via VirtGPU)" --docker "host=unix://$PODMAN_SOCK"
+cmd_context() { # register the VM with the user's docker and/or podman CLI under the name ggml-virt
+  local name="${1:-ggml-virt}" found=0
+  if command -v docker >/dev/null; then
+    found=1
+    if docker context inspect "$name" >/dev/null 2>&1; then
+      log "docker context '$name' exists: $(docker context inspect "$name" --format '{{.Endpoints.docker.Host}}')"
+    else
+      docker context create "$name" --description "ggml-virt VM (GPU via VirtGPU)" --docker "host=unix://$PODMAN_SOCK"
+    fi
+    log "docker: docker --context $name run --device /dev/dri ...   (or: docker context use $name)"
   fi
-  log "use it with: docker --context $name run --device /dev/dri ...   (or: docker context use $name)"
+  if command -v podman >/dev/null; then
+    found=1
+    if podman system connection list --format '{{.Name}}' 2>/dev/null | grep -qx "$name"; then
+      log "podman connection '$name' exists"
+    else
+      podman system connection add "$name" "unix://$PODMAN_SOCK"
+    fi
+    log "podman: podman --connection $name run --device /dev/dri ...   (or: podman system connection default $name)"
+  fi
+  [[ $found -eq 1 ]] || die "neither docker nor podman found in PATH"
 }
 
 cmd_logs() {

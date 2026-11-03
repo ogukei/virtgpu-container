@@ -50,6 +50,7 @@ RUN dnf install -y --setopt=install_weak_deps=False libdrm libcurl libgomp \
  && dnf clean all
 COPY --from=build /opt/llama.cpp/dist /opt/llama.cpp
 COPY --from=build /opt/llama.cpp/COMMIT /opt/llama.cpp/COMMIT
+COPY entrypoint.sh /opt/llama.cpp/bin/entrypoint.sh
 ENV PATH=/opt/llama.cpp/bin:$PATH \
     LD_LIBRARY_PATH=/opt/llama.cpp/lib:/opt/llama.cpp/lib64 \
     LLAMA_ARG_HOST=0.0.0.0 \
@@ -60,4 +61,5 @@ ENV PATH=/opt/llama.cpp/bin:$PATH \
 
 WORKDIR /models
 EXPOSE 8080
-ENTRYPOINT ["llama-server"]
+# `docker run IMAGE -m /models/x.gguf` runs llama-server; `docker run IMAGE llama-bench ...` runs that tool.
+ENTRYPOINT ["/opt/llama.cpp/bin/entrypoint.sh"]

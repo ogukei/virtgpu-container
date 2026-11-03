@@ -1,0 +1,5 @@
+;; forwarder.sb — fragment for `virtgpu-helper port-forwarder`: talks to two unix sockets under the
+;; state directory (podman.sock, gvproxy.sock) and nothing else.
+(deny network-outbound (remote ip "*:*") (with message "virtgpu-kit-forwarder-net"))
+(deny network-inbound (with message "virtgpu-kit-forwarder-net"))
+(deny network-bind (local ip "*:*") (with message "virtgpu-kit-forwarder-net"))

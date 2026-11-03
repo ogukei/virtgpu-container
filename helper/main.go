@@ -4,6 +4,9 @@
 //	    Serve the Ignition JSON over HTTP on a unix socket. krunkit exposes the socket to the
 //	    guest as vsock port 1024; Fedora CoreOS (applehv) fetches its Ignition config from there
 //	    on first boot. Every request path returns the file. Runs until SIGTERM/SIGINT.
+//	virtgpu-helper port-forwarder <podman.sock> <gvproxy.sock> <vm-ip>
+//	    Publish container ports on the Mac's loopback: watch the VM's Docker-compatible events
+//	    stream and ask gvproxy (host-side API) to forward 127.0.0.1:HOST -> VM:HOST.
 //	virtgpu-helper version
 package main
 
@@ -20,7 +23,7 @@ import (
 	"time"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 func main() {
 	log.SetFlags(0)
@@ -31,6 +34,13 @@ func main() {
 	switch os.Args[1] {
 	case "version":
 		fmt.Println(version)
+	case "port-forwarder":
+		if len(os.Args) != 5 {
+			usage()
+		}
+		if err := portForwarder(os.Args[2], os.Args[3], os.Args[4]); err != nil {
+			log.Fatal(err)
+		}
 	case "serve-ignition":
 		if len(os.Args) != 4 {
 			usage()
@@ -44,7 +54,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: virtgpu-helper serve-ignition <unix-socket> <ignition.json> | version")
+	fmt.Fprintln(os.Stderr, "usage: virtgpu-helper serve-ignition <unix-socket> <ignition.json> | port-forwarder <podman.sock> <gvproxy.sock> <vm-ip> | version")
 	os.Exit(2)
 }
 
