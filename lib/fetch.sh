@@ -45,6 +45,8 @@ cmd_fetch() { # <tag>
   [[ -n "$guest" ]] && verify_sha_file "$guest" "$guest.sha256"
   rm -rf "${dest:?}"; mkdir -p "$dest"
   tar -xzf "$tarball" -C "$dest" --strip-components 1
+  local devtar; devtar="$(ls "$dl"/ggml-virt-devtools-*.tar.gz 2>/dev/null | head -1)"
+  if [[ -n "$devtar" ]]; then verify_sha_file "$devtar" "$devtar.sha256"; tar -xzf "$devtar" -C "$dest" --strip-components 1; log "devtools overlay extracted (llama-bench)"; fi
   [[ -n "$guest" ]] && mv "$guest" "$dest/guest-image.oci.tar"
   cp "$dl/manifest.json" "$dest/manifest.json" 2>/dev/null || true
   cp "$dl/fcos.json" "$dest/fcos.json" 2>/dev/null || true

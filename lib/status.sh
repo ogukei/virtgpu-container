@@ -3,7 +3,7 @@
 cmd_status() {
   echo "bundle : $VIRTGPU_BUNDLE"
   echo "state  : $STATE"
-  local p; for p in krunkit.wrapper gvproxy helper; do
+  local p; for p in krunkit.wrapper gvproxy forwarder helper; do
     if pid_alive "$MACHINE/$p.pid"; then echo "proc   : $p running (pid $(cat "$MACHINE/$p.pid"))"; else echo "proc   : $p stopped"; fi
   done
   for s in "$PODMAN_SOCK" "$NET_SOCK" "$GV_API_SOCK" "$KRUN_SOCK"; do

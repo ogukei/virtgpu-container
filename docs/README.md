@@ -40,7 +40,7 @@ curl http://127.0.0.1:8080/health # published ports appear on the Mac's loopback
   `--device /dev/dri` the entrypoint prints a hint and GGML falls back to the CPU.
 - `virtgpu docker ...` / `virtgpu podman ...` run your CLI against the VM without a context, and
   `virtgpu socket` prints the API socket path. Nothing is ever meant to be `eval`ed into your shell.
-- `virtgpu bench <model.gguf>` (a file under a shared directory) compares native Metal and the container; `virtgpu ssh`, `virtgpu logs <name>`,
+- `virtgpu ssh`, `virtgpu logs <name>`,
   `virtgpu status`, `virtgpu down` (clean guest power-off), `virtgpu reset` (wipe the disk).
 
 The guest image is loaded into the VM automatically on `virtgpu up` when a docker or podman CLI is
@@ -61,6 +61,11 @@ log stream --predicate 'eventMessage CONTAINS "virtgpu-kit"' --style compact
 ```
 
 `profiles/tests.sh` is the acceptance test: commands that must be denied, and a few that must work.
+
+## Developers
+
+`dev/bench.sh <model.gguf>` compares native Metal (`llama-bench` from the `devtools` overlay attached
+to each release) with the container through VirtGPU and prints the ratio. Not part of the user CLI.
 
 ## Pins
 

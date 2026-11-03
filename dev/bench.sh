@@ -1,7 +1,16 @@
-# shellcheck shell=bash
-# virtgpu bench [gguf]: native llama-bench (host Metal) vs. the guest container through VirtGPU,
-# same model, same llama.cpp commit. Prints both JSON results' paths; the ratio is computed from
-# avg_ts with awk (no python on a stock Mac).
+#!/usr/bin/env bash
+# dev/bench.sh <model.gguf> — developer tool, not part of the user CLI. Native llama-bench (host
+# Metal) vs. the guest container through VirtGPU, same model, same llama.cpp commit; prints the
+# ratio (awk, no python on a stock Mac). Needs the "devtools" overlay (llama-bench + libllama)
+# extracted over the bundle: `virtgpu fetch <tag>` does that on the development Mac.
+#   VIRTGPU_BUNDLE=<bundle dir> dev/bench.sh <model.gguf>     (default: <kit>/current)
+set -euo pipefail
+VIRTGPU_BUNDLE="${VIRTGPU_BUNDLE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../current" 2>/dev/null && pwd -P || true)}"
+[[ -d "${VIRTGPU_BUNDLE:-}" ]] || VIRTGPU_BUNDLE="${HOME}/current"
+[[ -f "$VIRTGPU_BUNDLE/libexec/common.sh" ]] || { echo "bench: bundle not found (set VIRTGPU_BUNDLE)" >&2; exit 1; }
+export VIRTGPU_BUNDLE VIRTGPU_LIB="$VIRTGPU_BUNDLE/libexec"
+source "$VIRTGPU_LIB/common.sh"
+[[ -x "$BIN/llama-bench" ]] || die "devtools overlay missing: $BIN/llama-bench (virtgpu fetch <tag> on the dev Mac)"
 container_cli() {
   if command -v podman >/dev/null; then echo podman; elif command -v docker >/dev/null; then echo docker; else die "need podman or docker in PATH"; fi
 }
@@ -26,9 +35,9 @@ vm_path_of() { # <mac-path>
   return 1
 }
 
-cmd_bench() {
+bench() {
   local gguf="${1:-}"; [[ -n "$gguf" ]] || gguf="$(ls "$MODELS"/*.gguf 2>/dev/null | head -1)"
-  [[ -f "$gguf" ]] || die "usage: virtgpu bench <model.gguf>  (under $MODELS or a --share directory)"
+  [[ -f "$gguf" ]] || die "usage: dev/bench.sh <model.gguf>  (under $MODELS or a --share directory)"
   local vm_gguf; vm_gguf="$(vm_path_of "$gguf")" || die "model must be under $MODELS or a directory given to 'virtgpu up --share'"
   local cli; cli="$(container_cli)"
   export CONTAINER_HOST="unix://$PODMAN_SOCK" DOCKER_HOST="unix://$PODMAN_SOCK"
@@ -48,3 +57,5 @@ cmd_bench() {
   done
   log "raw results: $out/"
 }
+
+bench "$@"

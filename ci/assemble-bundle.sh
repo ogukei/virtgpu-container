@@ -5,20 +5,26 @@
 source "$(dirname "$0")/common.sh"
 require_macos
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+EXTRA_LIBDIR=""
 TAG="${BUNDLE_TAG:-${GITHUB_REF_NAME:-dev}}"
 
 rm -rf "$BUNDLE"; install -d "$BUNDLE/bin" "$BUNDLE/lib" "$BUNDLE/share/krunkit" "$BUNDLE/profiles" "$BUNDLE/libexec"
 
 # ---- collect ------------------------------------------------------------------------------
+# The user bundle holds what the VM path needs: krunkit, gvproxy, the helper, virglrenderer,
+# libkrun, MoltenVK, libepoxy, and the GGML backend + Metal + base. The native llama-bench and the
+# libllama / CPU / BLAS libraries only serve the developer benchmark and go into a "devtools"
+# overlay (same layout, extracted over the bundle on the development Mac).
 for b in krunkit gvproxy virtgpu-helper llama-bench; do
   [[ -x "$STAGING/bin/$b" ]] || die "missing $STAGING/bin/$b"
-  cp "$STAGING/bin/$b" "$BUNDLE/bin/$b"
 done
+for b in krunkit gvproxy virtgpu-helper; do cp "$STAGING/bin/$b" "$BUNDLE/bin/$b"; done
 cp "$STAGING/share/krunkit/KRUN_EFI.silent.fd" "$BUNDLE/share/krunkit/"
 # our libraries (dereference symlinks; keep the versioned file + the names dyld will look for)
 cp -L "$STAGING/lib/libvirglrenderer.1.dylib" "$BUNDLE/lib/"
 cp -L "$STAGING/lib/libkrun-efi.1.dylib" "$BUNDLE/lib/"
-cp "$STAGING"/lib/libggml*.dylib "$STAGING"/lib/libllama*.dylib "$BUNDLE/lib/"
+# ggml: copy symlinks as symlinks (one file per library, not three copies)
+cp -R "$STAGING"/lib/libggml-virtgpu-backend*.dylib "$STAGING"/lib/libggml-metal*.dylib "$STAGING"/lib/libggml-base*.dylib "$BUNDLE/lib/"
 # Homebrew build inputs, bundled and re-signed (never loaded from /opt/homebrew at runtime)
 cp -L "$BREW_PREFIX/opt/molten-vk/lib/libMoltenVK.dylib" "$BUNDLE/lib/"
 cp -L "$BREW_PREFIX/opt/libepoxy/lib/libepoxy.0.dylib" "$BUNDLE/lib/"
@@ -43,17 +49,18 @@ relocate() { # <file> <rpath>
       libepoxy.dylib) base=libepoxy.0.dylib;;
       libvirglrenderer.dylib) base=libvirglrenderer.1.dylib;;
     esac
-    [[ -f "$BUNDLE/lib/$base" ]] || die "$f depends on $dep but $base is not in the bundle"
+    [[ -f "$BUNDLE/lib/$base" || ( -n "${EXTRA_LIBDIR:-}" && -f "$EXTRA_LIBDIR/$base" ) ]] || die "$f depends on $dep but $base is not in the bundle"
     install_name_tool -change "$dep" "@rpath/$base" "$f"
   done < <(otool -arch arm64 -L "$f" | tail -n +2 | awk '{print $1}')
   install_name_tool -add_rpath "$rpath" "$f" 2>/dev/null || true
 }
-for f in "$BUNDLE"/lib/*.dylib; do relocate "$f" "@loader_path"; done
-for f in krunkit gvproxy virtgpu-helper llama-bench; do relocate "$BUNDLE/bin/$f" "@executable_path/../lib"; done
+for f in "$BUNDLE"/lib/*.dylib; do [[ -L "$f" ]] || relocate "$f" "@loader_path"; done
+for f in krunkit gvproxy virtgpu-helper; do relocate "$BUNDLE/bin/$f" "@executable_path/../lib"; done
 
 # ---- verify: no reference outside the bundle / system ---------------------------------------
 bad=0
-for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/krunkit "$BUNDLE"/bin/gvproxy "$BUNDLE"/bin/virtgpu-helper "$BUNDLE"/bin/llama-bench; do
+for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/krunkit "$BUNDLE"/bin/gvproxy "$BUNDLE"/bin/virtgpu-helper; do
+  [[ -L "$f" ]] && continue
   if otool -arch arm64 -L "$f" | tail -n +2 | awk '{print $1}' | grep -Ev '^(/usr/lib/|/System/|@rpath/)' ; then
     warn "external reference in $f"; bad=1
   fi
@@ -63,8 +70,8 @@ done
 # ---- sign ----------------------------------------------------------------------------------
 sign_opts=(--force --timestamp=none -s "$SIGN_IDENTITY")
 [[ "$SIGN_IDENTITY" != "-" ]] && sign_opts=(--force --timestamp --options runtime -s "$SIGN_IDENTITY")
-for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/gvproxy "$BUNDLE"/bin/virtgpu-helper "$BUNDLE"/bin/llama-bench; do
-  codesign "${sign_opts[@]}" "$f"
+for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/gvproxy "$BUNDLE"/bin/virtgpu-helper; do
+  [[ -L "$f" ]] || codesign "${sign_opts[@]}" "$f"
 done
 codesign "${sign_opts[@]}" --entitlements "$ROOT/ci/krunkit.entitlements" "$BUNDLE/bin/krunkit"
 codesign --verify --strict "$BUNDLE/bin/krunkit"
@@ -99,5 +106,22 @@ tar -C "$WORK" -czf "$TARBALL" bundle --transform "s,^bundle,ggml-virt-$TAG," 2>
   || { ( cd "$WORK" && rm -rf "ggml-virt-$TAG" && cp -R bundle "ggml-virt-$TAG" && tar -czf "$TARBALL" "ggml-virt-$TAG" && rm -rf "ggml-virt-$TAG" ); }
 sha256_of "$TARBALL" > "$TARBALL.sha256"
 cp "$BUNDLE/manifest.json" "$OUT/manifest.json"
+
+# ---- devtools overlay: llama-bench + the libraries only it needs ---------------------------
+# Same layout as the bundle; extracted over it on the development Mac. Dependencies that live in
+# the bundle (ggml-base, ggml-metal, the backend) resolve there via @loader_path at runtime.
+DEV="$WORK/devtools"; rm -rf "$DEV"; install -d "$DEV/bin" "$DEV/lib"
+cp "$STAGING/bin/llama-bench" "$DEV/bin/"
+cp -R "$STAGING"/lib/libllama*.dylib "$STAGING"/lib/libggml.*.dylib "$STAGING"/lib/libggml.dylib "$STAGING"/lib/libggml-cpu*.dylib "$STAGING"/lib/libggml-blas*.dylib "$DEV/lib/"
+EXTRA_LIBDIR="$BUNDLE/lib"   # relocate() also accepts dependencies present in the bundle
+BUNDLE_SAVE="$BUNDLE"; BUNDLE="$DEV"
+for f in "$DEV"/lib/*.dylib; do [[ -L "$f" ]] || relocate "$f" "@loader_path"; done
+relocate "$DEV/bin/llama-bench" "@executable_path/../lib"
+BUNDLE="$BUNDLE_SAVE"; EXTRA_LIBDIR=""
+for f in "$DEV"/lib/*.dylib "$DEV/bin/llama-bench"; do [[ -L "$f" ]] || codesign "${sign_opts[@]}" "$f"; done
+DEVTAR="$OUT/ggml-virt-devtools-macos-arm64-$TAG.tar.gz"
+( cd "$WORK" && rm -rf "ggml-virt-devtools-$TAG" && cp -R devtools "ggml-virt-devtools-$TAG" && tar -czf "$DEVTAR" "ggml-virt-devtools-$TAG" && rm -rf "ggml-virt-devtools-$TAG" )
+sha256_of "$DEVTAR" > "$DEVTAR.sha256"
+log "devtools: $DEVTAR ($(du -h "$DEVTAR" | cut -f1))"
 log "bundle: $TARBALL ($(du -h "$TARBALL" | cut -f1))"
 otool -L "$BUNDLE/bin/krunkit" | sed 's/^/    /'
