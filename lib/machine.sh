@@ -95,13 +95,14 @@ start_krunkit() { # <first-boot:0|1>
   rm -f "${KRUN_SOCK:?}"
   # APIR environment read by virglrenderer and libggml-virtgpu-backend inside krunkit
   # (llama.cpp docs/backend/VirtGPU/configuration.md). Transition mode: Venus capset -> APIR.
-  env \
-    VIRGL_APIR_BACKEND_LIBRARY="$LIB/libggml-virtgpu-backend.dylib" \
-    VIRGL_ROUTE_VENUS_TO_APIR=1 \
-    APIR_LLAMA_CPP_GGML_LIBRARY_PATH="$LIB/libggml-metal.dylib" \
-    APIR_LLAMA_CPP_GGML_LIBRARY_REG=ggml_backend_metal_reg \
-    VIRGL_APIR_LOG_TO_FILE="$LOGS/apir-virgl.log" \
-    APIR_LLAMA_CPP_LOG_TO_FILE="$LOGS/apir-ggml.log" \
+  (
+    export VIRGL_APIR_BACKEND_LIBRARY="$LIB/libggml-virtgpu-backend.dylib"
+    export VIRGL_ROUTE_VENUS_TO_APIR=1
+    export APIR_LLAMA_CPP_GGML_LIBRARY_PATH="$LIB/libggml-metal.dylib"
+    export APIR_LLAMA_CPP_GGML_LIBRARY_REG=ggml_backend_metal_reg
+    export VIRGL_APIR_LOG_TO_FILE="$LOGS/apir-virgl.log"
+    export APIR_LLAMA_CPP_LOG_TO_FILE="$LOGS/apir-ggml.log"
+    exec > >(cat >> "$LOGS/krunkit.stderr.log") 2>&1
     sandboxed krunkit.sb "$BIN/krunkit" \
       --cpus "$MACHINE_CPUS" --memory "$MACHINE_MEMORY_MIB" \
       --firmware-path "$SHARE/krunkit/KRUN_EFI.silent.fd" \
@@ -112,8 +113,8 @@ start_krunkit() { # <first-boot:0|1>
       "${extra[@]}" \
       --restful-uri "unix://$KRUN_SOCK" \
       --log-file "$LOGS/krunkit.log" \
-      --pidfile "$MACHINE/krunkit.pid" \
-      >> "$LOGS/krunkit.stderr.log" 2>&1 &
+      --pidfile "$MACHINE/krunkit.pid"
+  ) &
   echo $! > "$MACHINE/krunkit.wrapper.pid"
 }
 
@@ -125,10 +126,10 @@ wait_for_vm() {
   log "waiting for ssh on 127.0.0.1:$(ssh_port) (up to 240 s; console: virtgpu logs console)"
   for i in $(seq 1 120); do
     if vm_ssh true 2>/dev/null; then log "VM is up"; return 0; fi
-    pid_alive "$MACHINE/krunkit.wrapper.pid" || { tail -20 "$LOGS/krunkit.stderr.log" "$LOGS/console.log" 2>/dev/null >&2; die "krunkit exited"; }
+    pid_alive "$MACHINE/krunkit.wrapper.pid" || { tail -20 "$LOGS/krunkit.stderr.log" "$LOGS/krunkit.log" "$LOGS/console.log" 2>/dev/null >&2; cmd_down; die "krunkit exited"; }
     sleep 2
   done
-  die "VM did not answer on ssh"
+  cmd_down; die "VM did not answer on ssh"
 }
 
 rotate_logs() { local l; for l in gvproxy krunkit krunkit.stderr helper console; do [[ -s "$LOGS/$l.log" ]] && mv -f "$LOGS/$l.log" "$LOGS/$l.log.1"; done; :; }

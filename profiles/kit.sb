@@ -78,6 +78,7 @@
   (subpath "/Library/Apple")
   (subpath "/Library/Preferences")
   (subpath "/private/etc")
+  (literal "/private/var/run/resolv.conf")
   (subpath "/private/var/db/timezone")
   (subpath "/private/var/db/dyld")
   (subpath "/private/var/db/mds")
