@@ -18,7 +18,10 @@ else STATE="$HOME/Library/Application Support/ggml-virt"; fi
 [[ "$STATE" == /* ]] || die "state directory must be an absolute path: $STATE"
 case "$STATE" in /|"$HOME"|/Users|/Users/*/|/private/*|/tmp|/tmp/*) die "refusing to use $STATE as the state directory";; esac
 [[ "$(echo "$STATE" | tr -cd / | wc -c)" -ge 3 ]] || die "state directory is too close to the root: $STATE"
-mkdir -p "$STATE" && STATE="$(cd "$STATE" && pwd -P)"
+# Inside a sandboxed re-entry (`ggml-virt --run`, VIRTGPU_INNER=1) the tree already exists and the
+# parents are not writable: never try to create or chmod anything there.
+[[ -n "${VIRTGPU_INNER:-}" || -d "$STATE" ]] || mkdir -p "$STATE"
+STATE="$(cd "$STATE" && pwd -P)"
 
 # Trust boundary inside the state directory (see profiles/kit.sb):
 #   written only by this CLI (unsandboxed)  : machine/ secrets/ releases/ models/ current
@@ -28,8 +31,10 @@ RUN="$STATE/run"; LOGS="$STATE/log"; DISK="$STATE/disk"; TMPD="$STATE/tmp"
 PROFILES_OUT="$MACHINE/profiles"
 if [[ "${VIRTGPU_SANDBOX:-}" == "dev" ]]; then RELEASES="${VIRTGPU_RELEASES:-$HOME/releases}"; CURRENT="$HOME/current"
 else RELEASES="${VIRTGPU_RELEASES:-$STATE/releases}"; CURRENT="$STATE/current"; fi
-for d in "$MACHINE" "$SECRETS" "$MODELS" "$RUN" "$LOGS" "$DISK" "$TMPD" "$PROFILES_OUT"; do mkdir -p "$d"; done
-chmod 700 "$STATE" "$MACHINE" "$SECRETS" "$RUN" 2>/dev/null || true
+if [[ -z "${VIRTGPU_INNER:-}" ]]; then
+  for d in "$MACHINE" "$SECRETS" "$MODELS" "$RUN" "$LOGS" "$DISK" "$TMPD" "$PROFILES_OUT"; do [[ -d "$d" ]] || mkdir -p "$d"; done
+  chmod 700 "$STATE" "$MACHINE" "$SECRETS" "$RUN" 2>/dev/null || true
+fi
 
 GH_REPO="${VIRTGPU_GH_REPO:-ogukei/ggml-virt}"
 PAT_FILE="$SECRETS/github-pat"
@@ -97,6 +102,7 @@ ancestors() { # print the ancestor directories of <path> below "/" (e.g. /Users 
 # sandbox. Returns only if the sandbox cannot be applied.
 sandboxed() {
   local name="$1"; shift
+  export VIRTGPU_INNER=1
   if [[ -n "${VIRTGPU_NO_SANDBOX:-}" ]]; then
     warn "VIRTGPU_NO_SANDBOX set: starting $1 without a sandbox"
     exec "$VIRTGPU_CLI" --run "$@"
