@@ -227,7 +227,7 @@ cmd_up() {
   if [[ "$first" == 1 ]]; then stop_helper; rm -f "$FIRSTBOOT_MARK"; fi
   log "guest: $(vm_ssh 'echo "$(uname -r) $(ls /dev/dri 2>/dev/null | tr "\n" " ")"; ls -l /var/mnt/models | head -3; systemctl --user is-active podman.socket' 2>&1 | tr '\n' ' ')"
   local i; for i in $(seq 1 30); do [[ -S "$PODMAN_SOCK" ]] && break; sleep 1; done
-  [[ -S "$PODMAN_SOCK" ]] && log "podman API: unix://$PODMAN_SOCK" || warn "podman.sock not forwarded yet (gvproxy log)"
+  [[ -S "$PODMAN_SOCK" ]] || warn "podman.sock not forwarded yet (gvproxy log)"
   start_forwarder
   autoload_guest_image
   log "API: $(cmd_socket)"
