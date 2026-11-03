@@ -39,6 +39,12 @@ jobs:
           brew install molten-vk libepoxy
           brew list --versions molten-vk libepoxy
 
+      - name: Go toolchain (for virtgpu-helper)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: helper/go.mod
+          cache: false
+
       - name: Python venv for meson (keeps the runner's Python untouched)
         run: |
           python3 -m venv "$WORK/venv"
