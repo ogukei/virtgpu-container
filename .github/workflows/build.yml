@@ -36,29 +36,26 @@ jobs:
 
       - name: Build inputs from Homebrew (never used at runtime)
         run: |
-          brew install meson molten-vk libepoxy
-          brew list --versions meson molten-vk libepoxy
+          brew install meson molten-vk libepoxy python-yaml
+          # virglrenderer's gallium meson needs PyYAML in whichever python3 meson finds first
+          python3 -m pip install --quiet pyyaml || true
+          brew list --versions meson molten-vk libepoxy python-yaml
           echo "cargo $(cargo --version) | go $(go version) | cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"
 
-      - name: Cache cargo
-        uses: actions/cache@v4
+      # restore/save are split so that partial progress is cached even when a later step fails
+      - name: Restore build caches
+        id: cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            .work/src/libkrun/target/release
-            .work/src/krunkit/target/release
-          key: cargo-${{ runner.os }}-${{ hashFiles('VERSIONS') }}
-          restore-keys: cargo-${{ runner.os }}-
-
-      - name: Cache ggml and virgl build dirs
-        uses: actions/cache@v4
-        with:
-          path: |
-            .work/build/ggml
-            .work/build/virglrenderer
-          key: cmake-${{ runner.os }}-${{ hashFiles('VERSIONS') }}
-          restore-keys: cmake-${{ runner.os }}-
+            .work/src
+            .work/build
+          key: work-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-${{ github.run_id }}
+          restore-keys: |
+            work-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-
+            work-${{ runner.os }}-
 
       - name: ggml (host backend + llama-bench)
         run: ci/build-ggml.sh
@@ -84,6 +81,17 @@ jobs:
           name: bundle-macos-arm64
           path: .work/out/
           if-no-files-found: error
+
+      - name: Save build caches
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .work/src
+            .work/build
+          key: work-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-${{ github.run_id }}
 
   guest-image:
     name: guest image + FCOS (ubuntu-24.04-arm)
