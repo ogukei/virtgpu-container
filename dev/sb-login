@@ -23,6 +23,8 @@ TMPDIR="$KIT/state/tmp"; export TMPDIR
 XDG_CACHE_HOME="$KIT/state/cache"; export XDG_CACHE_HOME
 XDG_CONFIG_HOME="$KIT/state/config"; export XDG_CONFIG_HOME
 PATH="$KIT/current/bin:/usr/bin:/bin:/usr/sbin:/sbin"; export PATH
+# dev Mac only: an unpacked official podman-remote client under releases/ (not an install)
+for d in "$KIT"/releases/podman-*/podman-*/usr/bin; do [ -d "$d" ] && PATH="$PATH:$d"; done
 SHELL=/bin/zsh; export SHELL
 VIRTGPU_SANDBOX=dev; export VIRTGPU_SANDBOX
 mkdir -p "$TMPDIR" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" 2>/dev/null || true

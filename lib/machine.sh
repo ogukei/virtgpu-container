@@ -54,6 +54,8 @@ JSON
   chmod 600 "$IGN"
 }
 
+FIRSTBOOT_MARK="$MACHINE/.ignition-pending"   # exists from disk preparation until the first successful boot
+
 prepare_disk() {
   local gz="$MACHINE/fcos-$FCOS_RELEASE.raw.gz"
   [[ -f "$gz" ]] || die "FCOS image missing: $gz (virtgpu fetch <tag>)"
@@ -61,6 +63,7 @@ prepare_disk() {
   gzip -dc "$gz" > "$FCOS_RAW.part"
   dd if=/dev/null of="$FCOS_RAW.part" bs=1 count=0 seek=$(( MACHINE_DISK_GIB * 1024 * 1024 * 1024 )) 2>/dev/null
   mv "$FCOS_RAW.part" "$FCOS_RAW"
+  : > "$FIRSTBOOT_MARK"
 }
 
 start_gvproxy() {
@@ -132,12 +135,13 @@ cmd_up() {
   require_bundle; check_socket_paths; ensure_identity
   if pid_alive "$MACHINE/krunkit.wrapper.pid"; then log "already running"; return; fi
   local first=0
-  if [[ ! -f "$FCOS_RAW" ]]; then first=1; write_ignition; prepare_disk; rm -f "${KNOWN_HOSTS:?}"; fi
+  if [[ ! -f "$FCOS_RAW" ]]; then write_ignition; prepare_disk; rm -f "${KNOWN_HOSTS:?}"; fi
+  [[ -f "$FIRSTBOOT_MARK" ]] && first=1   # disk prepared but never booted: serve Ignition (again)
   start_gvproxy
   [[ "$first" == 1 ]] && start_helper
   start_krunkit "$first"
   wait_for_vm
-  if [[ "$first" == 1 ]]; then kill "$(cat "$MACHINE/helper.pid")" 2>/dev/null || true; rm -f "${MACHINE:?}/helper.pid"; fi
+  if [[ "$first" == 1 ]]; then kill "$(cat "$MACHINE/helper.pid")" 2>/dev/null || true; rm -f "${MACHINE:?}/helper.pid"; rm -f "$FIRSTBOOT_MARK"; fi
   log "guest: $(vm_ssh 'echo "$(uname -r) $(ls /dev/dri 2>/dev/null | tr "\n" " ")"; ls -l /var/mnt/models | head -3; systemctl --user is-active podman.socket' 2>&1 | tr '\n' ' ')"
   local i; for i in $(seq 1 30); do [[ -S "$PODMAN_SOCK" ]] && break; sleep 1; done
   [[ -S "$PODMAN_SOCK" ]] && log "podman API: unix://$PODMAN_SOCK" || warn "podman.sock not forwarded yet (gvproxy log)"
@@ -157,7 +161,7 @@ cmd_down() {
 
 cmd_reset() {
   cmd_down
-  rm -f "${FCOS_RAW:?}" "${IGN:?}" "${KNOWN_HOSTS:?}"
+  rm -f "${FCOS_RAW:?}" "${IGN:?}" "${KNOWN_HOSTS:?}" "$FIRSTBOOT_MARK"
   log "machine wiped (FCOS download, ssh key and gvproxy token kept); next 'virtgpu up' re-runs Ignition"
 }
 

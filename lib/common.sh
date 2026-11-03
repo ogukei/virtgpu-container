@@ -38,11 +38,20 @@ ssh_port() { cat "$SSH_PORT_FILE" 2>/dev/null || echo "${VIRTGPU_SSH_PORT:-2222}
 pid_alive() { [[ -f "$1" ]] && kill -0 "$(cat "$1")" 2>/dev/null; }
 
 # Seatbelt wrapper for kit processes. VIRTGPU_NO_SANDBOX=1 disables (derivation / debugging).
+# Per-process files (gvproxy.sb, krunkit.sb, ...) are fragments appended to kit.sb; SBPL's
+# (import) only searches the system profile directory, so the combined profile is written to
+# state/tmp at call time.
 sandboxed() { # <profile-name> <command...>
-  local prof="$PROFILES/$1"; shift
-  [[ -f "$prof" ]] || prof="$PROFILES/kit.sb"      # per-process profiles are optional; kit.sb is the base
-  if [[ -n "${VIRTGPU_NO_SANDBOX:-}" || ! -f "$prof" ]]; then "$@"; return; fi
-  ( cd "$PROFILES" && /usr/bin/sandbox-exec -f "$prof" -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" "$@" )   # cd: (import "kit.sb") is relative
+  local name="$1"; shift
+  local base="$PROFILES/kit.sb" frag="$PROFILES/$name" prof
+  if [[ -n "${VIRTGPU_NO_SANDBOX:-}" || ! -f "$base" ]]; then "$@"; return; fi
+  if [[ -f "$frag" ]]; then
+    prof="$TMPD/${name%.sb}.combined.sb"
+    { cat "$base"; echo; echo ";; ---- fragment: $name"; grep -v '^(version\|^(import' "$frag"; } > "$prof"
+  else
+    prof="$base"
+  fi
+  /usr/bin/sandbox-exec -f "$prof" -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" "$@"
 }
 
 cmd_env() {
