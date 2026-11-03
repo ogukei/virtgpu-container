@@ -27,7 +27,7 @@ FCOS_RAW="$MACHINE/fcos.raw"; IGN="$MACHINE/ignition.json"; IGN_SOCK="$MACHINE/i
 NET_SOCK="$MACHINE/net.sock"; GV_API_SOCK="$MACHINE/gvproxy.sock"; PODMAN_SOCK="$MACHINE/podman.sock"; KRUN_SOCK="$MACHINE/krunkit.sock"
 SSH_KEY="$MACHINE/id_ed25519"; KNOWN_HOSTS="$MACHINE/known_hosts"; SSH_PORT_FILE="$MACHINE/ssh-port"
 GV_TOKEN="$SECRETS/gvproxy-token"
-VM_MAC="5a:94:ef:e4:0f:ee"       # gvproxy's built-in DHCP lease -> 192.168.127.2
+VM_MAC="5a:94:ef:e4:0c:ee"       # gvproxy static DHCP lease -> 192.168.127.2 (cmd/gvproxy/config.go)
 VM_IP="192.168.127.2"
 
 log()  { printf '\033[1;34m[virtgpu]\033[0m %s\n' "$*"; }

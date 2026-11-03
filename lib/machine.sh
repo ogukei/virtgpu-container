@@ -102,7 +102,7 @@ start_krunkit() { # <first-boot:0|1>
     export APIR_LLAMA_CPP_GGML_LIBRARY_REG=ggml_backend_metal_reg
     export VIRGL_APIR_LOG_TO_FILE="$LOGS/apir-virgl.log"
     export APIR_LLAMA_CPP_LOG_TO_FILE="$LOGS/apir-ggml.log"
-    exec > >(cat >> "$LOGS/krunkit.stderr.log") 2>&1
+    exec >> "$LOGS/krunkit.stderr.log" 2>&1
     sandboxed krunkit.sb "$BIN/krunkit" \
       --cpus "$MACHINE_CPUS" --memory "$MACHINE_MEMORY_MIB" \
       --firmware-path "$SHARE/krunkit/KRUN_EFI.silent.fd" \
