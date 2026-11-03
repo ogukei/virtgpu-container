@@ -60,9 +60,26 @@ sandboxed() { # <profile-name> <command...>
   exec /usr/bin/sandbox-exec -f "$prof" -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" -D "MODELS=$MODELS" "$@"
 }
 
-cmd_env() {
-  echo "export CONTAINER_HOST=unix://$PODMAN_SOCK"
-  echo "export DOCKER_HOST=unix://$PODMAN_SOCK"
+# Connecting the user's CLI. Nothing here is meant to be eval'ed in the user's shell: the kit
+# either prints a path, runs the user's own CLI with DOCKER_HOST set, or asks the user's docker
+# CLI to create a context (which docker writes into its own configuration).
+cmd_socket() { echo "$PODMAN_SOCK"; }
+
+user_cli() { # <docker|podman>
+  command -v "$1" >/dev/null || die "$1 not found in PATH"
+  echo "$1"
+}
+cmd_docker() { DOCKER_HOST="unix://$PODMAN_SOCK" CONTAINER_HOST="unix://$PODMAN_SOCK" "$(user_cli docker)" "$@"; }
+cmd_podman() { CONTAINER_HOST="unix://$PODMAN_SOCK" DOCKER_HOST="unix://$PODMAN_SOCK" "$(user_cli podman)" "$@"; }
+
+cmd_context() { # create (or show) a docker context named ggml-virt pointing at the VM
+  local name="${1:-ggml-virt}" d; d="$(user_cli docker)"
+  if "$d" context inspect "$name" >/dev/null 2>&1; then
+    log "docker context '$name' exists: $("$d" context inspect "$name" --format '{{.Endpoints.docker.Host}}')"
+  else
+    "$d" context create "$name" --description "ggml-virt VM (GPU via VirtGPU)" --docker "host=unix://$PODMAN_SOCK"
+  fi
+  log "use it with: docker --context $name run --device /dev/dri ...   (or: docker context use $name)"
 }
 
 cmd_logs() {

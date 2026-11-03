@@ -3,7 +3,7 @@
 # same model, same llama.cpp commit. Prints both JSON results' paths; the ratio is computed from
 # avg_ts with awk (no python on a stock Mac).
 container_cli() {
-  if command -v podman >/dev/null; then echo podman; elif command -v docker >/dev/null; then echo docker; else die "need podman or docker in PATH (eval \"\$(virtgpu env)\")"; fi
+  if command -v podman >/dev/null; then echo podman; elif command -v docker >/dev/null; then echo docker; else die "need podman or docker in PATH"; fi
 }
 
 ensure_guest_image() {

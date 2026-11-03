@@ -8,7 +8,9 @@
 #   virtgpu up | down | reset start / stop / wipe the machine (reset re-runs Ignition next time)
 #   virtgpu status            processes, sockets, pins, manifest check
 #   virtgpu ssh [cmd]         ssh into the VM as core
-#   virtgpu env               print CONTAINER_HOST / DOCKER_HOST exports
+#   virtgpu context [name]    create a docker context (default ggml-virt) pointing at the VM
+#   virtgpu docker|podman ... run your own docker / podman CLI against the VM
+#   virtgpu socket            print the VM's API socket path
 #   virtgpu bench [gguf]      native llama-bench vs. container via VirtGPU, prints the ratio
 #   virtgpu logs [name]       tail a log (console, apir-virgl, apir-ggml, gvproxy, krunkit, helper)
 set -euo pipefail
@@ -31,10 +33,13 @@ case "$cmd" in
   down)    source "$VIRTGPU_LIB/machine.sh"; cmd_down "$@";;
   reset)   source "$VIRTGPU_LIB/machine.sh"; cmd_reset "$@";;
   ssh)     source "$VIRTGPU_LIB/machine.sh"; cmd_ssh "$@";;
-  env)     cmd_env "$@";;
+  context) cmd_context "$@";;
+  docker)  cmd_docker "$@";;
+  podman)  cmd_podman "$@";;
+  socket)  cmd_socket;;
   status)  source "$VIRTGPU_LIB/status.sh";  cmd_status "$@";;
   bench)   source "$VIRTGPU_LIB/bench.sh";   cmd_bench "$@";;
   logs)    cmd_logs "$@";;
-  help|-h|--help) sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
+  help|-h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
   *) die "unknown command: $cmd (try: virtgpu help)";;
 esac

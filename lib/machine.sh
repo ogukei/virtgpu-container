@@ -171,7 +171,7 @@ cmd_up() {
   log "guest: $(vm_ssh 'echo "$(uname -r) $(ls /dev/dri 2>/dev/null | tr "\n" " ")"; ls -l /var/mnt/models | head -3; systemctl --user is-active podman.socket' 2>&1 | tr '\n' ' ')"
   local i; for i in $(seq 1 30); do [[ -S "$PODMAN_SOCK" ]] && break; sleep 1; done
   [[ -S "$PODMAN_SOCK" ]] && log "podman API: unix://$PODMAN_SOCK" || warn "podman.sock not forwarded yet (gvproxy log)"
-  log "next: eval \"\$(virtgpu env)\" && podman info"
+  log "next: virtgpu context && docker --context ggml-virt info   (or: virtgpu docker info)"
 }
 
 # the helper runs under a subshell (and, unsandboxed, under sandbox-exec): kill the whole group

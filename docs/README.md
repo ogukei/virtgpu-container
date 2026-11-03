@@ -23,8 +23,10 @@ Development Mac: `$STATE` is `/Users/agent/virtgpu/state`, the bundle lands in
 
 ```sh
 virtgpu up                        # first boot: Ignition over vsock, ~2 minutes
-eval "$(virtgpu env)"             # CONTAINER_HOST / DOCKER_HOST -> the VM
-podman info                       # your CLI talks to the VM's rootless podman
+virtgpu context                   # creates docker context "ggml-virt" (your docker CLI writes it)
+docker --context ggml-virt info   # your CLI talks to the VM's rootless podman
+virtgpu docker ps                 # same, without a context (runs your docker with DOCKER_HOST set)
+virtgpu socket                    # just the socket path, if you prefer DOCKER_HOST=... yourself
 virtgpu model <url> <sha256>      # GGUF into state/models (shared read-only with the VM at /var/mnt/models)
 virtgpu bench                     # native llama-bench vs. container via VirtGPU, prints the ratio
 virtgpu ssh                       # core@VM
@@ -34,7 +36,7 @@ virtgpu down
 virtgpu reset                     # wipe the disk; next `up` re-runs Ignition
 ```
 
-Containers use the GPU with `--device /dev/dri` and read models from `-v /var/mnt/models:/models:ro`.
+Nothing is ever meant to be `eval`ed into your shell. Containers use the GPU with `--device /dev/dri` and read models from `-v /var/mnt/models:/models:ro`.
 The guest image `localhost/llama-cpp-virtgpu:<commit>` is loaded from the release's OCI archive on
 the first `virtgpu bench`; load it yourself with `podman load -i current/guest-image.oci.tar`.
 
