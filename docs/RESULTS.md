@@ -76,3 +76,13 @@ With the static Docker CLI 29.9.2 on the Mac: `virtgpu context` creates a docker
 gvproxy to forward them); a host-side port forwarder is required for the Docker Desktop-like `-p`.
 `virtgpu down` now powers the guest off cleanly (a SIGTERM shutdown had zero-length overlay
 metadata files on XFS and broke the guest's podman storage).
+
+### Use-case pass (2026-11-04)
+
+Docker Desktop-style workflow verified with the static Docker CLI 29.9.2 against the kit's VM:
+`virtgpu up --share <dir>` (read-only virtiofs at `/mnt/<name>`, SELinux context `nfs_t`),
+`docker --context ggml-virt run -d --device /dev/dri -p 8080:8080 … llama-server` reachable from
+the Mac at `127.0.0.1:8080` (`/health`, a GPU completion), the port is unpublished when the
+container stops, `virtgpu down` powers the guest off cleanly. The publishing is done by
+`virtgpu-helper port-forwarder` (events stream → gvproxy host-side API), bound to loopback only.
+`virtgpu model` was dropped: models live in shared directories or are fetched inside containers.
