@@ -11,6 +11,7 @@ VIRTGPU_BUNDLE="${VIRTGPU_BUNDLE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../cur
 VIRTGPU_BUNDLE="$(cd "$VIRTGPU_BUNDLE" && pwd -P)"   # Seatbelt matches resolved paths: never pass the `current` symlink
 export VIRTGPU_BUNDLE VIRTGPU_LIB="$VIRTGPU_BUNDLE/libexec" VIRTGPU_CLI="$VIRTGPU_BUNDLE/bin/ggml-virt"
 source "$VIRTGPU_LIB/common.sh"
+source "$VIRTGPU_LIB/sandbox.sh"
 source "$VIRTGPU_LIB/machine.sh"
 [[ -x "$BIN/llama-bench" ]] || die "devtools overlay missing: $BIN/llama-bench (ggml-virt fetch <tag> on the dev Mac)"
 container_cli() {

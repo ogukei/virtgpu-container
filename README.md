@@ -8,7 +8,7 @@ Status: CI builds the bundle (`v0.0.1-dev.1`); first run on real hardware pendin
 ```
 VERSIONS            pinned commits and hashes (sourced by every script)
 bin/ggml-virt       single CLI (up / down / status / socket / context; fetch / reset / ssh / logs)
-lib/                CLI implementation (bash)
+lib/                CLI implementation (bash): common.sh (state, pids, shares), sandbox.sh (Seatbelt), machine.sh (up/down + process bodies), fetch.sh, status.sh
 helper/             virtgpu-helper (Go): serve-ignition, port-forwarder
 profiles/           Seatbelt profiles (kit.sb) and acceptance tests
 guest/Containerfile guest container image (built in CI)

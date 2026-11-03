@@ -25,7 +25,9 @@ if [[ -d "$VIRTGPU_SELF/../libexec" ]]; then VIRTGPU_LIB="$(cd "$VIRTGPU_SELF/..
 export VIRTGPU_BUNDLE="$(cd "$VIRTGPU_SELF/.." && pwd -P)"
 export VIRTGPU_LIB VIRTGPU_CLI="$VIRTGPU_SELF/ggml-virt"
 # shellcheck source=../lib/common.sh
-source "$VIRTGPU_LIB/common.sh"
+source "$VIRTGPU_LIB/common.sh"      # state layout, pid files, shares, logs
+# shellcheck source=../lib/sandbox.sh
+source "$VIRTGPU_LIB/sandbox.sh"     # profile_for / sandboxed / launch: how kit processes get their Seatbelt profile
 
 cmd="${1:-help}"; shift || true
 case "$cmd" in
@@ -37,11 +39,12 @@ case "$cmd" in
   reset)   source "$VIRTGPU_LIB/machine.sh"; cmd_reset "$@";;
   ssh)     source "$VIRTGPU_LIB/machine.sh"; cmd_ssh "$@";;
   logs)    cmd_logs "$@";;
-  --run)   # internal: body of a kit process, entered under sandbox-exec by sandboxed()
+  --run)   # internal: we are now INSIDE sandbox-exec (see lib/sandbox.sh sandboxed()); run the
+           # process body start_<name> from lib/machine.sh, which ends with exec of the kit binary
            source "$VIRTGPU_LIB/machine.sh"
            fn="${1:-}"; shift || true
            case "$fn" in start_gvproxy|start_helper|start_forwarder|start_krunkit|start_llama_bench) "$fn" "$@";; *) die "--run: unknown function $fn";; esac;;
-  --profile) # internal: print the generated profile path for <name> (e.g. base.sb for tests)
+  --profile) # internal: print the generated profile path for <name> (lib/sandbox.sh profile_for)
            [[ -n "${1:-}" ]] || die "--profile <name>"; profile_for "$1";;
   help|-h|--help) sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//';;
   *) die "unknown command: $cmd (try: ggml-virt help)";;

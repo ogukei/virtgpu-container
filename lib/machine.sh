@@ -158,13 +158,6 @@ start_llama_bench() { # <gguf> <out.json> <args...>   (developer benchmark, dev/
   exec "$BIN/llama-bench" -m "$gguf" "$@"
 }
 
-# launch <name> <profile> <function> [args]: start the body in the sandbox, record its pid
-launch() {
-  local name="$1" prof="$2"; shift 2
-  ( sandboxed "$prof" "$@" ) &
-  echo $! > "$MACHINE/$name.pid"
-}
-
 wait_for_socket() { local i; for i in $(seq 1 50); do [[ -S "$1" ]] && return 0; sleep 0.1; done; return 1; }
 
 wait_for_vm() {
