@@ -45,7 +45,7 @@ relocate() { # <file> <rpath>
     esac
     [[ -f "$BUNDLE/lib/$base" ]] || die "$f depends on $dep but $base is not in the bundle"
     install_name_tool -change "$dep" "@rpath/$base" "$f"
-  done < <(otool -L "$f" | tail -n +2 | awk '{print $1}')
+  done < <(otool -arch arm64 -L "$f" | tail -n +2 | awk '{print $1}')
   install_name_tool -add_rpath "$rpath" "$f" 2>/dev/null || true
 }
 for f in "$BUNDLE"/lib/*.dylib; do relocate "$f" "@loader_path"; done
@@ -54,7 +54,7 @@ for f in krunkit gvproxy virtgpu-helper llama-bench; do relocate "$BUNDLE/bin/$f
 # ---- verify: no reference outside the bundle / system ---------------------------------------
 bad=0
 for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/krunkit "$BUNDLE"/bin/gvproxy "$BUNDLE"/bin/virtgpu-helper "$BUNDLE"/bin/llama-bench; do
-  if otool -L "$f" | tail -n +2 | awk '{print $1}' | grep -Ev '^(/usr/lib/|/System/|@rpath/)' ; then
+  if otool -arch arm64 -L "$f" | tail -n +2 | awk '{print $1}' | grep -Ev '^(/usr/lib/|/System/|@rpath/)' ; then
     warn "external reference in $f"; bad=1
   fi
 done
