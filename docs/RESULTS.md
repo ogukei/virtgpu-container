@@ -45,3 +45,14 @@ The same run repeated with `virtgpu` outside the development envelope, so every 
 under `profiles/kit.sb` (gvproxy with the loopback-deny fragment): `--list-devices` shows the
 Metal device, ratio pp512 0.99 / tg128 0.97, and `profiles/tests.sh` passes all 17 checks under
 `kit.sb`. The kit processes survive the end of the SSH session that started them.
+
+### Per-process profiles (same day)
+
+With `profiles/krunkit.sb`, `helper.sb` and `llama-bench.sb` (no IP network; only gvproxy may
+reach the outside) appended to `kit.sb` per process: fresh first boot after `virtgpu reset`
+(Ignition served by the helper under its fragment), `--list-devices` OK, ratio pp512 0.99 /
+tg128 0.97, acceptance tests 17/17. No process ever attempted a denied network operation.
+Policy (owner decision): profiles keep some slack; harmless allowances stay even if unused,
+risky operations are closed (XPC-mediated writes, launchd persistence, Launch Services /
+Apple Events, task ports, home reads, writes and unix sockets outside the state directory,
+IP network for everything but gvproxy).
