@@ -36,10 +36,12 @@ jobs:
 
       - name: Build inputs from Homebrew (never used at runtime)
         run: |
-          brew install meson molten-vk libepoxy python-yaml
+          brew install meson molten-vk libepoxy
           # virglrenderer's gallium meson needs PyYAML in whichever python3 meson finds first
-          python3 -m pip install --quiet pyyaml || true
-          brew list --versions meson molten-vk libepoxy python-yaml
+          python3 -m pip install --quiet pyyaml
+          /opt/homebrew/bin/python3 -m pip install --quiet --break-system-packages pyyaml || true
+          python3 -c 'import yaml, sys; print("pyyaml", yaml.__version__, sys.executable)'
+          brew list --versions meson molten-vk libepoxy
           echo "cargo $(cargo --version) | go $(go version) | cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"
 
       # restore/save are split so that partial progress is cached even when a later step fails
