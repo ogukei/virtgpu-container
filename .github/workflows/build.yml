@@ -36,11 +36,16 @@ jobs:
 
       - name: Build inputs from Homebrew (never used at runtime)
         run: |
-          brew install meson molten-vk libepoxy
-          # virglrenderer's gallium meson needs PyYAML in whichever python3 meson finds first
-          python3 -m pip install --quiet --user --break-system-packages pyyaml
-          python3 -c 'import yaml, sys; print("pyyaml", yaml.__version__, sys.executable)'
-          brew list --versions meson molten-vk libepoxy
+          brew install molten-vk libepoxy
+          brew list --versions molten-vk libepoxy
+
+      - name: Python venv for meson (keeps the runner's Python untouched)
+        run: |
+          python3 -m venv "$WORK/venv"
+          "$WORK/venv/bin/pip" install --quiet --upgrade pip
+          "$WORK/venv/bin/pip" install --quiet meson pyyaml   # virglrenderer's gallium meson imports yaml
+          echo "$WORK/venv/bin" >> "$GITHUB_PATH"
+          "$WORK/venv/bin/meson" --version; "$WORK/venv/bin/python3" -c 'import yaml, sys; print("pyyaml", yaml.__version__, sys.executable)'
           echo "cargo $(cargo --version) | go $(go version) | cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"
 
       # restore/save are split so that partial progress is cached even when a later step fails

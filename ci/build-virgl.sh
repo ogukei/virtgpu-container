@@ -7,7 +7,7 @@ source "$(dirname "$0")/common.sh"
 require_macos
 brew_input libepoxy "$LIBEPOXY_VERSION"
 brew_input molten-vk "$MOLTENVK_VERSION"
-command -v meson >/dev/null || die "meson missing (brew install meson)"
+command -v meson >/dev/null || die "meson missing (workflow creates .work/venv with meson + pyyaml)"
 
 VIRGL_SRC="$SRC/virglrenderer"; VIRGL_BUILD="$BUILD/virglrenderer"
 checkout_ref "$VIRGL_SRC" "$VIRGL_REPO" "$VIRGL_BRANCH" "$VIRGL_COMMIT"
