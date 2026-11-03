@@ -1,0 +1,5 @@
+.virtgpu-kit/
+*.log
+models/*/
+!models/*.sh
+.DS_Store

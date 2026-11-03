@@ -1,0 +1,57 @@
+# Guest image: llama.cpp built with the GGML-VirtGPU *frontend*.
+# Inside the VM, llama.cpp sees a "ggml-virtgpu" device; every GGML op is forwarded over
+# virtio-gpu to the host, where libggml-virtgpu-backend -> libggml-metal runs it on the Apple GPU.
+#
+# Build with guest/build-image.sh (passes the pinned commit from ../VERSIONS).
+ARG GUEST_BASE_IMAGE=quay.io/fedora/fedora:43
+FROM ${GUEST_BASE_IMAGE} AS build
+USER 0
+
+ARG LLAMA_CPP_REPO=https://github.com/ggml-org/llama.cpp.git
+ARG LLAMA_CPP_COMMIT=master
+ARG JOBS=4
+
+RUN dnf install -y --setopt=install_weak_deps=False \
+      git cmake ninja-build gcc gcc-c++ pkgconf-pkg-config \
+      libcurl-devel libdrm-devel python3 \
+ && dnf clean all
+
+WORKDIR /opt/llama.cpp
+RUN git clone --filter=blob:none "${LLAMA_CPP_REPO}" src \
+ && git -C src fetch --quiet origin "${LLAMA_CPP_COMMIT}" \
+ && git -C src checkout --quiet --detach "${LLAMA_CPP_COMMIT}" \
+ && git -C src rev-parse HEAD > /opt/llama.cpp/COMMIT
+
+# GGML_VIRTGPU=ON builds the guest frontend (needs libdrm). GGML_VIRTGPU_BACKEND stays OFF here.
+# The configure step downloads venus_hw.h from gitlab.freedesktop.org (ExternalProject) — network needed.
+# CPU backend stays enabled as a fallback so the binary still runs (slowly) if the host side is down.
+RUN cmake -S src -B build -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DGGML_NATIVE=OFF \
+      -DGGML_VIRTGPU=ON \
+      -DLLAMA_CURL=ON \
+      -DLLAMA_BUILD_TESTS=OFF \
+      -DLLAMA_BUILD_EXAMPLES=OFF \
+      -DLLAMA_BUILD_TOOLS=ON \
+      -DLLAMA_BUILD_SERVER=ON \
+ && cmake --build build --parallel "${JOBS}" \
+ && cmake --install build --prefix /opt/llama.cpp/dist
+
+# ---------------------------------------------------------------------------------------------
+FROM ${GUEST_BASE_IMAGE}
+USER 0
+RUN dnf install -y --setopt=install_weak_deps=False libdrm libcurl libgomp \
+ && dnf clean all
+COPY --from=build /opt/llama.cpp/dist /opt/llama.cpp
+COPY --from=build /opt/llama.cpp/COMMIT /opt/llama.cpp/COMMIT
+ENV PATH=/opt/llama.cpp/bin:$PATH \
+    LD_LIBRARY_PATH=/opt/llama.cpp/lib:/opt/llama.cpp/lib64 \
+    LLAMA_ARG_HOST=0.0.0.0 \
+    LLAMA_ARG_PORT=8080
+# Leave GGML_REMOTING_USE_APIR_CAPSET UNSET: libkrun has no APIR capset routing yet, so the
+# frontend must talk on the Venus capset and the host reroutes it (VIRGL_ROUTE_VENUS_TO_APIR=1).
+# Once libkrun/krunkit ship APIR routing, set it to 1 here and drop VIRGL_ROUTE_VENUS_TO_APIR on the host.
+
+WORKDIR /models
+EXPOSE 8080
+ENTRYPOINT ["llama-server"]

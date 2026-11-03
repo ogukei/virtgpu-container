@@ -1,0 +1,50 @@
+# Fallback when podman machine (libkrun provider) hangs at boot on M4 Pro (containers/libkrun#689:
+# ARM64 SMP IPI lockup with kernel 6.19.x guests). Lima lets you pick an older guest kernel.
+# Same hypervisor (krunkit) -> same VirtGPU path; only the guest image and the glue differ.
+#
+#   limactl start --name virtgpu host/lima-fallback.yaml
+#   limactl shell virtgpu
+#
+# Requires Lima >= 2.0, and the krunkit wrapper from 40-podman-machine.sh must be the `krunkit`
+# that Lima finds first in PATH:   export PATH="$HOME/.virtgpu-kit/bin:$PATH"
+# (Lima launches krunkit itself; the wrapper is how VIRGL_*/APIR_* reach the process.)
+
+vmType: krunkit
+arch: aarch64
+cpus: 4
+memory: "8GiB"       # libkrun: RAM + GPU shared memory <= 64 GiB total
+disk: "60GiB"
+
+images:
+  # Fedora 42 Cloud: kernel 6.14-era at GA, older than the 6.19 guests in the bug report.
+  # Keep as-is on purpose; do not "upgrade" to Fedora 43 until #689 is confirmed fixed.
+  - location: "https://download.fedoraproject.org/pub/fedora/linux/releases/42/Cloud/aarch64/images/Fedora-Cloud-Base-Generic-42-1.1.aarch64.qcow2"
+    arch: "aarch64"
+
+mountType: virtiofs
+mounts:
+  - location: "~"
+  - location: "~/models"
+    writable: false
+
+containerd:
+  system: false
+  user: false
+
+provision:
+  - mode: system
+    script: |
+      #!/bin/bash
+      set -eux
+      dnf install -y podman libdrm
+      # podman inside the VM runs the guest image; /dev/dri is the virtio-gpu node.
+      ls -l /dev/dri || true
+  - mode: user
+    script: |
+      #!/bin/bash
+      set -eux
+      echo 'export CONTAINERS_MACHINE_PROVIDER=libkrun' >> ~/.bashrc
+
+portForwards:
+  - guestPort: 8080
+    hostPort: 8080

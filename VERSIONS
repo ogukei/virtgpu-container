@@ -1,0 +1,32 @@
+# Pinned versions for virtgpu-kit. Sourced by every script (bash syntax).
+# Host (macOS) and guest (Linux container) MUST build the same llama.cpp commit:
+# the APIR protocol is negotiated at HANDSHAKE, but the forwarded GGML API surface
+# is generated from ggmlremoting_functions.yaml and is not guaranteed stable across commits.
+
+# ggml-org/llama.cpp master as of 2026-11-02 ("imatrix : fix --nextn crash (#31522)")
+LLAMA_CPP_REPO="https://github.com/ggml-org/llama.cpp.git"
+LLAMA_CPP_COMMIT="3f8af15a76ac8675812e856da45454bafc90f12c"
+
+# virglrenderer with the APIR (API Remoting) component, macOS flavour for krunkit.
+# Upstream MR (not merged yet): https://gitlab.freedesktop.org/virgl/virglrenderer/-/merge_requests/1590
+VIRGL_REPO="https://gitlab.freedesktop.org/kpouget/virglrenderer"
+VIRGL_BRANCH="main-macos"
+# Set to a commit hash once you have a known-good build, e.g. VIRGL_COMMIT="abc123..."
+VIRGL_COMMIT=""
+
+# Guest base image
+GUEST_BASE_IMAGE="quay.io/fedora/fedora:43"
+GUEST_IMAGE_TAG="localhost/llama-cpp.virtgpu:${LLAMA_CPP_COMMIT:0:8}"
+
+# Podman machine sizing (libkrun: guest RAM + GPU shared memory <= 64 GiB in total,
+# so keep RAM small and leave the rest to the GPU). Values in MiB / count.
+MACHINE_NAME="virtgpu"
+MACHINE_CPUS="${MACHINE_CPUS:-4}"      # libkrun issue #689: try 1 if boot hangs on M4 Pro
+MACHINE_MEMORY_MIB="${MACHINE_MEMORY_MIB:-8192}"
+MACHINE_DISK_GIB="${MACHINE_DISK_GIB:-60}"
+
+# Record what you actually had installed when it worked (filled by host/00-prereqs.sh --record)
+# KRUNKIT_VERSION=
+# LIBKRUN_EFI_VERSION=
+# PODMAN_VERSION=
+# MACOS_VERSION=
