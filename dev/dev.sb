@@ -23,7 +23,10 @@
 (allow process-exec*)
 (allow process-fork)
 (allow process-info* (target same-sandbox))
-(allow signal (target same-sandbox))
+; signal: every sandbox-exec invocation is a separate sandbox instance, so `virtgpu down` from a
+; later session must be able to stop krunkit / gvproxy started by an earlier one. POSIX still
+; limits signals to the same uid. (Measured: (target same-sandbox) -> deny signal pgrp.)
+(allow signal)
 (allow mach-priv-task-port (target same-sandbox))
 (allow sysctl-read)
 (allow user-preference-read)
@@ -98,6 +101,7 @@
   (subpath "/Library/Keychains")
   (subpath "/private/etc")
   (literal "/private/var/run/resolv.conf")
+  (subpath "/Library/Perl")                       ; shasum is a perl script
   (subpath "/private/var/db/timezone")
   (subpath "/private/var/db/dyld")
   (subpath "/private/var/db/mds")
@@ -138,6 +142,8 @@
 ;; ---- file write: kit area, per-user caches, devices ---------------------------------------
 (allow file-write* (subpath (param "KIT")))
 (allow file-read* file-write* (subpath "/private/var/folders"))
+;; CoreFoundation reads the user's text-encoding hint from the real home (harmless, noisy if denied)
+(allow file-read-data (home-literal "/.CFUserTextEncoding"))
 ;; violation log collected by the owner (log stream > file); agent cannot read the unified log itself
 (allow file-read* (literal "/private/tmp/virtgpu-violations.log"))
 (allow file-write-data

@@ -18,7 +18,10 @@
 (allow process-exec* (subpath (param "BUNDLE")) (subpath "/usr/bin") (subpath "/bin"))
 (allow process-fork)
 (allow process-info* (target same-sandbox))
-(allow signal (target same-sandbox))
+; signal: every sandbox-exec invocation is a separate sandbox instance, so `virtgpu down` from a
+; later session must be able to stop krunkit / gvproxy started by an earlier one. POSIX still
+; limits signals to the same uid. (Measured: (target same-sandbox) -> deny signal pgrp.)
+(allow signal)
 (allow sysctl-read)
 (allow user-preference-read)
 (allow ipc-posix-shm)
@@ -79,6 +82,7 @@
   (subpath "/Library/Preferences")
   (subpath "/private/etc")
   (literal "/private/var/run/resolv.conf")
+  (subpath "/Library/Perl")                       ; shasum is a perl script
   (subpath "/private/var/db/timezone")
   (subpath "/private/var/db/dyld")
   (subpath "/private/var/db/mds")
@@ -109,6 +113,8 @@
 (allow file-write* (subpath (param "STATE")))
 (deny file-write* (subpath (param "MODELS")) (with message "virtgpu-kit-models"))
 (allow file-read* file-write* (subpath "/private/var/folders"))
+;; CoreFoundation reads the user's text-encoding hint from the real home (harmless, noisy if denied)
+(allow file-read-data (home-literal "/.CFUserTextEncoding"))
 (allow file-write-data (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper"))
 (allow file-ioctl
   (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom")
