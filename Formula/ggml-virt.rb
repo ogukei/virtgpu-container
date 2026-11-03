@@ -65,8 +65,11 @@ class GgmlVirt < Formula
 
   def install
     libexec.install Dir["*"]                      # the relocatable bundle, unchanged
-    resource("guest-image").stage { libexec.install "guest-image-3f8af15a.oci.tar" => "guest-image.oci.tar" }
-    resource("fcos").stage { (libexec/"share/fcos").install Dir["*"].first => "fcos-44.20261023.3.1.raw.gz" }
+    # Copy the verified downloads as they are: `stage` would unpack them by extension (the OCI
+    # archive into its layout directory, the FCOS image into the raw disk).
+    cp resource("guest-image").fetch, libexec/"guest-image.oci.tar"
+    (libexec/"share/fcos").mkpath
+    cp resource("fcos").fetch, libexec/"share/fcos/fcos-44.20261023.3.1.raw.gz"
     bin.install_symlink libexec/"bin/ggml-virt"
   end
 
