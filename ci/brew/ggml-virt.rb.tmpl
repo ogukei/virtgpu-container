@@ -7,7 +7,7 @@
 # a notarized cask.
 require "json"
 
-class GhPrivateRelease < CurlDownloadStrategy
+module GhPrivateReleaseDownload
   # URL form: https://github.com/<owner>/<repo>/releases/download/<tag>/<file>
   def initialize(url, name, version, **meta)
     super
@@ -42,6 +42,17 @@ class GhPrivateRelease < CurlDownloadStrategy
   end
 end
 
+# Release archive (unpacked by `stage`).
+class GhPrivateRelease < CurlDownloadStrategy
+  include GhPrivateReleaseDownload
+end
+
+# Release file installed as downloaded: the default `stage` unpacks by extension and would
+# expand the guest-image OCI archive into its layout directory.
+class GhPrivateReleaseFile < NoUnzipCurlDownloadStrategy
+  include GhPrivateReleaseDownload
+end
+
 class GgmlVirt < Formula
   desc "GGML (llama.cpp) containers with Apple GPU acceleration, isolated in a VM"
   homepage "https://github.com/ogukei/ggml-virt"
@@ -54,22 +65,19 @@ class GgmlVirt < Formula
   depends_on macos: :tahoe
 
   resource "guest-image" do
-    url "https://github.com/ogukei/ggml-virt/releases/download/@TAG@/@GUEST_IMAGE_FILE@", using: GhPrivateRelease
+    url "https://github.com/ogukei/ggml-virt/releases/download/@TAG@/@GUEST_IMAGE_FILE@", using: GhPrivateReleaseFile
     sha256 "@GUEST_IMAGE_SHA256@"
   end
 
   resource "fcos" do
-    url "@FCOS_RAW_GZ_URL@"
+    url "@FCOS_RAW_GZ_URL@", using: NoUnzipCurlDownloadStrategy # keep the .raw.gz (the CLI checks its sha256)
     sha256 "@FCOS_RAW_GZ_SHA256@"
   end
 
   def install
     libexec.install Dir["*"]                      # the relocatable bundle, unchanged
-    # Copy the verified downloads as they are: `stage` would unpack them by extension (the OCI
-    # archive into its layout directory, the FCOS image into the raw disk).
-    cp resource("guest-image").fetch, libexec/"guest-image.oci.tar"
-    (libexec/"share/fcos").mkpath
-    cp resource("fcos").fetch, libexec/"share/fcos/fcos-@FCOS_RELEASE@.raw.gz"
+    resource("guest-image").stage { libexec.install Dir["*"].first => "guest-image.oci.tar" }
+    resource("fcos").stage { (libexec/"share/fcos").install Dir["*"].first => "fcos-@FCOS_RELEASE@.raw.gz" }
     bin.install_symlink libexec/"bin/ggml-virt"
   end
 

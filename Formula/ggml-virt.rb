@@ -7,7 +7,7 @@
 # a notarized cask.
 require "json"
 
-class GhPrivateRelease < CurlDownloadStrategy
+module GhPrivateReleaseDownload
   # URL form: https://github.com/<owner>/<repo>/releases/download/<tag>/<file>
   def initialize(url, name, version, **meta)
     super
@@ -42,6 +42,17 @@ class GhPrivateRelease < CurlDownloadStrategy
   end
 end
 
+# Release archive (unpacked by `stage`).
+class GhPrivateRelease < CurlDownloadStrategy
+  include GhPrivateReleaseDownload
+end
+
+# Release file installed as downloaded: the default `stage` unpacks by extension and would
+# expand the guest-image OCI archive into its layout directory.
+class GhPrivateReleaseFile < NoUnzipCurlDownloadStrategy
+  include GhPrivateReleaseDownload
+end
+
 class GgmlVirt < Formula
   desc "GGML (llama.cpp) containers with Apple GPU acceleration, isolated in a VM"
   homepage "https://github.com/ogukei/ggml-virt"
@@ -54,22 +65,19 @@ class GgmlVirt < Formula
   depends_on macos: :tahoe
 
   resource "guest-image" do
-    url "https://github.com/ogukei/ggml-virt/releases/download/v0.0.1-dev.7/guest-image-3f8af15a.oci.tar", using: GhPrivateRelease
+    url "https://github.com/ogukei/ggml-virt/releases/download/v0.0.1-dev.7/guest-image-3f8af15a.oci.tar", using: GhPrivateReleaseFile
     sha256 "65b9cdcbcc7cbf3ea40c880d055286d981f39eb297d07176e1abcc7cb0c5457c"
   end
 
   resource "fcos" do
-    url "https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/44.20261023.3.1/aarch64/fedora-coreos-44.20261023.3.1-applehv.aarch64.raw.gz"
+    url "https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/44.20261023.3.1/aarch64/fedora-coreos-44.20261023.3.1-applehv.aarch64.raw.gz", using: NoUnzipCurlDownloadStrategy # keep the .raw.gz (the CLI checks its sha256)
     sha256 "06ffe27d055cce5c847d69e1ee6eeacf2f0ab73838f81d721c475c7504fbaa71"
   end
 
   def install
     libexec.install Dir["*"]                      # the relocatable bundle, unchanged
-    # Copy the verified downloads as they are: `stage` would unpack them by extension (the OCI
-    # archive into its layout directory, the FCOS image into the raw disk).
-    cp resource("guest-image").fetch, libexec/"guest-image.oci.tar"
-    (libexec/"share/fcos").mkpath
-    cp resource("fcos").fetch, libexec/"share/fcos/fcos-44.20261023.3.1.raw.gz"
+    resource("guest-image").stage { libexec.install Dir["*"].first => "guest-image.oci.tar" }
+    resource("fcos").stage { (libexec/"share/fcos").install Dir["*"].first => "fcos-44.20261023.3.1.raw.gz" }
     bin.install_symlink libexec/"bin/ggml-virt"
   end
 
