@@ -57,10 +57,13 @@ sanitize() { LC_ALL=C tr -cd '\11\12\15\40-\176'; }
 # --- pid files (CLI-owned): a pid counts only if it still runs the expected kit binary -------
 pid_of() { cat "$MACHINE/$1.pid" 2>/dev/null; }
 pid_alive() { # <name> ; name = krunkit | gvproxy | helper | forwarder
-  local pid bin; pid="$(pid_of "$1")"; [[ -n "$pid" ]] || return 1
+  local pid bin cmd; pid="$(pid_of "$1")"; [[ -n "$pid" ]] || return 1
   case "$1" in helper|forwarder) bin="$BIN/virtgpu-helper";; *) bin="$BIN/$1";; esac
   kill -0 "$pid" 2>/dev/null || return 1
-  ps -o command= -p "$pid" 2>/dev/null | grep -qF "$bin"
+  # the pid keeps its identity through the exec chain: ggml-virt start <unit> -> sandbox-exec
+  # -> ggml-virt --inner start_<unit> -> the kit binary. Accept every stage, nothing else.
+  cmd="$(ps -o command= -p "$pid" 2>/dev/null)"
+  [[ "$cmd" == *"$bin"* || "$cmd" == *"$VIRTGPU_CLI start $1"* || "$cmd" == *"$VIRTGPU_CLI --inner start_$1"* || "$cmd" == *"sandbox-exec -f "*"/$1.sb "* ]]
 }
 kill_pid() { # <name> [signal]
   local pid; pid_alive "$1" || { rm -f "${MACHINE:?}/$1.pid"; return 0; }
