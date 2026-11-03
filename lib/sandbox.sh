@@ -34,7 +34,7 @@ profile_for() { # <name> -> path
   {
     cat "$PROFILES/kit.sb"
     echo; echo ";; ---- directory entries on the way to the state and bundle directories (names only)"
-    for d in $(ancestors "$STATE") $(ancestors "$VIRTGPU_BUNDLE"); do printf '(allow file-read* file-read-metadata (literal "%s"))\n' "$d"; done
+    ancestor_lines
     if [[ -f "$frag" ]]; then echo; echo ";; ---- fragment: $name"; grep -v '^(version\|^(import' "$frag"; fi
     if [[ "$name" == krunkit.sb || "$name" == llama-bench.sb ]]; then echo; echo ";; ---- read-only shares"; share_profile_lines; fi
   } > "$out"
@@ -44,6 +44,12 @@ ancestors() { # print the ancestor directories of <path> below "/" (e.g. /Users 
   local p="$1"; p="${p%/*}"
   while [[ -n "$p" && "$p" != "/" ]]; do echo "$p"; p="${p%/*}"; done
 }
+# profile lines for the directory entries on the way to the state and bundle directories (one path
+# per line: the default state directory contains a space)
+ancestor_lines() {
+  local d; { ancestors "$STATE"; ancestors "$VIRTGPU_BUNDLE"; } | while IFS= read -r d; do
+    printf '(allow file-read* file-read-metadata (literal "%s"))\n' "$d"; done
+}
 
 # cli_profile: the dispatcher's own profile (profiles/cli.sb + the directory entries on the way to
 # the state and bundle directories), written to machine/profiles/cli.sb. bin/ggml-virt re-executes
@@ -52,7 +58,7 @@ cli_profile() {
   local out="$PROFILES_OUT/cli.sb" d
   [[ -f "$PROFILES/cli.sb" ]] || die "sandbox profile missing: $PROFILES/cli.sb"
   { cat "$PROFILES/cli.sb"; echo; echo ";; ---- directory entries on the way to the state and bundle directories (names only)"
-    for d in $(ancestors "$STATE") $(ancestors "$VIRTGPU_BUNDLE"); do printf '(allow file-read* file-read-metadata (literal "%s"))\n' "$d"; done
+    ancestor_lines
   } > "$out"
   echo "$out"
 }

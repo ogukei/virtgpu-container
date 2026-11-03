@@ -34,6 +34,7 @@ cmd="${1:-help}"; shift || true
 # Not for --inner (already inside a kit profile) and not for help/socket (nothing to protect).
 if [[ "${VIRTGPU_CLI_SANDBOXED:-}" != 1 && "$cmd" != --inner && "$cmd" != help && "$cmd" != -h && "$cmd" != --help && "$cmd" != socket ]]; then
   export VIRTGPU_CLI_SANDBOXED=1
+  cd /    # the caller's working directory is usually unreadable under cli.sb (getcwd errors)
   exec /usr/bin/sandbox-exec -f "$(cli_profile)" -D "BUNDLE=$VIRTGPU_BUNDLE" -D "STATE=$STATE" "$VIRTGPU_CLI" "$cmd" "$@"
 fi
 

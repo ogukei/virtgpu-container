@@ -10,10 +10,11 @@
 # ---- ssh to the guest over vsock (krunkit proxies $SSH_VSOCK to the guest's vsock port 22, where
 # systemd's ssh generator makes sshd listen). Independent of gvproxy, so `down` can always ask the
 # guest to power off cleanly. Fixed options, never the user's ~/.ssh/config or agent.
-SSH_OPTS=(-F /dev/null -i "$SSH_KEY" -o "UserKnownHostsFile=$KNOWN_HOSTS" -o StrictHostKeyChecking=accept-new
+SSH_OPTS=(-F /dev/null -i "$SSH_KEY" -o "UserKnownHostsFile=\"$KNOWN_HOSTS\"" -o StrictHostKeyChecking=accept-new
           -o IdentitiesOnly=yes -o IdentityAgent=none -o ForwardAgent=no -o ClearAllForwardings=yes
           -o PermitLocalCommand=no -o BatchMode=yes -o ConnectTimeout=5 -o LogLevel=ERROR)
-vm_ssh() { /usr/bin/ssh "${SSH_OPTS[@]}" -o "ProxyCommand=/usr/bin/nc -U $SSH_VSOCK" "core@ggml-virt" "$@"; }
+# ssh runs ProxyCommand through a shell: quote the socket path (the default state directory has a space)
+vm_ssh() { /usr/bin/ssh "${SSH_OPTS[@]}" -o "ProxyCommand=/usr/bin/nc -U $(printf %q "$SSH_VSOCK")" "core@ggml-virt" "$@"; }
 
 require_bundle() {
   for b in krunkit gvproxy virtgpu-helper; do [[ -x "$BIN/$b" ]] || die "bundle incomplete: $BIN/$b"; done
@@ -45,6 +46,7 @@ ensure_identity() {
 add_share() { # DIR[:NAME]
   local spec="$1" dir name
   dir="${spec%%:*}"; name="${spec#*:}"; [[ "$name" == "$spec" ]] && name="$(basename "$dir")"
+  [[ "$dir" == /* ]] || die "share: give an absolute path: $dir"   # the CLI runs from /
   [[ -d "$dir" ]] || die "share: not a directory: $dir"
   dir="$(cd "$dir" && pwd -P)"
   valid_share_name "$name" || die "share: bad name '$name' (letters, digits, . _ - ; not 'models')"
@@ -66,12 +68,13 @@ guest_mount_shares() {
 }
 
 write_ignition() {
-  local pub; pub="$(cat "$SSH_KEY.pub")"
-  local mount_unit="[Unit]\nDescription=models (virtiofs, read-only)\n[Mount]\nWhat=models\nWhere=/var/mnt/models\nType=virtiofs\nOptions=ro,context=\\\"system_u:object_r:nfs_t:s0\\\"\n[Install]\nWantedBy=local-fs.target\n"
-  (umask 077; cat > "$IGN" <<JSON
-{
+  # No heredoc: macOS /bin/bash 3.2 writes heredocs to /tmp (or the working directory), which
+  # cli.sb does not allow. The key is the only variable part.
+  local pub head tail; pub="$(cat "$SSH_KEY.pub")"
+  head='{
   "ignition": {"version": "3.4.0"},
-  "passwd": {"users": [{"name": "core", "sshAuthorizedKeys": ["$pub"]}]},
+  "passwd": {"users": [{"name": "core", "sshAuthorizedKeys": ["'
+  tail='"]}]},
   "storage": {
     "files": [
       {"path": "/etc/hostname", "mode": 420, "overwrite": true, "contents": {"source": "data:,ggml-virt"}},
@@ -85,11 +88,10 @@ write_ignition() {
   },
   "systemd": {"units": [
     {"name": "zincati.service", "enabled": false},
-    {"name": "var-mnt-models.mount", "enabled": true, "contents": "$mount_unit"}
+    {"name": "var-mnt-models.mount", "enabled": true, "contents": "[Unit]\nDescription=models (virtiofs, read-only)\n[Mount]\nWhat=models\nWhere=/var/mnt/models\nType=virtiofs\nOptions=ro,context=\"system_u:object_r:nfs_t:s0\"\n[Install]\nWantedBy=local-fs.target\n"}
   ]}
-}
-JSON
-  )
+}'
+  (umask 077; printf '%s%s%s\n' "$head" "$pub" "$tail" > "$IGN")
 }
 
 prepare_disk() {
