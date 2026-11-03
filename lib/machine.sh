@@ -83,7 +83,7 @@ start_gvproxy() {
 }
 
 start_helper() {
-  sandboxed helper.sb "$BIN/virtgpu-helper" serve-ignition "$IGN_SOCK" "$IGN" >> "$LOGS/helper.log" 2>&1 &
+  ( exec >> "$LOGS/helper.log" 2>&1; sandboxed helper.sb "$BIN/virtgpu-helper" serve-ignition "$IGN_SOCK" "$IGN" ) &
   echo $! > "$MACHINE/helper.pid"
   local i; for i in $(seq 1 50); do [[ -S "$IGN_SOCK" ]] && break; sleep 0.1; done
   [[ -S "$IGN_SOCK" ]] || die "helper did not create $IGN_SOCK"
@@ -145,16 +145,26 @@ cmd_up() {
   [[ "$first" == 1 ]] && start_helper
   start_krunkit "$first"
   wait_for_vm
-  if [[ "$first" == 1 ]]; then kill "$(cat "$MACHINE/helper.pid")" 2>/dev/null || true; rm -f "${MACHINE:?}/helper.pid"; rm -f "$FIRSTBOOT_MARK"; fi
+  if [[ "$first" == 1 ]]; then stop_helper; rm -f "$FIRSTBOOT_MARK"; fi
   log "guest: $(vm_ssh 'echo "$(uname -r) $(ls /dev/dri 2>/dev/null | tr "\n" " ")"; ls -l /var/mnt/models | head -3; systemctl --user is-active podman.socket' 2>&1 | tr '\n' ' ')"
   local i; for i in $(seq 1 30); do [[ -S "$PODMAN_SOCK" ]] && break; sleep 1; done
   [[ -S "$PODMAN_SOCK" ]] && log "podman API: unix://$PODMAN_SOCK" || warn "podman.sock not forwarded yet (gvproxy log)"
   log "next: eval \"\$(virtgpu env)\" && podman info"
 }
 
+# the helper runs under a subshell (and, unsandboxed, under sandbox-exec): kill the whole group
+stop_helper() {
+  [[ -f "$MACHINE/helper.pid" ]] || return 0
+  pkill -TERM -P "$(cat "$MACHINE/helper.pid")" 2>/dev/null || true
+  kill "$(cat "$MACHINE/helper.pid")" 2>/dev/null || true
+  pkill -TERM -u "$(id -u)" -f "virtgpu-helper serve-ignition $IGN_SOCK" 2>/dev/null || true
+  rm -f "${MACHINE:?}/helper.pid"
+}
+
 cmd_down() {
   local p
-  for p in krunkit.wrapper helper gvproxy; do
+  stop_helper
+  for p in krunkit.wrapper gvproxy; do
     if pid_alive "$MACHINE/$p.pid"; then kill "$(cat "$MACHINE/$p.pid")" 2>/dev/null || true; fi
     rm -f "${MACHINE:?}/${p:?}.pid"
   done

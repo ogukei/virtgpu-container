@@ -25,7 +25,7 @@ cmd_bench() {
   local PP="${PP:-512}" TG="${TG:-128}" REPS="${REPS:-3}" out; out="$LOGS/bench-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$out"
   local common=(-p "$PP" -n "$TG" -r "$REPS" -ngl 99 -o json)
   log "[1/2] native Metal: $BIN/llama-bench"
-  sandboxed llama-bench.sb "$BIN/llama-bench" -m "$gguf" "${common[@]}" > "$out/native.json" 2> "$out/native.err"
+  ( sandboxed llama-bench.sb "$BIN/llama-bench" -m "$gguf" "${common[@]}" ) > "$out/native.json" 2> "$out/native.err"
   log "[2/2] VirtGPU (container -> host Metal) via $cli"
   "$cli" run --rm --device /dev/dri -v /var/mnt/models:/models:ro --entrypoint llama-bench "${GUEST_IMAGE_TAG:-localhost/llama-cpp-virtgpu:latest}" \
     -m "/models/$(basename "$gguf")" "${common[@]}" > "$out/virtgpu.json" 2> "$out/virtgpu.err" || { tail -20 "$out/virtgpu.err" >&2; die "container bench failed"; }
