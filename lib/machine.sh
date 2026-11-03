@@ -185,16 +185,19 @@ guest_block_host_ips() {
   v4="$(/sbin/ifconfig 2>/dev/null | awk '/inet / && $2 !~ /^127\./ {print $2}' | paste -sd, -)"
   v6="$(/sbin/ifconfig 2>/dev/null | awk '/inet6 / && $2 !~ /^(fe80|::1)/ {sub(/%.*/,"",$2); print $2}' | paste -sd, -)"
   [[ -n "$v4$v6" ]] || return 0
+  local r4="" r6=""
+  [[ -n "$v4" ]] && r4="ip daddr { $v4 } counter drop"
+  [[ -n "$v6" ]] && r6="ip6 daddr { $v6 } counter drop"
   vm_ssh "sudo nft -f - <<'NFT'
 table inet virtgpu
 delete table inet virtgpu
 table inet virtgpu {
   chain output { type filter hook output priority 0; policy accept;
-    ${v4:+ip daddr { $v4 } counter drop}
-    ${v6:+ip6 daddr { $v6 } counter drop}
+    $r4
+    $r6
   }
 }
-NFT" >/dev/null 2>&1 && log "guest: host addresses blocked (${v4}${v6:+ $v6})" || warn "guest: could not install the nftables host-address filter"
+NFT" >/dev/null 2>&1 && log "guest: host addresses blocked ($v4${v6:+ $v6})" || warn "guest: could not install the nftables host-address filter"
 }
 
 guest_mount_shares_and_image() {
