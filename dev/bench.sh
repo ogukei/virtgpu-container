@@ -8,6 +8,7 @@ set -euo pipefail
 VIRTGPU_BUNDLE="${VIRTGPU_BUNDLE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../current" 2>/dev/null && pwd -P || true)}"
 [[ -d "${VIRTGPU_BUNDLE:-}" ]] || VIRTGPU_BUNDLE="${HOME}/current"
 [[ -f "$VIRTGPU_BUNDLE/libexec/common.sh" ]] || { echo "bench: bundle not found (set VIRTGPU_BUNDLE)" >&2; exit 1; }
+VIRTGPU_BUNDLE="$(cd "$VIRTGPU_BUNDLE" && pwd -P)"   # Seatbelt matches resolved paths: never pass the `current` symlink
 export VIRTGPU_BUNDLE VIRTGPU_LIB="$VIRTGPU_BUNDLE/libexec"
 source "$VIRTGPU_LIB/common.sh"
 [[ -x "$BIN/llama-bench" ]] || die "devtools overlay missing: $BIN/llama-bench (virtgpu fetch <tag> on the dev Mac)"
