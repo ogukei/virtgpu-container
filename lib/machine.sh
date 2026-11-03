@@ -131,9 +131,12 @@ wait_for_vm() {
   die "VM did not answer on ssh"
 }
 
+rotate_logs() { local l; for l in gvproxy krunkit krunkit.stderr helper console; do [[ -s "$LOGS/$l.log" ]] && mv -f "$LOGS/$l.log" "$LOGS/$l.log.1"; done; :; }
+
 cmd_up() {
   require_bundle; check_socket_paths; ensure_identity
   if pid_alive "$MACHINE/krunkit.wrapper.pid"; then log "already running"; return; fi
+  rotate_logs
   local first=0
   if [[ ! -f "$FCOS_RAW" ]]; then write_ignition; prepare_disk; rm -f "${KNOWN_HOSTS:?}"; fi
   [[ -f "$FIRSTBOOT_MARK" ]] && first=1   # disk prepared but never booted: serve Ignition (again)

@@ -45,6 +45,10 @@ sandboxed() { # <profile-name> <command...>
   local name="$1"; shift
   local base="$PROFILES/kit.sb" frag="$PROFILES/$name" prof
   if [[ -n "${VIRTGPU_NO_SANDBOX:-}" || ! -f "$base" ]]; then "$@"; return; fi
+  # Seatbelt cannot be nested (sandbox_apply: EPERM, measured on macOS 26.7). Inside the
+  # development envelope (dev.sb, VIRTGPU_SANDBOX=dev) the envelope is the only sandbox and it
+  # already contains everything kit.sb would grant; kit.sb is applied when virtgpu runs unsandboxed.
+  if [[ "${VIRTGPU_SANDBOX:-}" == "dev" ]]; then "$@"; return; fi
   if [[ -f "$frag" ]]; then
     prof="$TMPD/${name%.sb}.combined.sb"
     { cat "$base"; echo; echo ";; ---- fragment: $name"; grep -v '^(version\|^(import' "$frag"; } > "$prof"
