@@ -61,6 +61,10 @@ class GgmlVirt < Formula
   sha256 "54c451effacb98658766ea35f8d3a445729cc0cb6f48989d206d08d9e3969e5a"
   license "MIT"
 
+  # The bundle is relocatable (@rpath ids, @loader_path / @executable_path rpaths) and signed:
+  # keep Homebrew from rewriting the dylib ids to absolute paths (and re-signing).
+  preserve_rpath
+
   depends_on arch: :arm64
   depends_on macos: :tahoe
 
