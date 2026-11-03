@@ -3,9 +3,6 @@
 ;; services bound to 127.0.0.1 on the Mac (host.containers.internal). Re-allow specific ports here
 ;; if a workload needs them.
 (deny network-outbound (remote ip "localhost:*") (with message "virtgpu-kit-loopback"))
-;; the Mac's own non-loopback addresses: services bound to 0.0.0.0 on the host (sshd, daemons)
-;; must not be reachable from the VM either. HOSTIPS is filled by `virtgpu up` (ifconfig).
-(deny network-outbound (remote ip (param "HOSTIP1")) (with message "virtgpu-kit-hostip"))
-(deny network-outbound (remote ip (param "HOSTIP2")) (with message "virtgpu-kit-hostip"))
-(deny network-outbound (remote ip (param "HOSTIP3")) (with message "virtgpu-kit-hostip"))
-(deny network-outbound (remote ip (param "HOSTIP4")) (with message "virtgpu-kit-hostip"))
+;; The Mac's own LAN addresses cannot be expressed here (SBPL accepts only "*" or "localhost" as
+;; the host of a remote ip filter); `virtgpu up` installs an nftables output filter in the guest
+;; instead (lib/machine.sh guest_block_host_ips).

@@ -138,6 +138,23 @@ wait_for_vm() {
 
 rotate_logs() { local l; for l in gvproxy krunkit krunkit.stderr helper console; do [[ -s "$LOGS/$l.log" ]] && mv -f "$LOGS/$l.log" "$LOGS/$l.log.1"; done; :; }
 
+# The VM reaches the Internet through gvproxy's NAT, which also makes the Mac's own LAN addresses
+# reachable (services bound to 0.0.0.0, e.g. sshd). Seatbelt cannot express "the host's IPs", so
+# an nftables output filter in the guest drops them. Rootless containers cannot change it.
+guest_block_host_ips() {
+  local ips; ips="$(ifconfig 2>/dev/null | awk '/inet / && $2 != "127.0.0.1" && $2 !~ /^127\./ {print $2}' | paste -sd, -)"
+  [[ -n "$ips" ]] || return 0
+  vm_ssh "sudo nft -f - <<'NFT'
+table inet virtgpu
+delete table inet virtgpu
+table inet virtgpu {
+  chain output { type filter hook output priority 0; policy accept;
+    ip daddr { $ips } counter drop
+  }
+}
+NFT" >/dev/null 2>&1 && log "guest: host addresses blocked ($ips)" || warn "guest: could not install the nftables host-address filter"
+}
+
 cmd_up() {
   require_bundle; check_socket_paths; ensure_identity
   if pid_alive "$MACHINE/krunkit.wrapper.pid"; then log "already running"; return; fi
@@ -149,6 +166,7 @@ cmd_up() {
   [[ "$first" == 1 ]] && start_helper
   start_krunkit "$first"
   wait_for_vm
+  guest_block_host_ips
   if [[ "$first" == 1 ]]; then stop_helper; rm -f "$FIRSTBOOT_MARK"; fi
   log "guest: $(vm_ssh 'echo "$(uname -r) $(ls /dev/dri 2>/dev/null | tr "\n" " ")"; ls -l /var/mnt/models | head -3; systemctl --user is-active podman.socket' 2>&1 | tr '\n' ' ')"
   local i; for i in $(seq 1 30); do [[ -S "$PODMAN_SOCK" ]] && break; sleep 1; done
