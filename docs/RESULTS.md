@@ -66,3 +66,13 @@ IP network for everything but gvproxy).
   unreachable (packets counted and dropped), the Internet is reachable, and gvproxy's gateway API
   (192.168.127.1:80) is reachable but token-protected.
 - Cycle after these changes: ratio pp512 0.99 / tg128 0.97, acceptance tests 17/17.
+
+### Docker CLI compatibility (2026-11-04)
+
+With the static Docker CLI 29.9.2 on the Mac: `virtgpu context` creates a docker context,
+`docker --context ggml-virt info` reports podman 5.8.9 (rootless, SELinux), `docker run --device
+/dev/dri` enumerates the Metal device, `docker run -d -p 8080:8080 … llama-server` serves
+`/health` inside the VM. Published ports do not reach the Mac yet (the VM-side podman does not ask
+gvproxy to forward them); a host-side port forwarder is required for the Docker Desktop-like `-p`.
+`virtgpu down` now powers the guest off cleanly (a SIGTERM shutdown had zero-length overlay
+metadata files on XFS and broke the guest's podman storage).
