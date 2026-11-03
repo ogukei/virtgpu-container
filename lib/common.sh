@@ -88,7 +88,8 @@ in_sandbox() {
 # (directory entries on the way to the state and bundle dirs, read-only shares for krunkit).
 # Written into machine/profiles (CLI-owned), never under a kit-writable directory.
 profile_for() { # <name> -> path
-  local name="$1" out="$PROFILES_OUT/$name" frag="$PROFILES/$name" d
+  local name="$1" out frag d
+  out="$PROFILES_OUT/$name"; frag="$PROFILES/$name"
   [[ -f "$PROFILES/kit.sb" ]] || die "sandbox profile missing: $PROFILES/kit.sb"
   {
     cat "$PROFILES/kit.sb"
