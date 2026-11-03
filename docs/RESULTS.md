@@ -56,3 +56,13 @@ Policy (owner decision): profiles keep some slack; harmless allowances stay even
 risky operations are closed (XPC-mediated writes, launchd persistence, Launch Services /
 Apple Events, task ports, home reads, writes and unix sockets outside the state directory,
 IP network for everything but gvproxy).
+
+### Hardening pass (same day)
+
+- `kit.sb` denies exec of `sudo` / `su` / `login` and reads of `/dev/disk*` / `/dev/rdisk*` (both verified denied).
+- krunkit's fragment denies the keychain services (`SecurityServer`, `securityd.xpc`).
+- SBPL cannot deny the Mac's own LAN addresses (remote-ip host must be `*` or `localhost`), so
+  `virtgpu up` installs an nftables output filter in the guest: from the VM, the Mac's LAN sshd is
+  unreachable (packets counted and dropped), the Internet is reachable, and gvproxy's gateway API
+  (192.168.127.1:80) is reachable but token-protected.
+- Cycle after these changes: ratio pp512 0.99 / tg128 0.97, acceptance tests 17/17.
