@@ -79,8 +79,13 @@ inner_guard() {
 # launch <unit> [args]: `ggml-virt start <unit>` in the background (the dispatcher pairs each unit
 # with its profile via `sandboxed`), pid recorded in machine/<unit>.pid
 launch() {
-  local unit="$1"; shift
+  local unit="$1" i; shift
+  rm -f "${RUN:?}/$unit.pid"
   "$VIRTGPU_CLI" start "$unit" "$@" &
   echo "$! $(boot_time)" > "$MACHINE/$unit.pid"
+  # the unit writes run/<unit>.pid once it is inside its sandbox (a few ms after the exec chain);
+  # wait for that so every later pid_alive sees a consistent pair
+  for i in $(seq 1 50); do [[ -f "$RUN/$unit.pid" ]] && return 0; kill -0 "$(pid_of "$unit")" 2>/dev/null || return 1; sleep 0.1; done
+  return 1
 }
 

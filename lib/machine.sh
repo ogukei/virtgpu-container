@@ -250,14 +250,14 @@ cmd_up() {
   if [[ ! -f "$FCOS_RAW" ]]; then write_ignition; prepare_disk; rm -f "${KNOWN_HOSTS:?}"; fi
   [[ -f "$FIRSTBOOT_MARK" ]] && first=1   # disk prepared but never booted: serve Ignition (again)
 
-  launch gvproxy
+  launch gvproxy || { cmd_down; die "gvproxy did not start (it must be started from an unsandboxed shell: Seatbelt cannot be nested)"; }
   wait_for_socket "$NET_SOCK" || { [[ -f "$LOGS/gvproxy.log" ]] && tail -5 "$LOGS/gvproxy.log" >&2; cmd_down; die "gvproxy did not start (it must be started from an unsandboxed shell: Seatbelt cannot be nested)"; }
   if [[ $first == 1 ]]; then
-    launch helper
+    launch helper || { cmd_down; die "helper did not start"; }
     wait_for_socket "$IGN_SOCK" || { cmd_down; die "helper did not create $IGN_SOCK"; }
-    launch krunkit first
+    launch krunkit first || { cmd_down; die "krunkit did not start"; }
   else
-    launch krunkit
+    launch krunkit || { cmd_down; die "krunkit did not start"; }
   fi
   wait_for_vm
   guest_block_host_ips
@@ -266,7 +266,7 @@ cmd_up() {
   if [[ $first == 1 ]]; then kill_pid helper; rm -f "${MACHINE:?}/helper.pid" "$FIRSTBOOT_MARK"; fi
   log "guest: $(vm_ssh 'echo "$(uname -r) $(ls /dev/dri 2>/dev/null | tr "\n" " ")"; systemctl --user is-active podman.socket' 2>&1 | sanitize | tr '\n' ' ')"
   wait_for_socket "$PODMAN_SOCK" 300 || warn "podman.sock not forwarded yet (gvproxy log)"   # user podman.socket after boot
-  launch forwarder
+  launch forwarder || warn "port forwarder did not start"
   autoload_guest_image
   log "API: $(cmd_socket)"
   log "next: export DOCKER_HOST=\"\$(ggml-virt socket)\"; docker run --rm --entrypoint llama-bench ${GUEST_IMAGE_TAG:-<image>} --list-devices"

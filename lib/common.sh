@@ -62,7 +62,8 @@ boot_time() { /usr/sbin/sysctl -n kern.boottime 2>/dev/null | sed -n 's/.*sec = 
 pid_of() { cut -d' ' -f1 "$MACHINE/$1.pid" 2>/dev/null; }
 pid_alive() { # <unit> ; unit = krunkit | gvproxy | helper | forwarder
   local pid boot inner
-  read -r pid boot < "$MACHINE/$1.pid" 2>/dev/null || return 1
+  [[ -f "$MACHINE/$1.pid" ]] || return 1
+  read -r pid boot < "$MACHINE/$1.pid" || return 1
   [[ -n "$pid" && "$boot" == "$(boot_time)" ]] || return 1
   inner="$(cat "$RUN/$1.pid" 2>/dev/null)"; [[ "$inner" == "$pid" ]] || return 1
   kill -0 "$pid" 2>/dev/null
