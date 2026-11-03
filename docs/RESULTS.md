@@ -38,3 +38,10 @@ Notes: `/dev/dri` worked with neither `--security-opt label=disable` nor any SEL
 change; the models virtiofs mount needs `context="system_u:object_r:nfs_t:s0"`. First boot to
 Ignition applied: ~30 s. Seatbelt cannot be nested, so inside `dev.sb` the kit profile is not
 applied (see `docs/README.md`).
+
+### Same day, production profile
+
+The same run repeated with `virtgpu` outside the development envelope, so every kit process ran
+under `profiles/kit.sb` (gvproxy with the loopback-deny fragment): `--list-devices` shows the
+Metal device, ratio pp512 0.99 / tg128 0.97, and `profiles/tests.sh` passes all 17 checks under
+`kit.sb`. The kit processes survive the end of the SSH session that started them.
