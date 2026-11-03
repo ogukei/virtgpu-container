@@ -13,10 +13,12 @@
 #   virtgpu logs [name]       tail a log (console, apir-virgl, apir-ggml, gvproxy, krunkit, helper)
 set -euo pipefail
 
-VIRTGPU_SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# physical paths: Seatbelt matches resolved paths, so the bundle must not be referred to via the
+# `current` symlink when it is passed as a profile parameter
+VIRTGPU_SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # bundle layout: <bundle>/bin/virtgpu + <bundle>/libexec/*.sh; repo layout: bin/virtgpu + lib/*.sh
-if [[ -d "$VIRTGPU_SELF/../libexec" ]]; then VIRTGPU_LIB="$(cd "$VIRTGPU_SELF/../libexec" && pwd)"; else VIRTGPU_LIB="$(cd "$VIRTGPU_SELF/../lib" && pwd)"; fi
-export VIRTGPU_BUNDLE="$(cd "$VIRTGPU_SELF/.." && pwd)"
+if [[ -d "$VIRTGPU_SELF/../libexec" ]]; then VIRTGPU_LIB="$(cd "$VIRTGPU_SELF/../libexec" && pwd -P)"; else VIRTGPU_LIB="$(cd "$VIRTGPU_SELF/../lib" && pwd -P)"; fi
+export VIRTGPU_BUNDLE="$(cd "$VIRTGPU_SELF/.." && pwd -P)"
 export VIRTGPU_LIB
 # shellcheck source=../lib/common.sh
 source "$VIRTGPU_LIB/common.sh"

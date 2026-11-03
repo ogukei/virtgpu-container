@@ -6,7 +6,7 @@ set -euo pipefail
 # --- state directory ------------------------------------------------------------------------
 # dev Mac (sb-login sets HOME=/Users/agent/virtgpu, VIRTGPU_SANDBOX=dev): $HOME/state
 # otherwise: ~/Library/Application Support/ggml-virt (phase 2). VIRTGPU_STATE overrides.
-if [[ -n "${VIRTGPU_STATE:-}" ]]; then STATE="$VIRTGPU_STATE"
+if [[ -n "${VIRTGPU_STATE:-}" ]]; then STATE="$(cd "$VIRTGPU_STATE" && pwd -P)"
 elif [[ "${VIRTGPU_SANDBOX:-}" == "dev" ]]; then STATE="$HOME/state"
 else STATE="$HOME/Library/Application Support/ggml-virt"; fi
 KITDIR="$(dirname "$STATE")"              # /Users/agent/virtgpu on the dev Mac
