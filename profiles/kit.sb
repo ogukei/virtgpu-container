@@ -5,8 +5,12 @@
 ;;
 ;; Parameters (passed by lib/common.sh sandboxed()):
 ;;   BUNDLE  the release directory (read + map-executable only)
-;;   STATE   the state directory (the only writable place)
+;;   STATE   the state directory; only its run/ log/ disk/ tmp/ subdirectories are writable.
+;;           machine/ (config, pids, generated profiles), secrets/, releases/ and models/ belong
+;;           to the unsandboxed CLI: kit processes cannot write them, and cannot read secrets/.
 ;;   MODELS  the models directory (read only, shared read-only with the VM)
+;; The CLI appends to this file at start time: the directory entries on the way to STATE and
+;; BUNDLE (names only), the per-process fragment, and read-only shares for krunkit.
 ;;
 ;; Derivation: log stream --predicate 'eventMessage CONTAINS "virtgpu-kit"' --style compact
 ;; mach-lookup / iokit-open are enumerated; add names from the violation log, never a wildcard.
@@ -111,11 +115,18 @@
 ;; file-read* regardless of order; same-operation rules: last match wins. Re-allow on both names.
 (allow file-read* (subpath (param "BUNDLE")) (subpath (param "STATE")) (subpath (param "MODELS")))
 (allow file-read-metadata (subpath (param "BUNDLE")) (subpath (param "STATE")) (subpath (param "MODELS")))
-(allow file-read* (literal "/Users") (literal "/Users/agent"))
-(allow file-read-metadata (literal "/Users") (literal "/Users/agent"))
+;; secrets (gvproxy token, ssh key, GitHub PAT) are for the CLI; gvproxy re-allows its two files
+(deny file-read* (subpath (string-append (param "STATE") "/secrets")) (with message "virtgpu-kit-secrets"))
+(deny file-read-metadata (subpath (string-append (param "STATE") "/secrets")) (with message "virtgpu-kit-secrets"))
 
-;; ---- file write: state only (+ per-user caches for the Metal compiler) ----------------------
-(allow file-write* (subpath (param "STATE")))
+;; ---- file write: the kit-writable part of the state directory only ----------------------
+;; run/ (sockets, the processes' own pid files), log/, disk/ (VM image), tmp/ (TMPDIR).
+;; machine/, secrets/, releases/, models/ stay read-only (or unreadable) for kit processes.
+(allow file-write*
+  (subpath (string-append (param "STATE") "/run"))
+  (subpath (string-append (param "STATE") "/log"))
+  (subpath (string-append (param "STATE") "/disk"))
+  (subpath (string-append (param "STATE") "/tmp")))
 (deny file-write* (subpath (param "MODELS")) (with message "virtgpu-kit-models"))
 (allow file-read* file-write* (subpath "/private/var/folders"))
 ;; CoreFoundation reads the user's text-encoding hint from the real home (harmless, noisy if denied)
@@ -127,15 +138,15 @@
 )
 
 ;; ---- network -------------------------------------------------------------------------------
-;; gvproxy is the only process that needs the outside; until per-process profiles exist this
-;; base allows outbound for all. bind/inbound: loopback only. unix sockets: state only.
+;; gvproxy is the only process that needs the outside (the other fragments deny IP networking).
+;; bind/inbound: loopback only. unix sockets: the state's run/ and tmp/ only.
 (allow network-outbound (remote ip "*:*"))
 (allow network-bind (local ip "localhost:*"))
 (allow network-inbound (local ip "localhost:*"))
 ;; DNS: libsystem_info talks to mDNSResponder over this unix socket (no TCP/UDP from the process)
 (allow network-outbound (remote unix-socket (literal "/private/var/run/mDNSResponder")))
-(allow network-bind (local unix-socket (subpath (param "STATE"))))
-(allow network-outbound (remote unix-socket (subpath (param "STATE"))))
+(allow network-bind (local unix-socket (subpath (string-append (param "STATE") "/run"))) (local unix-socket (subpath (string-append (param "STATE") "/tmp"))))
+(allow network-outbound (remote unix-socket (subpath (string-append (param "STATE") "/run"))) (remote unix-socket (subpath (string-append (param "STATE") "/tmp"))))
 
 (deny lsopen (with message "virtgpu-kit-lsopen"))
 (deny appleevent-send (with message "virtgpu-kit-appleevent"))

@@ -3,8 +3,8 @@
 cmd_status() {
   echo "bundle : $VIRTGPU_BUNDLE"
   echo "state  : $STATE"
-  local p; for p in krunkit.wrapper gvproxy forwarder helper; do
-    if pid_alive "$MACHINE/$p.pid"; then echo "proc   : $p running (pid $(cat "$MACHINE/$p.pid"))"; else echo "proc   : $p stopped"; fi
+  local p; for p in krunkit gvproxy forwarder helper; do
+    if pid_alive "$p"; then echo "proc   : $p running (pid $(pid_of "$p"))"; else echo "proc   : $p stopped"; fi
   done
   for s in "$PODMAN_SOCK" "$NET_SOCK" "$GV_API_SOCK" "$KRUN_SOCK"; do
     printf 'socket : %-60s %s (len %d)\n' "$s" "$([[ -S "$s" ]] && echo present || echo absent)" "${#s}"
@@ -13,7 +13,8 @@ cmd_status() {
   if [[ -S "$GV_API_SOCK" ]]; then
     echo "ports  : $(curl -s --unix-socket "$GV_API_SOCK" http://gvproxy/services/forwarder/all 2>/dev/null | grep -o '"local":"[^"]*","remote":"[^"]*"' | sed 's/"local":"//; s/","remote":"/ -> /; s/"$//' | tr '\n' ' ')"
   fi
-  if [[ -s "$MACHINE/shares" ]]; then while read -r n d; do echo "share  : /mnt/$n <- $d (ro)"; done < "$MACHINE/shares"; fi
+  while read -r n d; do echo "share  : /mnt/$n <- $d (ro)"; done < <(read_shares)
+  echo "sandbox: $(if in_sandbox; then echo "inside an envelope (kit processes inherit it)"; elif [[ -n "${VIRTGPU_NO_SANDBOX:-}" ]]; then echo "DISABLED (VIRTGPU_NO_SANDBOX)"; else echo "kit.sb per process"; fi)"
   echo "pins   : llama.cpp ${LLAMA_CPP_COMMIT:0:8}  virgl ${VIRGL_COMMIT:0:8}  libkrun ${LIBKRUN_TAG:-?}  krunkit ${KRUNKIT_TAG:-?}  FCOS ${FCOS_RELEASE:-?}"
   if [[ -n "${FCOS_RELEASE:-}" ]]; then
     local d="${FCOS_RELEASE%%.*}.$(echo "$FCOS_RELEASE" | cut -d. -f2)"; local ymd="${d#*.}"

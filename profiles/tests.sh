@@ -5,6 +5,9 @@
 # Exit status 1 if any expectation is violated. No test leaves files behind on success.
 set -u
 
+if [[ "${1:-}" != "--force" ]] && /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>/dev/null; then
+  echo "tests.sh: not inside a sandbox; the 'must fail' commands would really run. Use --force to override." >&2; exit 2
+fi
 KIT="${KIT:-${HOME:-/Users/agent/virtgpu}}"
 OWNER_HOME="${OWNER_HOME:-/Users/$(stat -f %Su /dev/console 2>/dev/null || echo nobody)}"
 fail=0; n=0

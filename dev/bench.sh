@@ -9,8 +9,9 @@ VIRTGPU_BUNDLE="${VIRTGPU_BUNDLE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../cur
 [[ -d "${VIRTGPU_BUNDLE:-}" ]] || VIRTGPU_BUNDLE="${HOME}/current"
 [[ -f "$VIRTGPU_BUNDLE/libexec/common.sh" ]] || { echo "bench: bundle not found (set VIRTGPU_BUNDLE)" >&2; exit 1; }
 VIRTGPU_BUNDLE="$(cd "$VIRTGPU_BUNDLE" && pwd -P)"   # Seatbelt matches resolved paths: never pass the `current` symlink
-export VIRTGPU_BUNDLE VIRTGPU_LIB="$VIRTGPU_BUNDLE/libexec"
+export VIRTGPU_BUNDLE VIRTGPU_LIB="$VIRTGPU_BUNDLE/libexec" VIRTGPU_CLI="$VIRTGPU_BUNDLE/bin/ggml-virt"
 source "$VIRTGPU_LIB/common.sh"
+source "$VIRTGPU_LIB/machine.sh"
 [[ -x "$BIN/llama-bench" ]] || die "devtools overlay missing: $BIN/llama-bench (ggml-virt fetch <tag> on the dev Mac)"
 container_cli() {
   if command -v podman >/dev/null; then echo podman; elif command -v docker >/dev/null; then echo docker; else die "need podman or docker in PATH"; fi
@@ -46,12 +47,13 @@ bench() {
   local PP="${PP:-512}" TG="${TG:-128}" REPS="${REPS:-3}" out; out="$LOGS/bench-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$out"
   local common=(-p "$PP" -n "$TG" -r "$REPS" -ngl 99 -o json)
   log "[1/2] native Metal: $BIN/llama-bench"
-  ( sandboxed llama-bench.sb "$BIN/llama-bench" -m "$gguf" "${common[@]}" ) > "$out/native.json" 2> "$out/native.err"
+  ( sandboxed llama-bench.sb start_llama_bench "$gguf" "$out/native.json" "${common[@]}" ) || { tail -5 "$out/native.json.err" >&2; die "native bench failed"; }
   log "[2/2] VirtGPU (container -> host Metal) via $cli"
   "$cli" run --rm --device /dev/dri -v "$(dirname "$vm_gguf")":/models:ro --entrypoint llama-bench "${GUEST_IMAGE_TAG:-localhost/llama-cpp-virtgpu:latest}" \
     -m "/models/$(basename "$gguf")" "${common[@]}" > "$out/virtgpu.json" 2> "$out/virtgpu.err" || { tail -20 "$out/virtgpu.err" >&2; die "container bench failed"; }
   # crude but dependency-free: pull "avg_ts" values in order (pp then tg) from both files
   local nat vg; nat=($(grep -o '"avg_ts": *[0-9.]*' "$out/native.json" | awk '{print $2}')); vg=($(grep -o '"avg_ts": *[0-9.]*' "$out/virtgpu.json" | awk '{print $2}'))
+  [[ ${#nat[@]} -gt 0 ]] || die "no native results in $out/native.json"
   printf '%-8s %14s %14s %8s\n' test native virtgpu ratio
   local i; for i in "${!nat[@]}"; do
     printf '%-8s %14.2f %14.2f %8.2f\n' "$([[ $i -eq 0 ]] && echo "pp$PP" || echo "tg$TG")" "${nat[$i]}" "${vg[$i]:-0}" "$(awk -v a="${nat[$i]}" -v b="${vg[$i]:-0}" 'BEGIN{printf "%.3f", (a>0)?b/a:0}')"

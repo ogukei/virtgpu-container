@@ -48,7 +48,7 @@ func (f *forwarder) containerPorts(id string) (map[string][]portBinding, error) 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("inspect %s: %s", id[:12], resp.Status)
+		return nil, fmt.Errorf("inspect %s: %s", short(id), resp.Status)
 	}
 	var v struct {
 		NetworkSettings struct {
@@ -81,6 +81,25 @@ func readAll(resp *http.Response) (string, error) {
 	return sb.String(), err
 }
 
+func short(id string) string {
+	if len(id) > 12 {
+		return short(id)
+	}
+	return id
+}
+
+// ports the guest may not take on the Mac's loopback: privileged ports and the kit's own
+func portAllowed(p string) bool {
+	n := 0
+	for _, c := range p {
+		if c < '0' || c > '9' {
+			return false
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n >= 1024 && n <= 65535 && n != 2222
+}
+
 func (f *forwarder) expose(id string, ports map[string][]portBinding) {
 	for spec, bindings := range ports {
 		proto := "tcp"
@@ -91,17 +110,21 @@ func (f *forwarder) expose(id string, ports map[string][]portBinding) {
 			if b.HostPort == "" {
 				continue
 			}
+			if !portAllowed(b.HostPort) {
+				log.Printf("refusing to publish host port %s for container %s (ports below 1024 and 2222 are not forwarded)", b.HostPort, short(id))
+				continue
+			}
 			key := proto + ":" + b.HostPort
 			if _, ok := f.exposed[key]; ok {
 				continue
 			}
 			req := map[string]string{"local": "127.0.0.1:" + b.HostPort, "remote": f.vmIP + ":" + b.HostPort, "protocol": proto}
 			if err := f.gvproxyPost("expose", req); err != nil {
-				log.Printf("expose %s for %s: %v", key, id[:12], err)
+				log.Printf("expose %s for %s: %v", key, short(id), err)
 				continue
 			}
 			f.exposed[key] = id
-			log.Printf("published 127.0.0.1:%s/%s -> %s (container %s)", b.HostPort, proto, f.vmIP, id[:12])
+			log.Printf("published 127.0.0.1:%s/%s -> %s (container %s)", b.HostPort, proto, f.vmIP, short(id))
 		}
 	}
 }
@@ -116,7 +139,7 @@ func (f *forwarder) unexposeContainer(id string) {
 			log.Printf("unexpose %s: %v", key, err)
 		}
 		delete(f.exposed, key)
-		log.Printf("unpublished 127.0.0.1:%s/%s (container %s)", port, proto, id[:12])
+		log.Printf("unpublished 127.0.0.1:%s/%s (container %s)", port, proto, short(id))
 	}
 }
 

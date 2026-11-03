@@ -6,3 +6,8 @@
 ;; The Mac's own LAN addresses cannot be expressed here (SBPL accepts only "*" or "localhost" as
 ;; the host of a remote ip filter); `virtgpu up` installs an nftables output filter in the guest
 ;; instead (lib/machine.sh guest_block_host_ips).
+;; the only kit process that reads secrets: the gateway API token and the ssh identity it uses
+;; to forward the podman socket (file-read* on the same operation name as the deny -> last wins)
+(allow file-read* file-read-metadata
+  (literal (string-append (param "STATE") "/secrets/gvproxy-token"))
+  (literal (string-append (param "STATE") "/secrets/id_ed25519")))

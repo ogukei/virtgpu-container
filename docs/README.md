@@ -12,7 +12,7 @@ installed on the host; the kit is a relocatable directory, and it only writes to
 
 ```sh
 ggml-virt up                                  # first boot ~2 minutes (Fedora CoreOS + Ignition)
-export DOCKER_HOST=$(ggml-virt socket)        # the API socket URL, see "Connecting" below
+export DOCKER_HOST="$(ggml-virt socket)"      # the API socket URL, see "Connecting" below
 docker run --rm --device /dev/dri -p 8080:8080 -v /mnt/models:/models:ro \
   localhost/llama-cpp-virtgpu:<commit> -m /models/model.gguf
 curl http://127.0.0.1:8080/health             # published ports appear on the Mac's loopback
@@ -23,9 +23,12 @@ ggml-virt down                                # clean guest power-off
   a hint and GGML falls back to the CPU.
 - Models: share a directory read-only with `ggml-virt up --share ~/my-models` (visible at
   `/mnt/my-models`; the VM's root is immutable, so Mac paths are not mirrored, use the `/mnt/...`
-  path in `-v`), or let the container fetch them (`llama-server -hf <repo>` into a volume). The kit's
-  own `state/models` is `/mnt/models`.
-- `-p HOST:GUEST` works like Docker Desktop, bound to `127.0.0.1` only.
+  path in `-v`; `--unshare my-models` removes it), or let the container fetch them
+  (`llama-server -hf <repo>` into a volume). The kit's own `state/models` is `/mnt/models`.
+- `-p HOST:GUEST` works like Docker Desktop, bound to `127.0.0.1` only (host ports below 1024
+  and 2222 are not forwarded). From the VM, the Mac's own addresses are blocked (nftables in the
+  guest, re-applied on every `up`); the rest of your LAN and the Internet are reachable, as from
+  any process of yours.
 - The image's entrypoint runs `llama-server`; pass a tool name to run something else
   (`... localhost/llama-cpp-virtgpu:<commit> llama-bench --list-devices`).
 - `ggml-virt status` shows processes, published ports and shares; `ggml-virt logs <name>`,
@@ -40,14 +43,14 @@ Use it as you prefer:
 
 ```sh
 # per shell
-export DOCKER_HOST=$(ggml-virt socket)
+export DOCKER_HOST="$(ggml-virt socket)"
 
 # as a docker context (persistent, switch with `docker context use`)
 docker context create ggml-virt --docker "host=$(ggml-virt socket)"
 docker context use ggml-virt            # back to Docker Desktop: docker context use desktop-linux
 
 # podman
-podman system connection add ggml-virt $(ggml-virt socket)
+podman system connection add ggml-virt "$(ggml-virt socket)"
 podman system connection default ggml-virt
 ```
 
@@ -58,21 +61,27 @@ Docker client and its runtime cannot use VirtGPU, so it is out of scope.
 ## Getting a release (development stage)
 
 ```sh
-# read-only fine-grained PAT (Contents: read) for the private repo, 0600
-printf '%s' '<PAT>' > "$STATE/secrets/github-pat"
-ggml-virt fetch v0.0.1-dev.3        # bundle + guest image + manifest, SHA-256 verified; FCOS from Fedora
+# read-only fine-grained PAT (Contents: read) for the private repo; paste it, then Ctrl-D
+# (not on the command line: it would end up in your shell history)
+( umask 077; cat > "$HOME/Library/Application Support/ggml-virt/secrets/github-pat" )
+ggml-virt fetch v0.0.1-dev.5        # bundle + guest image + manifest, SHA-256 verified; FCOS from Fedora
 ```
 
-Development Mac: `$STATE` is `/Users/agent/virtgpu/state`, the bundle lands in
-`/Users/agent/virtgpu/releases/<tag>` and `current` points at it. Elsewhere the state directory is
-`~/Library/Application Support/ggml-virt` (override with `VIRTGPU_STATE`).
+The state directory is `~/Library/Application Support/ggml-virt` (override with `VIRTGPU_STATE`;
+on the development Mac it is `/Users/agent/virtgpu/state`). Inside it: `releases/<tag>` and the
+`current` link (the bundle), `machine/` (VM config, ssh known_hosts, generated profiles), `secrets/`
+(ssh key, gvproxy token, PAT), `models/`, and the parts the VM processes may write: `run/`
+(sockets), `log/`, `disk/` (the 60 GiB sparse VM image, excluded from Time Machine), `tmp/`.
 
 ## Sandboxing
 
 Every process the kit starts (krunkit, gvproxy, the Ignition helper, the port forwarder) runs under
-`sandbox-exec` with `profiles/kit.sb` (deny default; writes only under the state directory, reads
-only the bundle, state and shares) plus a per-process fragment (only gvproxy may use the network).
-`VIRTGPU_NO_SANDBOX=1` disables it for debugging. Violations:
+`sandbox-exec` with `profiles/kit.sb` (deny default; writes only under `run/ log/ disk/ tmp/` of the
+state directory, no access to `secrets/`, reads only the bundle, state and shares) plus a
+per-process fragment (only gvproxy may use the network; only gvproxy reads its token and ssh key).
+The CLI itself runs unsandboxed but never trusts what those processes could have written: its
+configuration, pid files and generated profiles live in `machine/`, which they cannot write.
+`VIRTGPU_NO_SANDBOX=1` disables the sandbox for debugging (with a warning). Violations:
 
 ```sh
 log stream --predicate 'eventMessage CONTAINS "virtgpu-kit"' --style compact
