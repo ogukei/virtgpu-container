@@ -16,6 +16,9 @@ OUT="$WORK/out"            # artifacts to upload
 BREW_PREFIX="${BREW_PREFIX:-/opt/homebrew}"
 JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc)}"
 
+# every compiler honours this (clang, rustc, cc-rs); cmake gets it explicitly as well
+export MACOSX_DEPLOYMENT_TARGET="$MACOS_MIN"
+
 mkdir -p "$SRC" "$BUILD" "$STAGING/lib/pkgconfig" "$STAGING/include" "$BUNDLE" "$OUT"
 
 log()  { printf '\033[1;34m[ci]\033[0m %s\n' "$*"; }

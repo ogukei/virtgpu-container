@@ -89,7 +89,7 @@ Every process the kit starts (krunkit, gvproxy, the Ignition helper, the port fo
 state directory, no access to `secrets/`, reads only the bundle, state and shares) plus a
 per-process fragment (only gvproxy may use the network; only gvproxy reads its token and ssh key).
 The CLI itself runs under `profiles/cli.sb` (writes only inside the state directory, no IP network,
-no home directory); its only way out is starting `/usr/bin/sandbox-exec`, which immediately applies a
+no home directory, starts only the few programs it needs); its only way out is starting `/usr/bin/sandbox-exec`, which immediately applies a
 kit profile to the VM process it starts. It never trusts what those processes could have written:
 its configuration, pid files and generated profiles live in `machine/`, which they cannot write.
 There is no switch to run anything unsandboxed. Violations:
@@ -99,14 +99,23 @@ log stream --predicate 'eventMessage CONTAINS "virtgpu-"' --style compact
 ```
 
 `profiles/tests.sh` is the acceptance test: commands that must be denied, and a few that must work.
+After `ggml-virt up`, `profiles/tests.sh --profiles <bundle> <state>` (from a normal shell) checks the
+generated profiles: kit processes may start only bundle programs (plus the nesting check), the CLI
+only ssh, ssh-keygen, tmutil, nc, /bin/sh and your docker / podman.
 
 ## Pins
 
 Everything is pinned in `VERSIONS` (llama.cpp commit, virglrenderer commit, libkrun / krunkit tags,
-EDK2 firmware hash, MoltenVK / libepoxy versions, gvproxy hash, FCOS release + hash). `manifest.json`
-in the bundle lists the SHA-256 of every file and the release tag.
+EDK2 firmware hash, MoltenVK / libepoxy versions, gvproxy hash, FCOS release + hash, Rust toolchain,
+minimum macOS). `manifest.json` in the bundle lists the SHA-256 of every file and the release tag;
+`ggml-virt --version` prints the same tag.
 
-## Developers
+## Upgrading from 0.0.1 (bash CLI) to 0.0.2 (Rust)
 
-`dev/bench.sh <model.gguf>` compares native Metal (`llama-bench` from the `devtools` overlay attached
-to each release) with the container through VirtGPU and prints the ratio. Not part of the user CLI.
+The state files changed (pid tokens, the `up` lock). Before upgrading, with the old version:
+
+```sh
+ggml-virt down && ggml-virt reset     # the ssh key, gvproxy token, shares and models are kept
+brew upgrade ggml-virt
+ggml-virt up                          # first boot again (Ignition), the guest image is reloaded
+```

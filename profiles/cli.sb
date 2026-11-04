@@ -1,7 +1,7 @@
-;; cli.sb — the profile of the `ggml-virt` CLI itself (the dispatcher). bin/ggml-virt re-executes
-;; itself under this profile at start-up, so a mistake in the shell code cannot touch anything
-;; outside the state directory. The one exception is `/usr/bin/sandbox-exec`, started WITHOUT this
-;; sandbox (SBPL `with no-sandbox`) so that it can apply the narrower kit.sb to each VM process.
+;; cli.sb — the profile of the `ggml-virt` CLI itself. The binary re-executes itself under this
+;; profile at start-up, so a mistake in the CLI cannot touch anything outside the state directory.
+;; The one exception is `/usr/bin/sandbox-exec`, started WITHOUT this sandbox (SBPL `with
+;; no-sandbox`) so that it can apply the narrower kit.sb to each VM process.
 ;;
 ;; Parameters: BUNDLE, STATE. The CLI appends the directory entries on the way to both.
 
@@ -10,8 +10,13 @@
 
 ;; ---- processes -----------------------------------------------------------------------------
 (allow process-fork)
-(allow process-exec* (subpath (param "BUNDLE")) (subpath "/usr/bin") (subpath "/bin") (subpath "/usr/sbin") (subpath "/sbin")
-  ;; the user's docker / podman CLI, wherever Docker Desktop or Homebrew put it
+(allow process-exec*
+  ;; what the CLI runs itself (everything else is done inside the binary)
+  (literal "/usr/bin/ssh") (literal "/usr/bin/ssh-keygen") (literal "/usr/bin/tmutil")
+  ;; ssh runs ProxyCommand (`/usr/bin/nc -U ...`) through SHELL=/bin/sh; /bin/sh hands over to
+  ;; whichever shell /private/var/select/sh names
+  (literal "/usr/bin/nc") (literal "/bin/sh") (literal "/bin/bash") (literal "/bin/zsh") (literal "/bin/dash")
+  ;; the user's docker / podman CLI (guest image load), wherever Docker Desktop or Homebrew put it
   (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/usr/local"))
 (deny process-exec (literal "/usr/bin/sudo") (literal "/usr/bin/su") (literal "/usr/bin/login") (with message "virtgpu-cli-setuid"))
 ;; the only way out: sandbox-exec starts unsandboxed and immediately applies a kit profile
@@ -42,7 +47,7 @@
 (allow iokit-get-properties)
 
 ;; ---- sockets: unix only (ssh over vsock, gvproxy's API, the podman socket); no IP network ---
-(allow system-socket)                           ; ifconfig needs AF_INET/AF_ROUTE sockets for ioctl
+(allow system-socket)                           ; unix sockets (ssh, nc, docker); IP is denied below
 (allow network-bind (local unix-socket (subpath (param "STATE"))))
 (allow network-outbound (remote unix-socket (subpath (param "STATE"))))
 (deny network-outbound (remote ip "*:*") (with message "virtgpu-cli-net"))
@@ -52,15 +57,15 @@
 (allow file-read-data (literal "/"))
 (allow file-read-metadata)
 (allow file-read*
-  (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin")
-  (subpath "/Library/Apple") (subpath "/Library/Preferences") (subpath "/Library/Perl")
+  (subpath "/System") (subpath "/usr") (subpath "/bin")
+  (subpath "/Library/Apple") (subpath "/Library/Preferences")
   (subpath "/private/etc") (literal "/private/var/run/resolv.conf")
   (subpath "/private/var/db/timezone") (subpath "/private/var/db/dyld") (subpath "/private/var/db/mds")
   (subpath "/private/var/select") (subpath "/private/preboot") (subpath "/System/Volumes/Preboot") (subpath "/System/Cryptexes")
   (subpath "/dev")
   (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/usr/local"))
 (allow file-map-executable
-  (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin") (subpath "/Library/Apple")
+  (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/Library/Apple")
   (subpath "/private/var/db/dyld") (subpath "/System/Cryptexes")
   (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/usr/local")
   (subpath (param "BUNDLE")))

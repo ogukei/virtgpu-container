@@ -1,13 +1,13 @@
-;; kit.sb — base Seatbelt profile for the processes `virtgpu` starts (krunkit, gvproxy,
-;; virtgpu-helper, llama-bench). Deny-default allowlist, narrower than dev.sb and nested inside it
-;; on the development Mac. Per-process files (krunkit.sb, gvproxy.sb, helper.sb, llama-bench.sb)
-;; override this one when present; until they exist this profile is the union they need.
+;; kit.sb — base Seatbelt profile for the processes `ggml-virt` starts (gvproxy, krunkit, and the
+;; CLI's own Ignition server and port forwarder). Deny-default allowlist, narrower than dev.sb and
+;; nested inside it on the development Mac. Each unit gets this profile plus its fragment
+;; (gvproxy.sb, krunkit.sb, helper.sb, forwarder.sb).
 ;;
-;; Parameters (passed by lib/common.sh sandboxed()):
+;; Parameters (passed by the CLI, src/kit/sandbox.rs launch()):
 ;;   BUNDLE  the release directory (read + map-executable only)
 ;;   STATE   the state directory; only its run/ log/ disk/ tmp/ subdirectories are writable.
-;;           machine/ (config, pids, generated profiles), secrets/, releases/ and models/ belong
-;;           to the unsandboxed CLI: kit processes cannot write them, and cannot read secrets/.
+;;           machine/ (config, pids, generated profiles), secrets/ and models/ belong to the
+;;           CLI: kit processes cannot write them, and cannot read secrets/.
 ;;   MODELS  the models directory (read only, shared read-only with the VM)
 ;; The CLI appends to this file at start time: the directory entries on the way to STATE and
 ;; BUNDLE (names only), the per-process fragment, and read-only shares for krunkit.
@@ -19,7 +19,9 @@
 (deny default (with message "virtgpu-kit"))
 
 ;; ---- processes ---------------------------------------------------------------------------
-(allow process-exec* (subpath (param "BUNDLE")) (subpath "/usr/bin") (subpath "/bin"))
+;; the bundle (ggml-virt --inner, then gvproxy / krunkit / ggml-virt --daemon) and the nesting
+;; check every unit makes before it runs (sandbox-exec ... /usr/bin/true must fail with EPERM)
+(allow process-exec* (subpath (param "BUNDLE")) (literal "/usr/bin/sandbox-exec") (literal "/usr/bin/true"))
 ;; setuid binaries: the sandbox survives a uid change, but a user with a cached sudo timestamp
 ;; must not be able to lend root to a kit process. process-exec (specific) beats process-exec*.
 (deny process-exec (literal "/usr/bin/sudo") (literal "/usr/bin/su") (literal "/usr/bin/login") (with message "virtgpu-kit-setuid"))
@@ -84,12 +86,10 @@
 (allow file-read*
   (subpath "/System")
   (subpath "/usr")
-  (subpath "/bin")
   (subpath "/Library/Apple")
   (subpath "/Library/Preferences")
   (subpath "/private/etc")
   (literal "/private/var/run/resolv.conf")
-  (subpath "/Library/Perl")                       ; shasum is a perl script
   (subpath "/private/var/db/timezone")
   (subpath "/private/var/db/dyld")
   (subpath "/private/var/db/mds")
@@ -121,7 +121,7 @@
 
 ;; ---- file write: the kit-writable part of the state directory only ----------------------
 ;; run/ (sockets, the processes' own pid files), log/, disk/ (VM image), tmp/ (TMPDIR).
-;; machine/, secrets/, releases/, models/ stay read-only (or unreadable) for kit processes.
+;; machine/, secrets/, models/ stay read-only (or unreadable) for kit processes.
 (allow file-write*
   (subpath (string-append (param "STATE") "/run"))
   (subpath (string-append (param "STATE") "/log"))

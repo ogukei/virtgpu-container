@@ -3,3 +3,4 @@
 models/*/
 !models/*.sh
 .DS_Store
+/target/

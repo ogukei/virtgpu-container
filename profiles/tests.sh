@@ -1,9 +1,42 @@
 #!/bin/bash
 # profiles/tests.sh — acceptance tests for the Seatbelt profiles (dev.sb / kit.sb).
-# Run INSIDE the sandbox (e.g. over ssh as agent, or under `virtgpu` with kit.sb).
+# Default mode: run INSIDE the sandbox (e.g. over ssh as agent under dev.sb). kit.sb no longer
+# lets a process start shell tools, so the generated kit profiles are checked with --profiles.
 # Every "must fail" command must fail; every "must work" command must succeed.
 # Exit status 1 if any expectation is violated. No test leaves files behind on success.
 set -u
+
+# --profiles <bundle> <state>: run UNSANDBOXED after `ggml-virt up`; checks which programs the
+# generated profiles (state/machine/profiles/*.sb) let a process start.
+if [[ "${1:-}" == "--profiles" ]]; then
+  BUNDLE="${2:?--profiles <bundle> <state>}"; STATE="${3:?--profiles <bundle> <state>}"; P="$STATE/machine/profiles"
+  fail=0; n=0
+  under() { local prof="$1"; shift; /usr/bin/sandbox-exec -f "$P/$prof" -D "BUNDLE=$BUNDLE" -D "STATE=$STATE" -D "MODELS=$STATE/models" "$@" >/dev/null 2>&1; }
+  check() { # <ok|fail> <profile> <command...>
+    local want="$1" prof="$2"; shift 2; n=$((n+1))
+    if under "$prof" "$@"; then got=ok; else got=fail; fi
+    if [[ "$got" == "$want" ]]; then printf '  ok    %-5s %s: %s\n' "$want" "$prof" "$*"
+    else printf '  FAIL  want %-5s %s: %s\n' "$want" "$prof" "$*"; fail=1; fi
+  }
+  echo "generated profiles  BUNDLE=$BUNDLE  STATE=$STATE"
+  for prof in gvproxy.sb krunkit.sb forwarder.sb helper.sb; do
+    [[ -f "$P/$prof" ]] || { echo "  skip  $prof (not generated yet: ggml-virt up)"; continue; }
+    check ok   "$prof" "$BUNDLE/bin/ggml-virt" --version
+    check ok   "$prof" /usr/bin/true
+    check fail "$prof" /bin/sh -c true
+    check fail "$prof" /usr/bin/curl -sS -m 5 -o /dev/null https://example.com/
+    check fail "$prof" /usr/bin/env true
+  done
+  if [[ -f "$P/cli.sb" ]]; then
+    check ok   cli.sb /usr/bin/ssh -V
+    check ok   cli.sb /bin/sh -c true
+    check fail cli.sb /usr/bin/curl -sS -m 5 -o /dev/null https://example.com/
+    check fail cli.sb /usr/bin/python3 -c pass
+    check fail cli.sb /sbin/ifconfig
+  fi
+  echo "-- $n checks, status: $([ $fail -eq 0 ] && echo PASS || echo FAIL)"
+  exit $fail
+fi
 
 if [[ "${1:-}" != "--force" ]] && /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>/dev/null; then
   echo "tests.sh: not inside a sandbox; the 'must fail' commands would really run. Use --force to override." >&2; exit 2

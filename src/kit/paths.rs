@@ -1,0 +1,240 @@
+//! Where everything lives: the bundle (read-only code) and the state directory.
+//!
+//! Trust boundary inside the state directory (see profiles/kit.sb):
+//!   written only by this CLI (unsandboxed)  : machine/ secrets/ models/
+//!   writable by the sandboxed kit processes  : run/ log/ disk/ tmp/
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use crate::ui::{Context, Result, bail};
+
+pub const VM_MAC: &str = "5a:94:ef:e4:0c:ee"; // gvproxy's static DHCP lease -> 192.168.127.2
+pub const VM_IP: &str = "192.168.127.2";
+
+#[derive(Debug, Clone)]
+pub struct Kit {
+    /// this executable, resolved (Seatbelt matches resolved paths)
+    pub exe: PathBuf,
+    pub bundle: PathBuf,
+    pub state: PathBuf,
+}
+
+impl Kit {
+    /// Resolve the bundle from this executable and the state directory from the environment.
+    /// `create` makes the state tree (never inside a sandboxed unit: the parents are not writable there).
+    pub fn locate(create: bool) -> Result<Kit> {
+        let exe = std::env::current_exe()
+            .and_then(fs::canonicalize)
+            .ctx("cannot resolve the ggml-virt executable")?;
+        let bundle = exe
+            .parent()
+            .and_then(Path::parent)
+            .ctx("the executable is not inside a bundle (bin/ggml-virt)")?
+            .to_path_buf();
+        let state = resolve_state(create)?;
+        for p in [&bundle, &state] {
+            check_profile_safe(p)?;
+        }
+        let kit = Kit { exe, bundle, state };
+        if create {
+            kit.create_tree();
+        }
+        Ok(kit)
+    }
+
+    fn create_tree(&self) {
+        for d in [
+            self.machine(),
+            self.secrets(),
+            self.models(),
+            self.run(),
+            self.logs(),
+            self.disk(),
+            self.tmp(),
+            self.profiles_out(),
+        ] {
+            let _ = fs::create_dir_all(d);
+        }
+        for d in [
+            self.state.clone(),
+            self.machine(),
+            self.secrets(),
+            self.run(),
+        ] {
+            let _ = fs::set_permissions(d, fs::Permissions::from_mode(0o700));
+        }
+    }
+
+    // ---- state directory
+    pub fn machine(&self) -> PathBuf {
+        self.state.join("machine")
+    }
+    pub fn secrets(&self) -> PathBuf {
+        self.state.join("secrets")
+    }
+    pub fn models(&self) -> PathBuf {
+        self.state.join("models")
+    }
+    pub fn run(&self) -> PathBuf {
+        self.state.join("run")
+    }
+    pub fn logs(&self) -> PathBuf {
+        self.state.join("log")
+    }
+    pub fn disk(&self) -> PathBuf {
+        self.state.join("disk")
+    }
+    pub fn tmp(&self) -> PathBuf {
+        self.state.join("tmp")
+    }
+    pub fn profiles_out(&self) -> PathBuf {
+        self.machine().join("profiles")
+    }
+
+    // machine files (CLI-owned)
+    pub fn ignition(&self) -> PathBuf {
+        self.machine().join("ignition.json")
+    }
+    pub fn known_hosts(&self) -> PathBuf {
+        self.machine().join("known_hosts")
+    }
+    pub fn shares_file(&self) -> PathBuf {
+        self.machine().join("shares")
+    }
+    pub fn firstboot_mark(&self) -> PathBuf {
+        self.machine().join(".ignition-pending")
+    }
+    pub fn up_lock(&self) -> PathBuf {
+        self.machine().join("up.lock")
+    }
+    pub fn ssh_key(&self) -> PathBuf {
+        self.secrets().join("id_ed25519")
+    }
+    pub fn ssh_pub(&self) -> PathBuf {
+        self.secrets().join("id_ed25519.pub")
+    }
+    pub fn gv_token(&self) -> PathBuf {
+        self.secrets().join("gvproxy-token")
+    }
+
+    // kit-writable files
+    pub fn fcos_raw(&self) -> PathBuf {
+        self.disk().join("fcos.raw")
+    }
+    pub fn ign_sock(&self) -> PathBuf {
+        self.run().join("ignition.sock")
+    }
+    pub fn ssh_vsock(&self) -> PathBuf {
+        self.run().join("ssh-vsock.sock")
+    }
+    pub fn net_sock(&self) -> PathBuf {
+        self.run().join("net.sock")
+    }
+    pub fn gv_api_sock(&self) -> PathBuf {
+        self.run().join("gvproxy.sock")
+    }
+    pub fn podman_sock(&self) -> PathBuf {
+        self.run().join("podman.sock")
+    }
+    pub fn krun_sock(&self) -> PathBuf {
+        self.run().join("krunkit.sock")
+    }
+    pub fn log_file(&self, name: &str) -> PathBuf {
+        self.logs().join(format!("{name}.log"))
+    }
+
+    // ---- bundle
+    pub fn bin(&self, name: &str) -> PathBuf {
+        self.bundle.join("bin").join(name)
+    }
+    pub fn lib(&self, name: &str) -> PathBuf {
+        self.bundle.join("lib").join(name)
+    }
+    pub fn share(&self) -> PathBuf {
+        self.bundle.join("share")
+    }
+    pub fn profile_src(&self, name: &str) -> PathBuf {
+        self.bundle.join("profiles").join(name)
+    }
+
+    pub fn socket_url(&self) -> String {
+        format!("unix://{}", self.podman_sock().display())
+    }
+}
+
+/// normal account: ~/Library/Application Support/ggml-virt      (VIRTGPU_STATE overrides)
+/// development Mac (VIRTGPU_SANDBOX=dev, HOME=/Users/agent/virtgpu): $HOME/state
+fn resolve_state(create: bool) -> Result<PathBuf> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let state = match std::env::var("VIRTGPU_STATE") {
+        Ok(s) if !s.is_empty() => s,
+        _ if std::env::var("VIRTGPU_SANDBOX").as_deref() == Ok("dev") => format!("{home}/state"),
+        _ => format!("{home}/Library/Application Support/ggml-virt"),
+    };
+    check_state_path(&state, &home)?;
+    if create && !Path::new(&state).is_dir() {
+        fs::create_dir_all(&state).ctx(format!("cannot create the state directory {state}"))?;
+    }
+    fs::canonicalize(&state).ctx(format!("state directory {state}"))
+}
+
+fn check_state_path(state: &str, home: &str) -> Result<()> {
+    if !state.starts_with('/') {
+        bail!("state directory must be an absolute path: {state}");
+    }
+    let trimmed = state.trim_end_matches('/');
+    let parts: Vec<&str> = trimmed.split('/').filter(|p| !p.is_empty()).collect();
+    let refused = trimmed.is_empty()
+        || trimmed == home.trim_end_matches('/')
+        || trimmed == "/Users"
+        || (parts.len() == 2 && parts.first() == Some(&"Users"))
+        || state.starts_with("/private/")
+        || trimmed == "/tmp"
+        || state.starts_with("/tmp/");
+    if refused {
+        bail!("refusing to use {state} as the state directory");
+    }
+    if state.matches('/').count() < 3 {
+        bail!("state directory is too close to the root: {state}");
+    }
+    Ok(())
+}
+
+/// Paths are written into Seatbelt profiles as string literals: no quote or backslash.
+fn check_profile_safe(p: &Path) -> Result<()> {
+    let s = p
+        .to_str()
+        .ctx(format!("path is not valid UTF-8: {}", p.display()))?;
+    if s.contains('"') || s.contains('\\') {
+        bail!("path must not contain \" or \\: {s}");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_paths() {
+        let home = "/Users/me";
+        assert!(check_state_path("/Users/me/Library/Application Support/ggml-virt", home).is_ok());
+        assert!(check_state_path("/Users/agent/virtgpu/state", home).is_ok());
+        for bad in [
+            "relative/x",
+            "/",
+            "/Users",
+            "/Users/me",
+            "/Users/me/",
+            "/Users/other",
+            "/tmp",
+            "/tmp/a/b/c",
+            "/private/var/x/y",
+            "/a/b",
+        ] {
+            assert!(check_state_path(bad, home).is_err(), "{bad}");
+        }
+    }
+}

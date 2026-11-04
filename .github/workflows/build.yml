@@ -29,12 +29,6 @@ jobs:
           brew install molten-vk libepoxy
           brew list --versions molten-vk libepoxy
 
-      - name: Go toolchain (for virtgpu-helper)
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: helper/go.mod
-          cache: false
-
       - name: Python venv for meson (keeps the runner's Python untouched)
         run: |
           python3 -m venv "$WORK/venv"
@@ -42,7 +36,7 @@ jobs:
           "$WORK/venv/bin/pip" install --quiet meson pyyaml   # virglrenderer's gallium meson imports yaml
           echo "$WORK/venv/bin" >> "$GITHUB_PATH"
           "$WORK/venv/bin/meson" --version; "$WORK/venv/bin/python3" -c 'import yaml, sys; print("pyyaml", yaml.__version__, sys.executable)'
-          echo "cargo $(cargo --version) | go $(go version) | cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"
+          echo "cargo $(cargo --version) | cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"
 
       # restore/save are split so that partial progress is cached even when a later step fails
       - name: Restore build caches
@@ -54,12 +48,12 @@ jobs:
             ~/.cargo/git
             .work/src
             .work/build
-          key: work-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-${{ github.run_id }}
+          key: work-dt26-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-${{ github.run_id }}
           restore-keys: |
-            work-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-
-            work-${{ runner.os }}-
+            work-dt26-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-
+            work-dt26-${{ runner.os }}-
 
-      - name: ggml (host backend + llama-bench)
+      - name: ggml (host backend)
         run: ci/build-ggml.sh
       - name: virglrenderer (APIR)
         run: ci/build-virgl.sh
@@ -67,9 +61,9 @@ jobs:
         run: ci/build-libkrun.sh
       - name: krunkit + EDK2
         run: ci/build-krunkit.sh
-      - name: helper, gvproxy, bundle
+      - name: ggml-virt CLI, gvproxy, bundle
         run: |
-          ci/build-helper.sh
+          ci/build-cli.sh
           ci/fetch-gvproxy.sh
           ci/assemble-bundle.sh
       - name: Upload bundle
@@ -88,7 +82,7 @@ jobs:
             ~/.cargo/git
             .work/src
             .work/build
-          key: work-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-${{ github.run_id }}
+          key: work-dt26-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-${{ github.run_id }}
 
   guest-image:
     name: guest image + FCOS (ubuntu-24.04-arm)

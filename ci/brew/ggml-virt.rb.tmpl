@@ -91,6 +91,9 @@ class GgmlVirt < Formula
         ggml-virt up
         export DOCKER_HOST="$(ggml-virt socket)"
         docker run --rm --entrypoint llama-bench localhost/llama-cpp-virtgpu:@GUEST_TAG@ --list-devices
+      Upgrading from 0.0.1 (bash CLI): the state format changed. Stop the old VM before the
+      upgrade (`ggml-virt down && ggml-virt reset` with 0.0.1). If it is still running, stop it
+      with `pkill -f Cellar/ggml-virt/0.0.1`, then run `ggml-virt reset`.
       Every process the kit starts runs under a deny-default Seatbelt profile; see
       #{libexec}/profiles/kit.sb.
     EOS

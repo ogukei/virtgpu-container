@@ -2,7 +2,6 @@
 # Build the HOST side of llama.cpp at the pinned commit:
 #   libggml-virtgpu-backend.dylib  loaded by virglrenderer (APIR) inside the krunkit process
 #   libggml-metal.dylib            loaded by the backend; does the work on the GPU
-#   llama-bench                    native, for the bare-metal baseline
 source "$(dirname "$0")/common.sh"
 require_macos
 
@@ -14,6 +13,7 @@ checkout_ref "$LLAMA_SRC" "$LLAMA_CPP_REPO" "master" "$LLAMA_CPP_COMMIT"
 # GGML_NATIVE=OFF -> reproducible; BUILD_SHARED_LIBS=ON -> each backend is its own dylib (dlopen by path)
 cmake -S "$LLAMA_SRC" -B "$LLAMA_BUILD" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_MIN" \
   -DBUILD_SHARED_LIBS=ON \
   -DGGML_NATIVE=OFF \
   -DGGML_METAL=ON \
@@ -27,18 +27,17 @@ cmake -S "$LLAMA_SRC" -B "$LLAMA_BUILD" -G Ninja \
   -DLLAMA_BUILD_TOOLS=ON \
   -DLLAMA_BUILD_SERVER=OFF
 
-cmake --build "$LLAMA_BUILD" --parallel "$JOBS" --target ggml-virtgpu-backend ggml-metal llama-bench
+cmake --build "$LLAMA_BUILD" --parallel "$JOBS" --target ggml-virtgpu-backend ggml-metal
 
 # venus_hw.h is only fetched for the guest frontend (not built here); the guest image build
 # pins its hash (guest/Containerfile). If a backend-only build ever fetches it, check it too.
 VENUS_HW="$(find "$LLAMA_SRC/ggml/src/ggml-virtgpu" "$LLAMA_BUILD" -name venus_hw.h -print -quit 2>/dev/null || true)"
 [[ -z "$VENUS_HW" ]] || sha256_check "$VENUS_HW" "$VENUS_HW_H_SHA256"
 
-for f in libggml-virtgpu-backend.dylib libggml-metal.dylib libggml-base.dylib libggml.dylib libggml-cpu.dylib libllama.dylib llama-bench; do
+for f in libggml-virtgpu-backend.dylib libggml-metal.dylib libggml-base.dylib; do
   [[ -e "$LLAMA_BUILD/bin/$f" ]] || die "expected build output missing: $LLAMA_BUILD/bin/$f"
 done
-install -d "$STAGING/lib" "$STAGING/bin"
-cp "$LLAMA_BUILD"/bin/libggml*.dylib "$LLAMA_BUILD"/bin/libllama*.dylib "$STAGING/lib/"
-cp "$LLAMA_BUILD/bin/llama-bench" "$STAGING/bin/"
+install -d "$STAGING/lib"
+cp "$LLAMA_BUILD"/bin/libggml*.dylib "$STAGING/lib/"
 log "ggml host build OK"
 otool -L "$STAGING/lib/libggml-metal.dylib" | sed 's/^/    /' | head -8

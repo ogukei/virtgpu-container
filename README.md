@@ -3,20 +3,25 @@
 GGML (llama.cpp) on Apple Silicon, GPU-accelerated through the GGML-VirtGPU (API Remoting)
 backend, with the workload isolated in a Linux container inside a libkrun/krunkit VM.
 
-Status: CI builds the bundle (`v0.0.1-dev.1`); first run on real hardware pending. Usage: [docs/README.md](docs/README.md).
+Status: working on real hardware (M4 Pro, macOS 26) since `v0.0.1-dev.9`; `v0.0.2` replaces the
+bash CLI with a Rust binary. Usage: [docs/README.md](docs/README.md).
 
 ```
-VERSIONS            pinned commits and hashes (sourced by every script)
-bin/ggml-virt       single CLI (up / down / status / socket; reset / ssh / logs)
-lib/                CLI implementation (bash): common.sh (state, pids, shares), sandbox.sh (Seatbelt), machine.sh (up/down + process bodies), status.sh
-helper/             virtgpu-helper (Go): serve-ignition, port-forwarder
-profiles/           Seatbelt profiles (kit.sb) and acceptance tests
+VERSIONS            pinned commits and hashes (embedded into the CLI at build time, read by ci/*.sh)
+Cargo.toml, src/    the ggml-virt CLI (Rust, single binary)
+  src/cli/            commands: up / down / status / socket; reset / ssh / logs
+  src/daemon/         long-running kit processes: Ignition server, port forwarder
+  src/kit/            shared: state layout, pid tokens, Seatbelt profiles, pins, ssh, HTTP over unix
+profiles/           Seatbelt profiles (kit.sb + per-unit fragments, cli.sb) and acceptance tests
 guest/Containerfile guest container image (built in CI)
 ci/                 build scripts run by GitHub Actions
-.github/workflows/  build.yml, release.yml
-dev/                developer tools (bench.sh)
+.github/workflows/  build.yml
 docs/               user docs; README.scaffold.md is the original scaffold README (history)
 scaffold/           original scaffold tarball and README (unchanged)
 ```
+
+Development: `cargo test`, `cargo clippy --all-targets -- -D warnings` and the same with
+`--target aarch64-apple-darwin` (checks the macOS-only code without linking). `unsafe` is forbidden
+and `unwrap` / `expect` / indexing / `panic!` are denied crate-wide.
 
 Design and decision history live outside this repo (workspace `agent/tasks/ggml-virt/design/`).

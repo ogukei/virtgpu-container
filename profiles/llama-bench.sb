@@ -1,2 +1,0 @@
-;; llama-bench.sb — fragment for the native baseline: reads the model, talks to Metal, no network.
-(deny network* (with message "virtgpu-kit-bench-net"))

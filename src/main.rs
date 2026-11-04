@@ -1,0 +1,105 @@
+//! ggml-virt — GGML (llama.cpp) containers with Apple GPU acceleration, isolated in a VM.
+#![forbid(unsafe_code)]
+
+mod cli;
+mod daemon;
+mod kit;
+mod ui;
+
+use std::process::ExitCode;
+
+use kit::paths::Kit;
+use kit::pins;
+use kit::sandbox::{self, CLI_SANDBOXED_ENV};
+use kit::units::Unit;
+use ui::{Result, bail};
+
+const HELP: &str = "\
+ggml-virt — GGML (llama.cpp) containers with Apple GPU acceleration, isolated in a VM.
+Starts a Fedora CoreOS VM under krunkit with the GGML APIR backend on the host side and gives
+your own docker / podman CLI a Docker-compatible API socket. Everything the kit writes goes
+under one state directory.
+
+  ggml-virt up [--share DIR[:NAME]] [--unshare NAME]   start the VM (DIR appears read-only at /mnt/NAME)
+  ggml-virt down                      stop the VM (clean guest power-off)
+  ggml-virt status                    processes, published ports, shares, pins
+  ggml-virt socket                    print the API URL (plain string), e.g.
+                                        export DOCKER_HOST=\"$(ggml-virt socket)\"
+                                        docker context create ggml-virt --docker \"host=$(ggml-virt socket)\"
+
+  ggml-virt reset                     wipe the VM disk (Ignition runs again on the next up)
+  ggml-virt ssh [cmd]                 ssh into the VM as core
+  ggml-virt logs [name]               tail a log (console, apir-virgl, apir-ggml, gvproxy, krunkit, forwarder)
+  ggml-virt --version                 print the version";
+
+fn run() -> Result<ExitCode> {
+    if rustix::process::geteuid().is_root() {
+        bail!("refusing to run as root");
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cmd = args.first().map_or("help", String::as_str);
+    let rest = args.get(1..).unwrap_or_default();
+
+    match cmd {
+        "help" | "-h" | "--help" => {
+            println!("{HELP}");
+            return Ok(ExitCode::SUCCESS);
+        }
+        "--version" | "version" => {
+            println!("ggml-virt {}", pins::VERSION);
+            return Ok(ExitCode::SUCCESS);
+        }
+        // internal: inside a unit's sandbox (never re-executed under cli.sb, no state creation)
+        "--inner" => {
+            let kit = Kit::locate(false)?;
+            let unit = rest
+                .first()
+                .and_then(|n| Unit::from_name(n))
+                .ok_or_else(|| ui::Error("--inner: unknown unit".into()))?;
+            let first_boot = rest.get(1).is_some_and(|a| a == "first");
+            sandbox::run_unit(&kit, unit, first_boot)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        "--daemon" => {
+            daemon::main(rest)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        _ => {}
+    }
+
+    let kit = Kit::locate(true)?;
+    if cmd == "socket" {
+        println!("{}", kit.socket_url());
+        return Ok(ExitCode::SUCCESS);
+    }
+    if !matches!(cmd, "up" | "down" | "status" | "reset" | "ssh" | "logs") {
+        bail!("unknown command: {cmd} (try: ggml-virt help)");
+    }
+    // the CLI runs under its own Seatbelt profile (profiles/cli.sb): re-execute under it
+    if std::env::var(CLI_SANDBOXED_ENV).as_deref() != Ok("1") {
+        return Err(sandbox::reexec_under_cli_profile(&kit, &args));
+    }
+    match cmd {
+        "up" => cli::machine::up(&kit, rest)?,
+        "down" => cli::machine::down(&kit),
+        "reset" => cli::machine::reset(&kit),
+        "status" => cli::info::status(&kit),
+        "logs" => cli::info::logs(&kit, rest)?,
+        "ssh" => {
+            let code = cli::machine::ssh_cmd(&kit, rest)?;
+            return Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)));
+        }
+        _ => bail!("unknown command: {cmd} (try: ggml-virt help)"),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(code) => code,
+        Err(e) => {
+            ui::print_error(e);
+            ExitCode::FAILURE
+        }
+    }
+}
