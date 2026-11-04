@@ -9,7 +9,10 @@ set -u
 # --profiles <bundle> <state>: run UNSANDBOXED after `ggml-virt up`; checks which programs the
 # generated profiles (state/machine/profiles/*.sb) let a process start.
 if [[ "${1:-}" == "--profiles" ]]; then
-  BUNDLE="${2:?--profiles <bundle> <state>}"; STATE="${3:?--profiles <bundle> <state>}"; P="$STATE/machine/profiles"
+  # Seatbelt matches resolved paths: a symlinked prefix (brew's opt/) must be resolved first
+  BUNDLE="$(cd "${2:?--profiles <bundle> <state>}" && pwd -P)" || exit 2
+  STATE="$(cd "${3:?--profiles <bundle> <state>}" && pwd -P)" || exit 2
+  P="$STATE/machine/profiles"
   fail=0; n=0
   under() { local prof="$1"; shift; /usr/bin/sandbox-exec -f "$P/$prof" -D "BUNDLE=$BUNDLE" -D "STATE=$STATE" -D "MODELS=$STATE/models" "$@" >/dev/null 2>&1; }
   check() { # <ok|fail> <profile> <command...>
