@@ -1,4 +1,3 @@
-.ggml-container-kit/
 *.log
 models/*/
 !models/*.sh

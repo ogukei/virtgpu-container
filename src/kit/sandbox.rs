@@ -1,9 +1,9 @@
 //! How every process ends up under Seatbelt.
 //!
 //!   ggml-container <cmd>                                   unsandboxed: creates the state tree
-//!     └─ exec /usr/bin/sandbox-exec -f machine/profiles/cli.sb  ggml-container <cmd>      (the CLI)
+//!     └─ exec /usr/bin/sandbox-exec -f machine/profiles/cli.sb  ggml-container <cmd>  (the CLI)
 //!          └─ launch(unit): spawn /usr/bin/sandbox-exec -f machine/profiles/<unit>.sb
-//!                                  ggml-container --inner <unit>                           (a unit)
+//!                                  ggml-container --inner <unit>                      (a unit)
 //!               └─ writes run/<unit>.pid, points stdout/stderr at its log, execs the kit
 //!                  binary (gvproxy, krunkit) or `ggml-container --daemon ...`
 //!

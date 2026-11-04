@@ -67,7 +67,7 @@ Both the tap clone and the release assets need GitHub credentials while the repo
 gh auth setup-git                                   # lets git (and so `brew tap`) clone the private repo
 export HOMEBREW_GITHUB_API_TOKEN=<read-only PAT>    # fine-grained, Contents: read on ogukei/ggml-container
 brew tap ogukei/ggml-container https://github.com/ogukei/ggml-container
-brew install ogukei/ggml-container/ggml-container            # bundle + guest image + Fedora CoreOS, all checksummed (the only install path)
+brew install ogukei/ggml-container/ggml-container  # bundle + guest image + Fedora CoreOS, all checksummed (the only install path)
 ```
 
 It is a formula, not a cask, on purpose: Homebrew's own downloads carry no quarantine attribute,

@@ -164,7 +164,7 @@ impl Kit {
     }
 }
 
-/// normal account: ~/Library/Application Support/ggml-container      (GGML_CONTAINER_STATE overrides)
+/// normal account: ~/Library/Application Support/ggml-container (GGML_CONTAINER_STATE overrides)
 /// development Mac (GGML_CONTAINER_SANDBOX=dev, HOME=/Users/agent/virtgpu): $HOME/state
 fn resolve_state(create: bool) -> Result<PathBuf> {
     let home = std::env::var("HOME").unwrap_or_default();

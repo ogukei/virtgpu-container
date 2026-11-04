@@ -21,16 +21,16 @@ your own docker / podman CLI a Docker-compatible API socket. Everything the kit 
 under one state directory.
 
   ggml-container up [--share DIR[:NAME]] [--unshare NAME]   start the VM (DIR appears read-only at /mnt/NAME)
-  ggml-container down                      stop the VM (clean guest power-off)
-  ggml-container status                    processes, published ports, shares, pins
-  ggml-container socket                    print the API URL (plain string), e.g.
-                                        export DOCKER_HOST=\"$(ggml-container socket)\"
-                                        docker context create ggml-container --docker \"host=$(ggml-container socket)\"
+  ggml-container down                     stop the VM (clean guest power-off)
+  ggml-container status                   processes, published ports, shares, pins
+  ggml-container socket                   print the API URL (plain string), e.g.
+                                            export DOCKER_HOST=\"$(ggml-container socket)\"
+                                            docker context create ggml-container --docker \"host=$(ggml-container socket)\"
 
-  ggml-container reset                     wipe the VM disk (Ignition runs again on the next up)
-  ggml-container ssh [cmd]                 ssh into the VM as core
-  ggml-container logs [name]               tail a log (console, apir-virgl, apir-ggml, gvproxy, krunkit, forwarder)
-  ggml-container --version                 print the version";
+  ggml-container reset                    wipe the VM disk (Ignition runs again on the next up)
+  ggml-container ssh [cmd]                ssh into the VM as core
+  ggml-container logs [name]              tail a log (console, apir-virgl, apir-ggml, gvproxy, krunkit, forwarder)
+  ggml-container --version                print the version";
 
 fn run() -> Result<ExitCode> {
     if rustix::process::geteuid().is_root() {
