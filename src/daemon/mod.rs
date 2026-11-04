@@ -1,4 +1,4 @@
-//! The long-running processes started inside a unit's sandbox (`ggml-virt --daemon ...`).
+//! The long-running processes started inside a unit's sandbox (`ggml-container --daemon ...`).
 
 pub mod forwarder;
 pub mod ignition;

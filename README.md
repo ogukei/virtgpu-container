@@ -1,14 +1,14 @@
-# ggml-virt
+# ggml-container
 
 GGML (llama.cpp) on Apple Silicon, GPU-accelerated through the GGML-VirtGPU (API Remoting)
 backend, with the workload isolated in a Linux container inside a libkrun/krunkit VM.
 
-Status: working on real hardware (M4 Pro, macOS 26) since `v0.0.1-dev.9`; `v0.0.2` replaces the
-bash CLI with a Rust binary. Usage: [docs/README.md](docs/README.md).
+Status: working on real hardware (M4 Pro, macOS 26) since `v0.0.1-dev.9`; `v0.0.2` replaced the
+bash CLI with a Rust binary; `v0.0.3` renamed the project from ggml-virt. Usage: [docs/README.md](docs/README.md).
 
 ```
 VERSIONS            pinned commits and hashes (embedded into the CLI at build time, read by ci/*.sh)
-Cargo.toml, src/    the ggml-virt CLI (Rust, single binary)
+Cargo.toml, src/    the ggml-container CLI (Rust, single binary)
   src/cli/            commands: up / down / status / socket; reset / ssh / logs
   src/daemon/         long-running kit processes: Ignition server, port forwarder
   src/kit/            shared: state layout, pid tokens, Seatbelt profiles, pins, ssh, HTTP over unix
@@ -24,4 +24,4 @@ Development: `cargo test`, `cargo clippy --all-targets -- -D warnings` and the s
 `--target aarch64-apple-darwin` (checks the macOS-only code without linking). `unsafe` is forbidden
 and `unwrap` / `expect` / indexing / `panic!` are denied crate-wide.
 
-Design and decision history live outside this repo (workspace `agent/tasks/ggml-virt/design/`).
+Design and decision history live outside this repo (workspace `agent/tasks/ggml-container/design/`).

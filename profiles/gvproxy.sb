@@ -2,9 +2,9 @@
 ;; VM -> host loopback is denied by default: through gvproxy's NAT the guest could otherwise reach
 ;; services bound to 127.0.0.1 on the Mac (host.containers.internal). Re-allow specific ports here
 ;; if a workload needs them.
-(deny network-outbound (remote ip "localhost:*") (with message "virtgpu-kit-loopback"))
+(deny network-outbound (remote ip "localhost:*") (with message "ggml-container-kit-loopback"))
 ;; The Mac's own LAN addresses cannot be expressed here (SBPL accepts only "*" or "localhost" as
-;; the host of a remote ip filter); `virtgpu up` installs an nftables output filter in the guest
+;; the host of a remote ip filter); `ggml-container up` installs an nftables output filter in the guest
 ;; instead (lib/machine.sh guest_block_host_ips).
 ;; the only kit process that reads secrets: the gateway API token and the ssh identity it uses
 ;; to forward the podman socket (file-read* on the same operation name as the deny -> last wins)

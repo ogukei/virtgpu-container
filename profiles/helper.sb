@@ -1,4 +1,4 @@
-;; helper.sb — fragment for `ggml-virt --daemon serve-ignition` (Ignition over a unix socket only; no IP network).
-(deny network-outbound (remote ip "*:*") (with message "virtgpu-kit-helper-net"))
-(deny network-inbound (with message "virtgpu-kit-helper-net"))
-(deny network-bind (local ip "*:*") (with message "virtgpu-kit-helper-net"))
+;; helper.sb — fragment for `ggml-container --daemon serve-ignition` (Ignition over a unix socket only; no IP network).
+(deny network-outbound (remote ip "*:*") (with message "ggml-container-kit-helper-net"))
+(deny network-inbound (with message "ggml-container-kit-helper-net"))
+(deny network-bind (local ip "*:*") (with message "ggml-container-kit-helper-net"))

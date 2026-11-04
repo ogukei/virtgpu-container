@@ -12,7 +12,7 @@ ARG LLAMA_CPP_COMMIT=master
 ARG JOBS=4
 # sha256 of venus_hw.h that the configure step downloads (no URL_HASH upstream); pinned in VERSIONS
 ARG VENUS_HW_H_SHA256=
-# release tag stamped into the image so `ggml-virt up` can tell a newer build with the same commit tag
+# release tag stamped into the image so `ggml-container up` can tell a newer build with the same commit tag
 ARG RELEASE_TAG=dev
 
 RUN dnf install -y --setopt=install_weak_deps=False \
@@ -48,7 +48,7 @@ RUN cmake -S src -B build -G Ninja \
 # ---------------------------------------------------------------------------------------------
 FROM ${GUEST_BASE_IMAGE}
 ARG RELEASE_TAG=dev
-LABEL org.ggml-virt.release=${RELEASE_TAG}
+LABEL org.ggml-container.release=${RELEASE_TAG}
 USER 0
 RUN dnf install -y --setopt=install_weak_deps=False libdrm libcurl libgomp \
  && dnf clean all

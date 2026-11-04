@@ -1,4 +1,4 @@
-;; cli.sb — the profile of the `ggml-virt` CLI itself. The binary re-executes itself under this
+;; cli.sb — the profile of the `ggml-container` CLI itself. The binary re-executes itself under this
 ;; profile at start-up, so a mistake in the CLI cannot touch anything outside the state directory.
 ;; The one exception is `/usr/bin/sandbox-exec`, started WITHOUT this sandbox (SBPL `with
 ;; no-sandbox`) so that it can apply the narrower kit.sb to each VM process.
@@ -6,7 +6,7 @@
 ;; Parameters: BUNDLE, STATE. The CLI appends the directory entries on the way to both.
 
 (version 1)
-(deny default (with message "virtgpu-cli"))
+(deny default (with message "ggml-container-cli"))
 
 ;; ---- processes -----------------------------------------------------------------------------
 (allow process-fork)
@@ -18,7 +18,7 @@
   (literal "/usr/bin/nc") (literal "/bin/sh") (literal "/bin/bash") (literal "/bin/zsh") (literal "/bin/dash")
   ;; the user's docker / podman CLI (guest image load), wherever Docker Desktop or Homebrew put it
   (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/usr/local"))
-(deny process-exec (literal "/usr/bin/sudo") (literal "/usr/bin/su") (literal "/usr/bin/login") (with message "virtgpu-cli-setuid"))
+(deny process-exec (literal "/usr/bin/sudo") (literal "/usr/bin/su") (literal "/usr/bin/login") (with message "ggml-container-cli-setuid"))
 ;; the only way out: sandbox-exec starts unsandboxed and immediately applies a kit profile
 (allow process-exec (with no-sandbox) (literal "/usr/bin/sandbox-exec"))
 (allow process-info*)
@@ -50,8 +50,8 @@
 (allow system-socket)                           ; unix sockets (ssh, nc, docker); IP is denied below
 (allow network-bind (local unix-socket (subpath (param "STATE"))))
 (allow network-outbound (remote unix-socket (subpath (param "STATE"))))
-(deny network-outbound (remote ip "*:*") (with message "virtgpu-cli-net"))
-(deny network-inbound (with message "virtgpu-cli-net"))
+(deny network-outbound (remote ip "*:*") (with message "ggml-container-cli-net"))
+(deny network-inbound (with message "ggml-container-cli-net"))
 
 ;; ---- file read: system, bundle, state, the places docker / podman live ------------------------
 (allow file-read-data (literal "/"))
@@ -69,11 +69,11 @@
   (subpath "/private/var/db/dyld") (subpath "/System/Cryptexes")
   (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/usr/local")
   (subpath (param "BUNDLE")))
-(deny file-read* (subpath "/Users") (with message "virtgpu-cli-home"))
-(deny file-read-metadata (subpath "/Users") (with message "virtgpu-cli-home"))
+(deny file-read* (subpath "/Users") (with message "ggml-container-cli-home"))
+(deny file-read-metadata (subpath "/Users") (with message "ggml-container-cli-home"))
 (allow file-read* (subpath (param "BUNDLE")) (subpath (param "STATE")))
 (allow file-read-metadata (subpath (param "BUNDLE")) (subpath (param "STATE")))
-(deny file-read* (regex #"^/dev/r?disk[0-9]") (with message "virtgpu-cli-rawdisk"))
+(deny file-read* (regex #"^/dev/r?disk[0-9]") (with message "ggml-container-cli-rawdisk"))
 
 ;; ---- file write: the state directory only ----------------------------------------------------
 (allow file-write* (subpath (param "STATE")))
@@ -83,5 +83,5 @@
   (literal "/dev/dtracehelper") (literal "/dev/tty") (regex #"^/dev/tty"))
 (allow pseudo-tty)
 
-(deny lsopen (with message "virtgpu-cli-lsopen"))
-(deny appleevent-send (with message "virtgpu-cli-appleevent"))
+(deny lsopen (with message "ggml-container-cli-lsopen"))
+(deny appleevent-send (with message "ggml-container-cli-appleevent"))

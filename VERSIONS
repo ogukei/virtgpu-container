@@ -1,4 +1,4 @@
-# Pinned versions for ggml-virt. Sourced by every script (bash syntax). Changing a pin here is
+# Pinned versions for ggml-container. Sourced by every script (bash syntax). Changing a pin here is
 # the only way to change what gets built; CI verifies hashes against these values.
 #
 # Host (macOS) and guest (Linux container) MUST build the same llama.cpp commit: the APIR
@@ -34,7 +34,7 @@ EDK2_FD_SHA256="9ba725c245f634c86d9cc0850ddcb60b7efe05c6abb53f7ebabf9cd0b070d3de
 MOLTENVK_VERSION="1.4.2"
 LIBEPOXY_VERSION="1.5.10"
 
-# ---- Rust toolchain for the ggml-virt CLI (rust-toolchain.toml must name the same version) ----
+# ---- Rust toolchain for the ggml-container CLI (rust-toolchain.toml must name the same version) ----
 RUST_TOOLCHAIN="1.99.1"
 
 # ---- deployment target: every Mach-O in the bundle must run on this macOS (CI checks minos) --

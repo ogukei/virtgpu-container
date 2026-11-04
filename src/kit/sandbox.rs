@@ -1,11 +1,11 @@
 //! How every process ends up under Seatbelt.
 //!
-//!   ggml-virt <cmd>                                   unsandboxed: creates the state tree
-//!     └─ exec /usr/bin/sandbox-exec -f machine/profiles/cli.sb  ggml-virt <cmd>      (the CLI)
+//!   ggml-container <cmd>                                   unsandboxed: creates the state tree
+//!     └─ exec /usr/bin/sandbox-exec -f machine/profiles/cli.sb  ggml-container <cmd>      (the CLI)
 //!          └─ launch(unit): spawn /usr/bin/sandbox-exec -f machine/profiles/<unit>.sb
-//!                                  ggml-virt --inner <unit>                           (a unit)
+//!                                  ggml-container --inner <unit>                           (a unit)
 //!               └─ writes run/<unit>.pid, points stdout/stderr at its log, execs the kit
-//!                  binary (gvproxy, krunkit) or `ggml-virt --daemon ...`
+//!                  binary (gvproxy, krunkit) or `ggml-container --daemon ...`
 //!
 //! cli.sb lets /usr/bin/sandbox-exec start without the CLI's own sandbox (`with no-sandbox`), so
 //! the kit profiles can still be applied. There is no way to run a unit without its profile:
@@ -25,8 +25,8 @@ use crate::kit::units::{self, Record, TOKEN_ENV, Unit};
 use crate::ui::{Context, Error, Result, bail};
 
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
-pub const CLI_SANDBOXED_ENV: &str = "VIRTGPU_CLI_SANDBOXED";
-pub const INNER_ENV: &str = "VIRTGPU_INNER";
+pub const CLI_SANDBOXED_ENV: &str = "GGML_CONTAINER_CLI_SANDBOXED";
+pub const INNER_ENV: &str = "GGML_CONTAINER_INNER";
 
 /// Is this process inside a Seatbelt sandbox? Nesting is impossible, so applying a trivial
 /// profile fails with exactly "sandbox_apply: Operation not permitted" when we are.
@@ -65,7 +65,7 @@ pub fn reexec_under_cli_profile(kit: &Kit, args: &[String]) -> Error {
         .arg(&kit.exe)
         .args(args)
         .env(CLI_SANDBOXED_ENV, "1")
-        .env("VIRTGPU_STATE", &kit.state)
+        .env("GGML_CONTAINER_STATE", &kit.state)
         .exec();
     Error(format!("{SANDBOX_EXEC}: {err}"))
 }
@@ -119,7 +119,7 @@ pub fn launch(kit: &Kit, unit: Unit, args: &[&str]) -> Result<()> {
 /// actually inside a sandbox.
 pub fn inner_guard() -> Result<()> {
     if std::env::var(INNER_ENV).as_deref() != Ok("1") {
-        bail!("internal command: started by ggml-virt only");
+        bail!("internal command: started by ggml-container only");
     }
     if !in_sandbox() {
         bail!("internal command: not inside a sandbox; refusing to run");

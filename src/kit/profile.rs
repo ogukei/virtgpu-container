@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn ancestors_exclude_root_and_self() {
         assert_eq!(
-            ancestors("/Users/me/Library/Application Support/ggml-virt"),
+            ancestors("/Users/me/Library/Application Support/ggml-container"),
             vec![
                 "/Users/me/Library/Application Support",
                 "/Users/me/Library",
@@ -118,9 +118,9 @@ mod tests {
     #[test]
     fn ancestor_lines_are_deduplicated_and_keep_spaces() {
         let kit = Kit {
-            exe: PathBuf::from("/opt/homebrew/Cellar/ggml-virt/1/libexec/bin/ggml-virt"),
+            exe: PathBuf::from("/opt/homebrew/Cellar/ggml-container/1/libexec/bin/ggml-container"),
             bundle: PathBuf::from("/Users/me/kit"),
-            state: PathBuf::from("/Users/me/Library/Application Support/ggml-virt"),
+            state: PathBuf::from("/Users/me/Library/Application Support/ggml-container"),
         };
         let lines = ancestor_lines(&kit);
         assert_eq!(lines.matches("(literal \"/Users/me\")").count(), 1);

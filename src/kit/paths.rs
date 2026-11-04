@@ -27,11 +27,11 @@ impl Kit {
     pub fn locate(create: bool) -> Result<Kit> {
         let exe = std::env::current_exe()
             .and_then(fs::canonicalize)
-            .ctx("cannot resolve the ggml-virt executable")?;
+            .ctx("cannot resolve the ggml-container executable")?;
         let bundle = exe
             .parent()
             .and_then(Path::parent)
-            .ctx("the executable is not inside a bundle (bin/ggml-virt)")?
+            .ctx("the executable is not inside a bundle (bin/ggml-container)")?
             .to_path_buf();
         let state = resolve_state(create)?;
         for p in [&bundle, &state] {
@@ -164,14 +164,16 @@ impl Kit {
     }
 }
 
-/// normal account: ~/Library/Application Support/ggml-virt      (VIRTGPU_STATE overrides)
-/// development Mac (VIRTGPU_SANDBOX=dev, HOME=/Users/agent/virtgpu): $HOME/state
+/// normal account: ~/Library/Application Support/ggml-container      (GGML_CONTAINER_STATE overrides)
+/// development Mac (GGML_CONTAINER_SANDBOX=dev, HOME=/Users/agent/virtgpu): $HOME/state
 fn resolve_state(create: bool) -> Result<PathBuf> {
     let home = std::env::var("HOME").unwrap_or_default();
-    let state = match std::env::var("VIRTGPU_STATE") {
+    let state = match std::env::var("GGML_CONTAINER_STATE") {
         Ok(s) if !s.is_empty() => s,
-        _ if std::env::var("VIRTGPU_SANDBOX").as_deref() == Ok("dev") => format!("{home}/state"),
-        _ => format!("{home}/Library/Application Support/ggml-virt"),
+        _ if std::env::var("GGML_CONTAINER_SANDBOX").as_deref() == Ok("dev") => {
+            format!("{home}/state")
+        }
+        _ => format!("{home}/Library/Application Support/ggml-container"),
     };
     check_state_path(&state, &home)?;
     if create && !Path::new(&state).is_dir() {
@@ -220,7 +222,9 @@ mod tests {
     #[test]
     fn state_paths() {
         let home = "/Users/me";
-        assert!(check_state_path("/Users/me/Library/Application Support/ggml-virt", home).is_ok());
+        assert!(
+            check_state_path("/Users/me/Library/Application Support/ggml-container", home).is_ok()
+        );
         assert!(check_state_path("/Users/agent/virtgpu/state", home).is_ok());
         for bad in [
             "relative/x",

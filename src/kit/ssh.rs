@@ -15,7 +15,7 @@ pub fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-/// `ssh ... core@ggml-virt`, ready for a remote command (`extra` are ssh options).
+/// `ssh ... core@ggml-container`, ready for a remote command (`extra` are ssh options).
 pub fn command(kit: &Kit, extra: &[&str]) -> Command {
     let mut cmd = Command::new("/usr/bin/ssh");
     cmd.env("SHELL", "/bin/sh")
@@ -46,7 +46,7 @@ pub fn command(kit: &Kit, extra: &[&str]) -> Command {
         sh_quote(&kit.ssh_vsock().to_string_lossy())
     ));
     cmd.args(extra);
-    cmd.arg("core@ggml-virt");
+    cmd.arg("core@ggml-container");
     cmd
 }
 
@@ -80,8 +80,8 @@ mod tests {
     #[test]
     fn quoting() {
         assert_eq!(
-            sh_quote("/Users/me/Library/Application Support/ggml-virt/run/ssh-vsock.sock"),
-            "'/Users/me/Library/Application Support/ggml-virt/run/ssh-vsock.sock'"
+            sh_quote("/Users/me/Library/Application Support/ggml-container/run/ssh-vsock.sock"),
+            "'/Users/me/Library/Application Support/ggml-container/run/ssh-vsock.sock'"
         );
         assert_eq!(sh_quote("a'b"), "'a'\\''b'");
     }

@@ -17,7 +17,7 @@ use crate::kit::units::{self, Unit};
 use crate::kit::{pins, shares, ssh};
 use crate::ui::{Context, Result, bail, log, sanitize, warn};
 
-const UP_USAGE: &str = "usage: ggml-virt up [--share DIR[:NAME]] [--unshare NAME]";
+const UP_USAGE: &str = "usage: ggml-container up [--share DIR[:NAME]] [--unshare NAME]";
 
 fn require_bundle(kit: &Kit) -> Result<()> {
     for b in ["krunkit", "gvproxy"] {
@@ -61,7 +61,7 @@ fn check_socket_paths(kit: &Kit) -> Result<()> {
         let len = p.as_os_str().len();
         if len >= 100 {
             bail!(
-                "socket path too long ({len} >= 100): {} — set VIRTGPU_STATE to a shorter directory",
+                "socket path too long ({len} >= 100): {} — set GGML_CONTAINER_STATE to a shorter directory",
                 p.display()
             );
         }
@@ -129,7 +129,7 @@ fn up_lock(kit: &Kit) -> Result<fs::File> {
         .ctx("opening machine/up.lock")?;
     match flock(&f, FlockOperation::NonBlockingLockExclusive) {
         Ok(()) => Ok(f),
-        Err(rustix::io::Errno::WOULDBLOCK) => bail!("another ggml-virt up is running"),
+        Err(rustix::io::Errno::WOULDBLOCK) => bail!("another ggml-container up is running"),
         Err(e) => bail!(
             "could not take the up lock {}: {e}",
             kit.up_lock().display()
@@ -138,7 +138,9 @@ fn up_lock(kit: &Kit) -> Result<fs::File> {
 }
 
 fn wait_for_vm(kit: &Kit) -> Result<()> {
-    log("waiting for the guest (ssh over vsock, up to 240 s; console: ggml-virt logs console)");
+    log(
+        "waiting for the guest (ssh over vsock, up to 240 s; console: ggml-container logs console)",
+    );
     for _ in 0..120 {
         if ssh::run(kit, &[], "true") {
             log("VM is up");
@@ -248,7 +250,7 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     guest::autoload_image(kit);
     log(format!("API: {}", kit.socket_url()));
     log(format!(
-        "next: export DOCKER_HOST=\"$(ggml-virt socket)\"; docker run --rm --entrypoint llama-bench {} --list-devices",
+        "next: export DOCKER_HOST=\"$(ggml-container socket)\"; docker run --rm --entrypoint llama-bench {} --list-devices",
         pins::GUEST_IMAGE_TAG
     ));
     Ok(())
@@ -305,11 +307,11 @@ pub fn reset(kit: &Kit) {
         let _ = fs::remove_file(p);
     }
     log(
-        "machine wiped (FCOS download, ssh key, gvproxy token and shares kept); next 'ggml-virt up' re-runs Ignition",
+        "machine wiped (FCOS download, ssh key, gvproxy token and shares kept); next 'ggml-container up' re-runs Ignition",
     );
 }
 
-/// `ggml-virt ssh [cmd]`: interactive or one command; exits with ssh's status.
+/// `ggml-container ssh [cmd]`: interactive or one command; exits with ssh's status.
 pub fn ssh_cmd(kit: &Kit, args: &[String]) -> Result<i32> {
     let status = ssh::command(kit, &[])
         .args(args)

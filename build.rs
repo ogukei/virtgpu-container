@@ -19,7 +19,7 @@ const NUMBERS: &[&str] = &["MACHINE_CPUS", "MACHINE_MEMORY_MIB", "MACHINE_DISK_G
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=VERSIONS");
-    println!("cargo:rerun-if-env-changed=GGML_VIRT_VERSION");
+    println!("cargo:rerun-if-env-changed=GGML_CONTAINER_VERSION");
 
     let names: Vec<&str> = STRINGS.iter().chain(NUMBERS.iter()).copied().collect();
     let script = format!(
@@ -62,7 +62,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             writeln!(code, "pub const {name}: &str = {value:?};")?;
         }
     }
-    let version = std::env::var("GGML_VIRT_VERSION").unwrap_or_else(|_| "dev".to_owned());
+    let version = std::env::var("GGML_CONTAINER_VERSION").unwrap_or_else(|_| "dev".to_owned());
     writeln!(code, "pub const VERSION: &str = {version:?};")?;
 
     let dest = PathBuf::from(std::env::var("OUT_DIR")?).join("pins.rs");

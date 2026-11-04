@@ -53,7 +53,7 @@ pub fn status(kit: &Kit) {
     let avail = if kit.podman_sock().exists() {
         ""
     } else {
-        "  (not available: ggml-virt up)"
+        "  (not available: ggml-container up)"
     };
     println!("api    : {}{avail}", kit.socket_url());
     if kit.gv_api_sock().exists() {

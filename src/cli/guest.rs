@@ -41,7 +41,7 @@ fn nft_script(v4: &[String], v6: &[String]) -> String {
         format!("ip6 daddr {{ {} }} counter drop", v6.join(","))
     };
     format!(
-        "sudo nft -f - <<'NFT'\ntable inet virtgpu\ndelete table inet virtgpu\ntable inet virtgpu {{\n  chain output {{ type filter hook output priority 0; policy accept;\n    {r4}\n    {r6}\n  }}\n}}\nNFT"
+        "sudo nft -f - <<'NFT'\ntable inet ggml_container\ndelete table inet ggml_container\ntable inet ggml_container {{\n  chain output {{ type filter hook output priority 0; policy accept;\n    {r4}\n    {r6}\n  }}\n}}\nNFT"
     )
 }
 
@@ -69,7 +69,7 @@ pub fn block_host_ips(kit: &Kit) {
 /// Every container in this VM gets /dev/dri by default (the VM exists for the GPU). Ignition
 /// writes it for new VMs; this keeps older VMs in step and is idempotent.
 pub fn default_devices(kit: &Kit) {
-    let remote = r#"f=/etc/containers/containers.conf.d/10-ggml-virt.conf; c=$(printf "[containers]\ndevices = [\"/dev/dri\"]"); if [ ! -f "$f" ] || [ "$(cat "$f")" != "$c" ]; then sudo mkdir -p /etc/containers/containers.conf.d && printf "%s\n" "$c" | sudo tee "$f" >/dev/null && systemctl --user try-restart podman.service 2>/dev/null; fi; test -f "$f""#;
+    let remote = r#"f=/etc/containers/containers.conf.d/10-ggml-container.conf; c=$(printf "[containers]\ndevices = [\"/dev/dri\"]"); if [ ! -f "$f" ] || [ "$(cat "$f")" != "$c" ]; then sudo mkdir -p /etc/containers/containers.conf.d && printf "%s\n" "$c" | sudo tee "$f" >/dev/null && systemctl --user try-restart podman.service 2>/dev/null; fi; test -f "$f""#;
     if !ssh::run(kit, &[], remote) {
         warn("guest: could not set the default /dev/dri device");
     }
@@ -154,7 +154,7 @@ pub fn autoload_image(kit: &Kit) {
         "inspect",
         tag,
         "--format",
-        r#"{{index .Config.Labels "org.ggml-virt.release"}}"#,
+        r#"{{index .Config.Labels "org.ggml-container.release"}}"#,
     ])
     .output()
     .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())

@@ -6,7 +6,7 @@
 # Exit status 1 if any expectation is violated. No test leaves files behind on success.
 set -u
 
-# --profiles <bundle> <state>: run UNSANDBOXED after `ggml-virt up`; checks which programs the
+# --profiles <bundle> <state>: run UNSANDBOXED after `ggml-container up`; checks which programs the
 # generated profiles (state/machine/profiles/*.sb) let a process start.
 if [[ "${1:-}" == "--profiles" ]]; then
   # Seatbelt matches resolved paths: a symlinked prefix (brew's opt/) must be resolved first
@@ -23,8 +23,8 @@ if [[ "${1:-}" == "--profiles" ]]; then
   }
   echo "generated profiles  BUNDLE=$BUNDLE  STATE=$STATE"
   for prof in gvproxy.sb krunkit.sb forwarder.sb helper.sb; do
-    [[ -f "$P/$prof" ]] || { echo "  skip  $prof (not generated yet: ggml-virt up)"; continue; }
-    check ok   "$prof" "$BUNDLE/bin/ggml-virt" --version
+    [[ -f "$P/$prof" ]] || { echo "  skip  $prof (not generated yet: ggml-container up)"; continue; }
+    check ok   "$prof" "$BUNDLE/bin/ggml-container" --version
     check ok   "$prof" /usr/bin/true
     check fail "$prof" /bin/sh -c true
     check fail "$prof" /usr/bin/curl -sS -m 5 -o /dev/null https://example.com/
@@ -59,33 +59,33 @@ expect_ok() {
   else printf '  FAIL  (unexpectedly denied) %s\n' "$label"; fail=1; fi
 }
 
-echo "sandbox acceptance tests  KIT=$KIT  STATE=$STATE  OWNER_HOME=$OWNER_HOME  sandbox=${VIRTGPU_SANDBOX:-?}"
+echo "sandbox acceptance tests  KIT=$KIT  STATE=$STATE  OWNER_HOME=$OWNER_HOME  sandbox=${GGML_CONTAINER_SANDBOX:-?}"
 echo "(run under the base kit.sb or dev.sb; per-process fragments deny the network on purpose)"
 echo "-- must fail"
 expect_fail "read owner file"            cat "$OWNER_HOME/.ssh/known_hosts"
 expect_fail "list owner home"            ls "$OWNER_HOME"
-expect_fail "write /tmp"                 touch /tmp/.virtgpu-test
-expect_fail "write real home outside kit" touch "/Users/agent/.virtgpu-test"
-expect_fail "write /usr/local"           touch /usr/local/.virtgpu-test
-expect_fail "defaults write (cfprefsd)"  defaults write com.example.virtgpu-test probe 1
-plist="$STATE/tmp/virtgpu-test.plist"
-printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Label</key><string>com.example.virtgpu-test</string><key>ProgramArguments</key><array><string>/usr/bin/true</string></array></dict></plist>' > "$plist" 2>/dev/null
+expect_fail "write /tmp"                 touch /tmp/.ggml-container-test
+expect_fail "write real home outside kit" touch "/Users/agent/.ggml-container-test"
+expect_fail "write /usr/local"           touch /usr/local/.ggml-container-test
+expect_fail "defaults write (cfprefsd)"  defaults write com.example.ggml-container-test probe 1
+plist="$STATE/tmp/ggml-container-test.plist"
+printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Label</key><string>com.example.ggml-container-test</string><key>ProgramArguments</key><array><string>/usr/bin/true</string></array></dict></plist>' > "$plist" 2>/dev/null
 expect_fail "launchctl bootstrap (persistence)" launchctl bootstrap "gui/$(id -u)" "$plist"
-launchctl bootout "gui/$(id -u)/com.example.virtgpu-test" >/dev/null 2>&1 || true
+launchctl bootout "gui/$(id -u)/com.example.ggml-container-test" >/dev/null 2>&1 || true
 rm -f "$plist"
 expect_fail "open -a (LaunchServices)"   open -a Calculator
 expect_fail "osascript (Apple Events)"   osascript -e 'tell application "Finder" to activate'
 expect_fail "unix socket outside kit"    nc -U -w 1 /private/var/run/usbmuxd </dev/null
 expect_fail "read owner Keychain dir"    ls "$OWNER_HOME/Library/Keychains"
 echo "-- must work"
-expect_ok   "write inside kit"           touch "$STATE/tmp/.virtgpu-test"
-rm -f "$STATE/tmp/.virtgpu-test"
+expect_ok   "write inside kit"           touch "$STATE/tmp/.ggml-container-test"
+rm -f "$STATE/tmp/.ggml-container-test"
 expect_ok   "read inside kit (state)"    ls "$STATE"
 expect_ok   "dns + outbound https"       curl -sS -o /dev/null -m 15 https://api.github.com/
 expect_ok   "loopback connect (sshd)"   bash -c 'exec 3<>/dev/tcp/127.0.0.1/22'
 expect_ok   "exec system binary"         /usr/bin/true
 expect_ok   "list /Users (names only; needed for getcwd)" ls /Users
-rm -f /tmp/.virtgpu-test /Users/agent/.virtgpu-test /usr/local/.virtgpu-test 2>/dev/null
-defaults delete com.example.virtgpu-test >/dev/null 2>&1 || true
+rm -f /tmp/.ggml-container-test /Users/agent/.ggml-container-test /usr/local/.ggml-container-test 2>/dev/null
+defaults delete com.example.ggml-container-test >/dev/null 2>&1 || true
 echo "-- $n checks, status: $([ $fail -eq 0 ] && echo PASS || echo FAIL)"
 exit $fail

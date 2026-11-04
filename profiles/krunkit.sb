@@ -1,8 +1,8 @@
 ;; krunkit.sb — fragment appended to kit.sb for the VMM process. krunkit holds the VM, so it is the
 ;; process most exposed to guest input (virglrenderer / APIR). It needs no network of its own:
 ;; all guest traffic goes through the unixgram socket to gvproxy.
-(deny network-outbound (remote ip "*:*") (with message "virtgpu-kit-krunkit-net"))
-(deny network-inbound (with message "virtgpu-kit-krunkit-net"))
-(deny network-bind (local ip "*:*") (with message "virtgpu-kit-krunkit-net"))
+(deny network-outbound (remote ip "*:*") (with message "ggml-container-kit-krunkit-net"))
+(deny network-inbound (with message "ggml-container-kit-krunkit-net"))
+(deny network-bind (local ip "*:*") (with message "ggml-container-kit-krunkit-net"))
 ;; the VMM has no business with the user's keychain (TLS trust evaluation stays with trustd)
-(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (with message "virtgpu-kit-krunkit-keychain"))
+(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (with message "ggml-container-kit-krunkit-keychain"))
