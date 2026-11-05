@@ -14,10 +14,12 @@ state directory.
 - Memory: the VM takes 8 GiB; the model and its KV cache sit on the GPU side, in the Mac's unified
   memory, next to it. As a guide, Gemma 3 4B (Q4_K_M, 2.5 GB) runs on a 16 GB Mac and Gemma 3 27B
   (Q8_0, 28.7 GB) on a 64 GB Mac. Metal lets the GPU use only part of the memory: `--entrypoint
-  llama-bench ... --list-devices` prints how much (53 GB on a 64 GB Mac). krunkit (the VM launcher)
-  also caps VM memory plus GPU shared memory at 64 GiB in total, so with the default 8 GiB the
-  model can be at most about 50 GB, whatever the Mac's memory (not measured yet; 28.7 GB is the
-  largest tried). Why, and how the cap can be lifted: [64GIB-LIMIT.md](64GIB-LIMIT.md).
+  llama-bench ... --list-devices` prints how much (53 GB on a 64 GB Mac). Upstream krunkit
+  caps VM memory plus GPU shared memory at 64 GiB in total; the kit's krunkit lifts that cap on
+  Macs whose Hypervisor.framework supports a 40-bit guest address space (macOS 15 or later; not
+  the base M1), so the GPU side can use the Mac's memory up to Metal's limit. Checked on a 64 GB
+  Mac; models larger than 64 GB are untested (no hardware). Details:
+  [64GIB-LIMIT.md](64GIB-LIMIT.md).
 - Disk: about 1.1 GB for the installation (including the 1 GB Fedora CoreOS image), plus the VM
   disk: a sparse file of at most 60 GiB that grows as the VM writes (images, volumes, models
   fetched inside containers). Deleting files inside the VM may not give the space back;

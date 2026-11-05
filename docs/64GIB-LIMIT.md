@@ -54,13 +54,24 @@ The kit builds krunkit from source and applies `ci/patches/krunkit/` (`ci/build-
 same call libkrun uses: with 40 bits or more the guest address space is 1 TiB (minus libkrun's 2 GiB
 start and rounding), so the GPU window becomes the Mac's physical memory, as before krunkit #19;
 with anything else (macOS 13/14, base M1) the 36-bit limit stays exactly as it was. RAM may then
-also go above 60 GiB. To be offered upstream once verified on hardware.
+also go above 60 GiB. Verified on hardware (below); to be offered upstream.
 
 ## Measured on the owner's Mac
 
 Mac mini, M4 Pro, 64 GiB, macOS 26.7.1: `sysctl kern.hv.ipa_size_4k` = `1099511627776` (2^40).
-The largest model run so far is Gemma 3 27B Q8_0 (28.7 GB) with the default 8 GiB VM: it is within
-the cap.
+
+With the patch (release v0.0.4-dev.1, 2026-11-05) and the default 8 GiB of RAM, the guest kernel
+reports the GPU window as
+
+```
+[drm] Host memory window: 0x280000000 +0x1000000000
+```
+
+that is, from 10 GiB, 64 GiB long (the Mac's physical memory; the unpatched krunkit gave about
+53 GiB), ending at 74 GiB, past the 36-bit limit. The VM boots, and Gemma 3 27B Q8_0 (28.7 GB,
+`-ngl 99 -c 8192`) loads in about 16 seconds from the VM disk and generates at 8.2 t/s, the same
+as with the unpatched krunkit. So libkrun's 40-bit path, EDK2 and the guest kernel handle a GPU
+window above 64 GiB as they are.
 
 Metal is the other limit: the GPU may use only part of the Mac's memory
 (`recommendedMaxWorkingSetSize`; 53 GB on this 64 GiB Mac, shown by `llama-bench --list-devices`).
@@ -68,10 +79,8 @@ On a 64 GiB Mac that is below the cap anyway; lifting the cap matters on Macs wi
 
 ## Open questions
 
-- Whether EDK2 and the guest kernel (FCOS) handle a GPU window above 64 GiB without changes.
-  Checkable on a 64 GiB Mac: with the patch, the window is sized to the physical memory (64 GiB),
-  so with the default 8 GiB of RAM the window ends at 74 GiB and libkrun takes the 40-bit path.
-  With the 36-bit IPA the same layout fails to start (`HV_BAD_ARGUMENT`), so a VM that boots and
-  runs a model proves the path.
+- ~~Whether EDK2 and the guest kernel (FCOS) handle a GPU window above 64 GiB without changes.~~
+  Yes, measured above: with the 36-bit IPA the same layout would fail to start
+  (`HV_BAD_ARGUMENT`), so a VM that boots with the window ending at 74 GiB proves the path.
 - Whether a model larger than 64 GiB hits other limits on a large Mac: Metal's maximum buffer
   size per allocation, or how much `hv_vm_map` maps at once. This needs a Mac with 96 GiB or more.
