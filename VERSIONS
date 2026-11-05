@@ -58,10 +58,11 @@ GUEST_BASE_IMAGE="quay.io/fedora/fedora:43"
 GUEST_IMAGE_NAME="localhost/llama-cpp-virtgpu"
 GUEST_IMAGE_TAG="${GUEST_IMAGE_NAME}:${LLAMA_CPP_COMMIT:0:8}"
 
-# ---- machine sizing (libkrun: guest RAM + GPU shared memory <= 64 GiB in total) -----------
-MACHINE_CPUS="${MACHINE_CPUS:-4}"
-MACHINE_MEMORY_MIB="${MACHINE_MEMORY_MIB:-8192}"
-MACHINE_DISK_GIB="${MACHINE_DISK_GIB:-60}"
+# ---- machine sizing defaults (krunkit caps guest RAM + GPU shared memory at 64 GiB) --------
+# Overridden at run time with GGML_CONTAINER_CPUS / _MEMORY_MIB / _DISK_GIB (see docs/README.md).
+MACHINE_CPUS="4"
+MACHINE_MEMORY_MIB="8192"
+MACHINE_DISK_GIB="60"
 
 # ---- record of what actually worked (2026-11-03, release v0.0.1-dev.1) -----------------------
 # macOS 26.7.1 (25G241) on Mac16,11 (M4 Pro, 64 GiB); Xcode 26.6 on the macos-26 runner.

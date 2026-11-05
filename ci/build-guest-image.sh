@@ -4,6 +4,8 @@
 source "$(dirname "$0")/common.sh"
 command -v podman >/dev/null || die "podman missing"
 [[ "$(uname -m)" == "aarch64" ]] || die "guest image must be built on arm64"
+example="$ROOT/examples/llama-chat/compose.yaml"
+grep -qF ":-$GUEST_IMAGE_TAG}" "$example" || die "$example: default image is not $GUEST_IMAGE_TAG"
 install -d "$OUT"
 podman build \
   --file "$ROOT/guest/Containerfile" \

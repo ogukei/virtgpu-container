@@ -14,6 +14,7 @@ Cargo.toml, src/    the ggml-container CLI (Rust, single binary)
   src/kit/            shared: state layout, pid tokens, Seatbelt profiles, pins, ssh, HTTP over unix
 profiles/           Seatbelt profiles (kit.sb + per-unit fragments, cli.sb) and acceptance tests
 guest/Containerfile guest container image (built in CI)
+examples/           docker compose examples (llama-chat: Gemma 3 4B chat server)
 ci/                 build scripts run by GitHub Actions
 .github/workflows/  build.yml
 docs/               user docs; README.scaffold.md is the original scaffold README (history)

@@ -1,0 +1,45 @@
+# llama.cpp chat server (llama-server: Web UI + OpenAI-compatible API) on the Apple GPU via ggml-container.
+#
+#   ggml-container up
+#   export DOCKER_HOST="$(ggml-container socket)"
+#   docker compose up -d          # first start downloads the model (~2.5 GB) into the llama-cache volume
+#   docker compose logs -f        # wait for "listening on http://0.0.0.0:8080" (the UI says
+#                                 # "Server unavailable" until then)
+#   open http://127.0.0.1:8080    # chat in the browser
+#
+# API: curl http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' \
+#        -d '{"messages":[{"role":"user","content":"こんにちは"}]}'
+#
+# Memory: Gemma 3 4B (Q4_K_M, ~2.5 GB) plus its KV cache sit in the Mac's unified memory on the GPU
+# side, next to the VM's fixed 8 GiB; an Apple Silicon Mac with 16 GB or more is enough.
+# The image tag must match the kit's pins (`ggml-container status`); CI checks this default.
+# The GPU (/dev/dri) is given to every container by the VM's podman, so no `devices:` here.
+# Other port: LLAMA_PORT=<port> docker compose up -d (default 8080)
+# Other model: LLAMA_HF_REPO=<hf repo>[:<quant>] docker compose up -d
+# Large models (e.g. Gemma 3 27B Q8_0, 28.7 GB): keep the .gguf on the Mac, `ggml-container up
+#   --share ~/gguf`, replace `-hf <repo>` with `-m /gguf/<file>.gguf` and add the volume
+#   "/mnt/gguf:/gguf:ro" (a VM path, not a Mac path). See examples/README.md.
+services:
+  llama:
+    image: ${GGML_CONTAINER_IMAGE:-localhost/llama-cpp-virtgpu:3f8af15a}
+    pull_policy: never            # loaded into the VM by `ggml-container up`, not on any registry
+    command:
+      - -hf
+      - ${LLAMA_HF_REPO:-ggml-org/gemma-3-4b-it-GGUF}
+      - --no-mmproj               # text chat only
+      - -ngl
+      - "99"
+      - -c
+      - "8192"
+    environment:
+      LLAMA_CACHE: /cache
+    volumes:
+      - llama-cache:/cache
+    ports:
+      # no host IP here: ggml-container publishes it on the Mac's 127.0.0.1 itself; "127.0.0.1:..."
+      # would bind inside the VM only and the forwarder could not reach it.
+      - "${LLAMA_PORT:-8080}:8080"
+    restart: unless-stopped
+
+volumes:
+  llama-cache:

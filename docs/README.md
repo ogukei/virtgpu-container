@@ -5,8 +5,39 @@ forwarded over virtio-gpu to the host, where `libggml-virtgpu-backend` → `libg
 the Apple GPU. Your own `docker` or `podman` CLI talks to the VM through a Docker-compatible API
 socket. Docker Desktop keeps working alongside: the kit is a second engine, the one with the GPU.
 
-Requirements: Apple Silicon Mac, macOS 26, a `docker` (Docker Desktop) or `podman` CLI. Nothing is
-installed on the host; the kit is a relocatable directory, and it only writes to its state directory.
+Nothing is installed on the host; the kit is a relocatable directory, and it only writes to its
+state directory.
+
+## Requirements
+
+- Apple Silicon Mac, macOS 26 or later, and a `docker` (Docker Desktop) or `podman` CLI.
+- Memory: the VM takes 8 GiB; the model and its KV cache sit on the GPU side, in the Mac's unified
+  memory, next to it. As a guide, Gemma 3 4B (Q4_K_M, 2.5 GB) runs on a 16 GB Mac and Gemma 3 27B
+  (Q8_0, 28.7 GB) on a 64 GB Mac. Metal lets the GPU use only part of the memory: `--entrypoint
+  llama-bench ... --list-devices` prints how much (53 GB on a 64 GB Mac). krunkit (the VM launcher)
+  also caps VM memory plus GPU shared memory at 64 GiB in total, so with the default 8 GiB the
+  model can be at most about 50 GB, whatever the Mac's memory (not measured yet; 28.7 GB is the
+  largest tried). Why, and how the cap can be lifted: [64GIB-LIMIT.md](64GIB-LIMIT.md).
+- Disk: about 1.1 GB for the installation (including the 1 GB Fedora CoreOS image), plus the VM
+  disk: a sparse file of at most 60 GiB that grows as the VM writes (images, volumes, models
+  fetched inside containers). Deleting files inside the VM may not give the space back;
+  `ggml-container reset` does. Models shared with `--share` stay on the Mac's
+  disk and use no VM disk.
+
+### VM size
+
+Set at `ggml-container up` (not saved: the next `up` without them uses the defaults again).
+
+| variable | default | |
+|----------|---------|---|
+| `GGML_CONTAINER_MEMORY_MIB` | 8192 | VM memory; more leaves less of the 64 GiB cap for the GPU |
+| `GGML_CONTAINER_CPUS` | 4 | VM CPUs |
+| `GGML_CONTAINER_DISK_GIB` | 60 | VM disk size; only when the disk is created (first `up` after `reset`) |
+
+```sh
+ggml-container down
+GGML_CONTAINER_MEMORY_MIB=16384 ggml-container up
+```
 
 ## Quickstart
 
@@ -19,6 +50,17 @@ curl http://127.0.0.1:8080/health             # published ports appear on the Ma
 ggml-container down                                # clean guest power-off
 ```
 
+- A ready-made chat server (Gemma 3 4B, web UI + OpenAI-compatible API): [examples/](../examples/README.md).
+- Large models (e.g. Gemma 3 27B Q8_0, 28.7 GB): keep them in a directory on the Mac and share it,
+  rather than downloading them into the VM with `-hf`. They survive `ggml-container reset`, use no
+  VM disk, and other tools on the Mac can use the same files:
+
+  ```sh
+  hf download ggml-org/gemma-3-27b-it-GGUF gemma-3-27b-it-Q8_0.gguf --local-dir ~/gguf
+  ggml-container up --share ~/gguf            # read-only at /mnt/gguf in the VM
+  docker run --rm -p 8080:8080 -v /mnt/gguf:/models:ro \
+    localhost/llama-cpp-virtgpu:<commit> -m /models/gemma-3-27b-it-Q8_0.gguf -ngl 99 -c 8192
+  ```
 - Every container in this VM gets the GPU device (`/dev/dri`) by default: the VM's podman is
   configured with `devices = ["/dev/dri"]`, so no `--device` flag is needed.
 - Models: share a directory read-only with `ggml-container up --share ~/my-models` (visible at
@@ -38,7 +80,7 @@ ggml-container down                                # clean guest power-off
 ## Connecting your CLI
 
 `ggml-container socket` prints the Docker-compatible API socket of the VM, a unix socket under the kit's
-state directory (`~/Library/Application Support/ggml-container/machine/podman.sock` for a normal user).
+state directory (`~/Library/Application Support/ggml-container/run/podman.sock` for a normal user).
 Use it as you prefer:
 
 ```sh

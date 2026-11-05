@@ -1,4 +1,5 @@
-//! Pins from VERSIONS, embedded at build time (build.rs). VM sizing can be overridden at run time.
+//! Pins from VERSIONS, embedded at build time (build.rs). VM sizing can be overridden at run time
+//! with GGML_CONTAINER_CPUS / GGML_CONTAINER_MEMORY_MIB / GGML_CONTAINER_DISK_GIB.
 
 include!(concat!(env!("OUT_DIR"), "/pins.rs"));
 
@@ -10,15 +11,15 @@ fn env_or(name: &str, default: u64) -> u64 {
 }
 
 pub fn machine_cpus() -> u64 {
-    env_or("MACHINE_CPUS", MACHINE_CPUS)
+    env_or("GGML_CONTAINER_CPUS", MACHINE_CPUS)
 }
 
 pub fn machine_memory_mib() -> u64 {
-    env_or("MACHINE_MEMORY_MIB", MACHINE_MEMORY_MIB)
+    env_or("GGML_CONTAINER_MEMORY_MIB", MACHINE_MEMORY_MIB)
 }
 
 pub fn machine_disk_gib() -> u64 {
-    env_or("MACHINE_DISK_GIB", MACHINE_DISK_GIB)
+    env_or("GGML_CONTAINER_DISK_GIB", MACHINE_DISK_GIB)
 }
 
 /// First 8 characters (commit hashes in `status`).
