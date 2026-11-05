@@ -1,8 +1,10 @@
 # GitHub Actions are pinned by commit SHA in .github/workflows/*.yml; Dependabot moves the SHA
 # and the version comment together. Rust crates: Cargo.lock. Pins in VERSIONS are handled by the
 # pins workflow.
-# No workflow runs on these PRs (build.yml runs on tags and manual dispatch only); review and
-# merge them by hand, and they ship with the next release.
+# One PR per ecosystem per run: every update (major, minor, patch) goes into the ecosystem's group,
+# and security updates into a group of their own. No workflow runs on these PRs (build.yml runs on
+# tags and manual dispatch only); review and merge them by hand (a major may need code changes),
+# and they ship with the next release.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -13,8 +15,11 @@ updates:
     cooldown:
       default-days: 7               # leave new upstream releases alone for a week
     groups:
-      actions-minor-patch:          # one PR for every minor / patch update; majors get their own
-        update-types: [minor, patch]
+      actions:
+        patterns: ["*"]
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: cargo
     directory: /
@@ -24,5 +29,8 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      crates-minor-patch:
-        update-types: [minor, patch]
+      crates:
+        patterns: ["*"]
+      crates-security:
+        applies-to: security-updates
+        patterns: ["*"]
