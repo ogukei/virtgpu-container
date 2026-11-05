@@ -22,7 +22,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
       - name: Build inputs from Homebrew (never used at runtime)
         run: |
@@ -41,7 +41,7 @@ jobs:
       # restore/save are split so that partial progress is cached even when a later step fails
       - name: Restore build caches
         id: cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -67,7 +67,7 @@ jobs:
           ci/fetch-gvproxy.sh
           ci/assemble-bundle.sh
       - name: Upload bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: bundle-macos-arm64
           path: .work/out/
@@ -75,7 +75,7 @@ jobs:
 
       - name: Save build caches
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -89,7 +89,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
       - name: Tools
         run: |
           command -v podman || (sudo apt-get update && sudo apt-get install -y podman)
@@ -98,7 +98,7 @@ jobs:
         run: ci/fetch-fcos.sh
       - name: Build guest image (OCI archive)
         run: ci/build-guest-image.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: guest-image-arm64
           path: |
@@ -114,10 +114,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
           path: dist
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           path: src
       - name: Render the Homebrew formula
