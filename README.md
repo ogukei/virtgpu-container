@@ -15,8 +15,9 @@ Cargo.toml, src/    the ggml-container CLI (Rust, single binary)
 profiles/           Seatbelt profiles (kit.sb + per-unit fragments, cli.sb) and acceptance tests
 guest/Containerfile guest container image (built in CI)
 examples/           docker compose examples (llama-chat: Gemma 3 4B chat server)
-ci/                 build scripts run by GitHub Actions
-.github/workflows/  build.yml
+ci/                 build scripts run by GitHub Actions; scan-pins.sh + pins-publish.sh (pins workflow)
+.github/workflows/  build.yml (tags, manual), pins.yml (upstream pins, every other week)
+.github/dependabot.yml  Actions (pinned by SHA) and Cargo crates
 docs/               user docs; README.scaffold.md is the original scaffold README (history)
 scaffold/           original scaffold tarball and README (unchanged)
 ```
@@ -24,5 +25,12 @@ scaffold/           original scaffold tarball and README (unchanged)
 Development: `cargo test`, `cargo clippy --all-targets -- -D warnings` and the same with
 `--target aarch64-apple-darwin` (checks the macOS-only code without linking). `unsafe` is forbidden
 and `unwrap` / `expect` / indexing / `panic!` are denied crate-wide.
+
+Keeping up with upstream: every other week the pins workflow proposes minor / patch updates of
+`VERSIONS` (released at least 7 days ago, hashes recomputed) in one PR and lists everything else
+(majors, llama.cpp, virglrenderer, new Fedora) in one issue; Dependabot does the same for Actions
+and crates. Nothing is built on those PRs: review, merge, then tag a release. For an urgent fix,
+run the workflow by hand with `urgent` set to the component(s). The workflow needs "Allow GitHub
+Actions to create and approve pull requests" (Settings > Actions > General).
 
 Design and decision history live outside this repo (workspace `agent/tasks/ggml-container/design/`).

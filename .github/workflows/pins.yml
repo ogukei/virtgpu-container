@@ -1,0 +1,40 @@
+name: pins
+
+# Every other week (the 1st and the 15th), look up the upstream release of every pin in VERSIONS:
+# minor / patch updates at least 7 days old go into one PR (pins/update), everything else into one
+# issue. Nothing is built here, and the GITHUB_TOKEN-made PR starts no workflow: build.yml runs
+# only when the owner tags a release (or starts it by hand). Crates and Actions: Dependabot.
+on:
+  schedule:
+    - cron: "0 4 1,15 * *"
+  workflow_dispatch:
+    inputs:
+      urgent:
+        description: "Take these without the 7-day wait (space-separated: fcos gvproxy libkrun krunkit moltenvk libepoxy)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write        # push the pins/update branch
+  pull-requests: write   # open / refresh / close the PR
+  issues: write          # the manual-decision issue
+
+concurrency:
+  group: pins
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - name: Scan upstream releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URGENT: ${{ inputs.urgent }}
+        run: ci/scan-pins.sh
+      - name: Open or refresh the PR and the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URGENT: ${{ inputs.urgent }}
+        run: ci/pins-publish.sh
