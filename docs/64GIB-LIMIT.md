@@ -45,8 +45,16 @@ lifted. Investigated 2026-11-05 against the pinned libkrun v1.19.7 and krunkit v
 5. krunkit has no matching issue or PR yet (searched 2026-11-05). QEMU's HVF backend made the same
    change in late 2024 ("hvf: arm: Support creating VMs with 64+GB of RAM on macOS 15+").
 
-So the remaining limit is krunkit's cap from step 2. The kit builds krunkit from source
-(`ci/build-krunkit.sh`), so it can lift the cap with a patch.
+So the remaining limit is krunkit's cap from step 2.
+
+## The kit's patch
+
+The kit builds krunkit from source and applies `ci/patches/krunkit/` (`ci/build-krunkit.sh`).
+`0001-size-ram-vram-to-max-ipa.patch` takes the limit from `hv_vm_config_get_max_ipa_size`, the
+same call libkrun uses: with 40 bits or more the guest address space is 1 TiB (minus libkrun's 2 GiB
+start and rounding), so the GPU window becomes the Mac's physical memory, as before krunkit #19;
+with anything else (macOS 13/14, base M1) the 36-bit limit stays exactly as it was. RAM may then
+also go above 60 GiB. To be offered upstream once verified on hardware.
 
 ## Measured on the owner's Mac
 
@@ -61,7 +69,9 @@ On a 64 GiB Mac that is below the cap anyway; lifting the cap matters on Macs wi
 ## Open questions
 
 - Whether EDK2 and the guest kernel (FCOS) handle a GPU window above 64 GiB without changes.
-  Checkable on a 64 GiB Mac: with the cap lifted, the window is sized to the physical memory, so
-  RAM + window cross 64 GiB and libkrun takes the 40-bit path.
+  Checkable on a 64 GiB Mac: with the patch, the window is sized to the physical memory (64 GiB),
+  so with the default 8 GiB of RAM the window ends at 74 GiB and libkrun takes the 40-bit path.
+  With the 36-bit IPA the same layout fails to start (`HV_BAD_ARGUMENT`), so a VM that boots and
+  runs a model proves the path.
 - Whether a model larger than 64 GiB hits other limits on a large Mac: Metal's maximum buffer
   size per allocation, or how much `hv_vm_map` maps at once. This needs a Mac with 96 GiB or more.

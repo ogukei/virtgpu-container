@@ -1,0 +1,79 @@
+From c1ec386467464324e439603ed363b7ea936b0893 Mon Sep 17 00:00:00 2001
+From: ggml-container <noreply@github.com>
+Date: Thu, 5 Nov 2026 09:32:10 +0900
+Subject: [PATCH] Size RAM + VRAM to the host's maximum guest address space
+
+krunkit limits RAM + VRAM to 62 GiB (krunkit#19) because libkrun used
+Hypervisor.framework's default 36-bit IPA. libkrun now creates the VM
+with the host's largest IPA once the guest layout goes beyond 64 GiB
+(libkrun#765, in v1.19.7), so take the limit from
+hv_vm_config_get_max_ipa_size: 40 bits or more lifts the cap (macOS 15
+or later), anything else keeps the 36-bit limit as before.
+---
+ src/context.rs | 32 +++++++++++++++++++++++++++-----
+ 1 file changed, 27 insertions(+), 5 deletions(-)
+
+diff --git a/src/context.rs b/src/context.rs
+index eed1a6e..639511d 100644
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -34,6 +34,26 @@ extern "C" {
+     fn krun_start_enter(ctx_id: u32) -> i32;
+ }
+ 
++#[link(name = "Hypervisor", kind = "framework")]
++extern "C" {
++    fn hv_vm_config_get_max_ipa_size(ipa_bit_length: *mut u32) -> i32;
++}
++
++/// The guest physical address space for RAM + VRAM, in MiB: the IPA size minus 2 GiB (libkrun's
++/// RAM start address plus rounding). libkrun creates the VM with the largest IPA the host supports
++/// once the guest's layout goes beyond 64 GiB (libkrun#765), which needs a 40-bit IPA (macOS 15 or
++/// later; not the base M1). Otherwise the 36-bit default applies: 64 GiB.
++fn guest_address_limit_mib() -> u64 {
++    let mut bits: u32 = 0;
++    let ret = unsafe { hv_vm_config_get_max_ipa_size(&mut bits) };
++    let bits = if ret == 0 && (40..=48).contains(&bits) {
++        bits
++    } else {
++        36
++    };
++    (1u64 << (bits - 20)) - 2048
++}
++
+ const VIRGLRENDERER_VENUS: u32 = 1 << 6;
+ const VIRGLRENDERER_NO_VIRGL: u32 = 1 << 7;
+ 
+@@ -157,12 +177,14 @@ impl TryFrom<Args> for KrunContext {
+             return Err(anyhow!("vcpus must be a minimum of 1 (0 is invalid)"));
+         }
+ 
++        let limit_mib = guest_address_limit_mib();
+         if args.memory == 0 {
+             return Err(anyhow!("zero MiB RAM inputted (invalid)"));
+-        } else if args.memory > 61440 {
+-            // Limit RAM to 60 GiB of the 62 GiB upper bound to leave room for VRAM.
++        } else if args.memory as u64 > limit_mib - 2048 {
++            // Leave at least 2 GiB of the address space for VRAM.
+             return Err(anyhow!(
+-                "requested RAM larger than upper limit of 61440 MiB"
++                "requested RAM larger than upper limit of {} MiB",
++                limit_mib - 2048
+             ));
+         }
+ 
+@@ -173,9 +195,9 @@ impl TryFrom<Args> for KrunContext {
+         // Temporarily enable GPU by default
+         let virgl_flags = VIRGLRENDERER_VENUS | VIRGLRENDERER_NO_VIRGL;
+         let sys = sysinfo::System::new_all();
+-        // Limit RAM + VRAM to 64 GB (36 bit IPA address limit) minus 2 GB (start address plus rounding).
++        // Limit RAM + VRAM to the guest address space (64 GiB with a 36-bit IPA, 1 TiB with 40 bits).
+         let rounded_mem = ((args.memory as u64) / 1024 + 1) * 1024;
+-        let vram = std::cmp::min((63488 - rounded_mem) * 1024 * 1024, sys.total_memory());
++        let vram = std::cmp::min((limit_mib - rounded_mem) * 1024 * 1024, sys.total_memory());
+         if unsafe { krun_set_gpu_options2(id, virgl_flags, vram) } < 0 {
+             return Err(anyhow!("unable to set krun vCPU/RAM configuration"));
+         }
+-- 
+2.53.0
+

@@ -24,7 +24,7 @@ VIRGL_COMMIT="40a802c0c629496cea05e8eb4d4aceff9a1fa58f"   # branch head, 2026-02
 LIBKRUN_REPO="https://github.com/containers/libkrun.git"
 LIBKRUN_TAG="v1.19.7"          # fixes issue #689 (unixgram socket path > 104 bytes); 2026-10-21
 KRUNKIT_REPO="https://github.com/containers/krunkit.git"
-KRUNKIT_TAG="v1.3.2"           # 2026-07-03; carries edk2/KRUN_EFI.silent.fd since ee24161
+KRUNKIT_TAG="v1.3.2"           # 2026-07-03; carries edk2/KRUN_EFI.silent.fd since ee24161; + ci/patches/krunkit
 # EDK2 firmware blob shipped in the krunkit repo (origin: libkrun v1.19.0 edk2/Sources.txt,
 # slp/edk2 13e8adac, BSD-2-Clause-Patent). Empty = record on first build, then pin.
 EDK2_FD_SHA256="9ba725c245f634c86d9cc0850ddcb60b7efe05c6abb53f7ebabf9cd0b070d3de"   # observed in CI 2026-11-03 (krunkit v1.3.2)
