@@ -2,8 +2,12 @@ name: pins
 
 # Every other week (the 1st and the 15th), look up the upstream release of every pin in VERSIONS:
 # minor / patch updates at least 7 days old go into one PR (pins/update), everything else into one
-# issue. Nothing is built here, and the GITHUB_TOKEN-made PR starts no workflow: build.yml runs
-# only when the owner tags a release (or starts it by hand). Crates and Actions: Dependabot.
+# issue. Nothing is built here, and no workflow runs on that PR: build.yml runs only when the owner
+# tags a release (or starts it by hand). Crates and Actions: Dependabot.
+#
+# The organisation does not let GITHUB_TOKEN open pull requests, so pushing the branch and
+# writing the PR and the issue use the PINS_TOKEN secret: a fine-grained PAT for this repository
+# only, with Contents, Pull requests and Issues read/write.
 on:
   schedule:
     - cron: "0 4 1,15 * *"
@@ -15,9 +19,7 @@ on:
         default: ""
 
 permissions:
-  contents: write        # push the pins/update branch
-  pull-requests: write   # open / refresh / close the PR
-  issues: write          # the manual-decision issue
+  contents: read         # GITHUB_TOKEN only checks out and queries; writes go through PINS_TOKEN
 
 concurrency:
   group: pins
@@ -27,7 +29,14 @@ jobs:
   scan:
     runs-on: ubuntu-24.04
     steps:
+      - name: PINS_TOKEN is set
+        env:
+          PINS_TOKEN: ${{ secrets.PINS_TOKEN }}
+        run: |
+          [ -n "$PINS_TOKEN" ] || { echo "::error::secret PINS_TOKEN is missing (see the top of pins.yml)"; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          token: ${{ secrets.PINS_TOKEN }}   # the force-push of pins/update
       - name: Scan upstream releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -35,6 +44,6 @@ jobs:
         run: ci/scan-pins.sh
       - name: Open or refresh the PR and the issue
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.PINS_TOKEN }}
           URGENT: ${{ inputs.urgent }}
         run: ci/pins-publish.sh

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# LINUX (pins workflow), after ci/scan-pins.sh. Publishes its result with the workflow's own
-# GITHUB_TOKEN, which starts no other workflow: nothing is built until the owner merges the PR and
-# tags a release.
+# LINUX (pins workflow), after ci/scan-pins.sh. Publishes its result with GH_TOKEN (the PINS_TOKEN
+# PAT; the git remote carries the same token from actions/checkout). No workflow runs on the PR:
+# nothing is built until the owner merges it and tags a release.
 #   - automatic updates: one PR from the branch pins/update, rebuilt from main on every run
 #     (force-pushed), so an open PR always shows the current state; closed when nothing is due
 #   - manual decisions: one issue, its body replaced on every run; closed when the list is empty

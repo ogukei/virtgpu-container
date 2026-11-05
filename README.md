@@ -30,7 +30,8 @@ Keeping up with upstream: every other week the pins workflow proposes minor / pa
 `VERSIONS` (released at least 7 days ago, hashes recomputed) in one PR and lists everything else
 (majors, llama.cpp, virglrenderer, new Fedora) in one issue; Dependabot does the same for Actions
 and crates. Nothing is built on those PRs: review, merge, then tag a release. For an urgent fix,
-run the workflow by hand with `urgent` set to the component(s). The workflow needs "Allow GitHub
-Actions to create and approve pull requests" (Settings > Actions > General).
+run the workflow by hand with `urgent` set to the component(s). The workflow needs the secret
+`PINS_TOKEN`: a fine-grained PAT for this repository only, with Contents, Pull requests and Issues
+read/write (GITHUB_TOKEN may not open pull requests in this organisation).
 
 Design and decision history live outside this repo (workspace `agent/tasks/ggml-container/design/`).
