@@ -1,4 +1,4 @@
-;; kit.sb — base Seatbelt profile for the processes `ggml-container` starts (gvproxy, krunkit, and the
+;; kit.sb — base Seatbelt profile for the processes `virtgpu-container` starts (gvproxy, krunkit, and the
 ;; CLI's own Ignition server and port forwarder). Deny-default allowlist, narrower than dev.sb and
 ;; nested inside it on the development Mac. Each unit gets this profile plus its fragment
 ;; (gvproxy.sb, krunkit.sb, helper.sb, forwarder.sb).
@@ -12,22 +12,22 @@
 ;; The CLI appends to this file at start time: the directory entries on the way to STATE and
 ;; BUNDLE (names only), the per-process fragment, and read-only shares for krunkit.
 ;;
-;; Derivation: log stream --predicate 'eventMessage CONTAINS "ggml-container-kit"' --style compact
+;; Derivation: log stream --predicate 'eventMessage CONTAINS "virtgpu-container-kit"' --style compact
 ;; mach-lookup / iokit-open are enumerated; add names from the violation log, never a wildcard.
 
 (version 1)
-(deny default (with message "ggml-container-kit"))
+(deny default (with message "virtgpu-container-kit"))
 
 ;; ---- processes ---------------------------------------------------------------------------
-;; the bundle (ggml-container --inner, then gvproxy / krunkit / ggml-container --daemon) and the nesting
+;; the bundle (virtgpu-container --inner, then gvproxy / krunkit / virtgpu-container --daemon) and the nesting
 ;; check every unit makes before it runs (sandbox-exec ... /usr/bin/true must fail with EPERM)
 (allow process-exec* (subpath (param "BUNDLE")) (literal "/usr/bin/sandbox-exec") (literal "/usr/bin/true"))
 ;; setuid binaries: the sandbox survives a uid change, but a user with a cached sudo timestamp
 ;; must not be able to lend root to a kit process. process-exec (specific) beats process-exec*.
-(deny process-exec (literal "/usr/bin/sudo") (literal "/usr/bin/su") (literal "/usr/bin/login") (with message "ggml-container-kit-setuid"))
+(deny process-exec (literal "/usr/bin/sudo") (literal "/usr/bin/su") (literal "/usr/bin/login") (with message "virtgpu-container-kit-setuid"))
 (allow process-fork)
 (allow process-info* (target same-sandbox))
-; signal: every sandbox-exec invocation is a separate sandbox instance, so `ggml-container down` from a
+; signal: every sandbox-exec invocation is a separate sandbox instance, so `virtgpu-container down` from a
 ; later session must be able to stop krunkit / gvproxy started by an earlier one. POSIX still
 ; limits signals to the same uid. (Measured: (target same-sandbox) -> deny signal pgrp.)
 (allow signal)
@@ -100,7 +100,7 @@
   (subpath "/dev")
 )
 ;; raw disks: never (permissions normally forbid it anyway)
-(deny file-read* (regex #"^/dev/r?disk[0-9]") (with message "ggml-container-kit-rawdisk"))
+(deny file-read* (regex #"^/dev/r?disk[0-9]") (with message "virtgpu-container-kit-rawdisk"))
 (allow file-map-executable
   (subpath "/System")
   (subpath "/usr/lib")
@@ -109,15 +109,15 @@
   (subpath "/System/Cryptexes")
   (subpath (param "BUNDLE"))
 )
-(deny file-read* (subpath "/Users") (with message "ggml-container-kit-home"))
-(deny file-read-metadata (subpath "/Users") (with message "ggml-container-kit-home"))
+(deny file-read* (subpath "/Users") (with message "virtgpu-container-kit-home"))
+(deny file-read-metadata (subpath "/Users") (with message "virtgpu-container-kit-home"))
 ;; precedence: a rule on a specific operation (file-read-metadata) beats a rule on the general
 ;; file-read* regardless of order; same-operation rules: last match wins. Re-allow on both names.
 (allow file-read* (subpath (param "BUNDLE")) (subpath (param "STATE")) (subpath (param "MODELS")))
 (allow file-read-metadata (subpath (param "BUNDLE")) (subpath (param "STATE")) (subpath (param "MODELS")))
 ;; secrets (gvproxy token, ssh key, GitHub PAT) are for the CLI; gvproxy re-allows its two files
-(deny file-read* (subpath (string-append (param "STATE") "/secrets")) (with message "ggml-container-kit-secrets"))
-(deny file-read-metadata (subpath (string-append (param "STATE") "/secrets")) (with message "ggml-container-kit-secrets"))
+(deny file-read* (subpath (string-append (param "STATE") "/secrets")) (with message "virtgpu-container-kit-secrets"))
+(deny file-read-metadata (subpath (string-append (param "STATE") "/secrets")) (with message "virtgpu-container-kit-secrets"))
 
 ;; ---- file write: the kit-writable part of the state directory only ----------------------
 ;; run/ (sockets, the processes' own pid files), log/, disk/ (VM image), tmp/ (TMPDIR).
@@ -127,7 +127,7 @@
   (subpath (string-append (param "STATE") "/log"))
   (subpath (string-append (param "STATE") "/disk"))
   (subpath (string-append (param "STATE") "/tmp")))
-(deny file-write* (subpath (param "MODELS")) (with message "ggml-container-kit-models"))
+(deny file-write* (subpath (param "MODELS")) (with message "virtgpu-container-kit-models"))
 (allow file-read* file-write* (subpath "/private/var/folders"))
 ;; CoreFoundation reads the user's text-encoding hint from the real home (harmless, noisy if denied)
 (allow file-read-data (regex #"^/Users/[^/]+/\.CFUserTextEncoding$"))
@@ -148,5 +148,5 @@
 (allow network-bind (local unix-socket (subpath (string-append (param "STATE") "/run"))) (local unix-socket (subpath (string-append (param "STATE") "/tmp"))))
 (allow network-outbound (remote unix-socket (subpath (string-append (param "STATE") "/run"))) (remote unix-socket (subpath (string-append (param "STATE") "/tmp"))))
 
-(deny lsopen (with message "ggml-container-kit-lsopen"))
-(deny appleevent-send (with message "ggml-container-kit-appleevent"))
+(deny lsopen (with message "virtgpu-container-kit-lsopen"))
+(deny appleevent-send (with message "virtgpu-container-kit-appleevent"))

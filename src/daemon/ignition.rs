@@ -33,7 +33,7 @@ pub async fn serve(sock: &Path, file: &Path) -> Result<()> {
     let mut term = signal(SignalKind::terminate()).ctx("SIGTERM handler")?;
     let mut int = signal(SignalKind::interrupt()).ctx("SIGINT handler")?;
     eprintln!(
-        "ggml-container ignition: serving {} ({} bytes) on {}",
+        "virtgpu-container ignition: serving {} ({} bytes) on {}",
         file.display(),
         body.len(),
         sock.display()
@@ -47,7 +47,7 @@ pub async fn serve(sock: &Path, file: &Path) -> Result<()> {
                     let service = service_fn(move |req: Request<hyper::body::Incoming>| {
                         let body = body.clone();
                         async move {
-                            eprintln!("ggml-container ignition: {} {} -> {} bytes", req.method(), req.uri().path(), body.len());
+                            eprintln!("virtgpu-container ignition: {} {} -> {} bytes", req.method(), req.uri().path(), body.len());
                             let resp = Response::builder()
                                 .header("Content-Type", "application/json")
                                 .body(Full::new(body))
@@ -74,7 +74,8 @@ mod tests {
 
     #[test]
     fn serves_the_file_on_any_path() {
-        let dir = std::env::temp_dir().join(format!("ggml-container-ign-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("virtgpu-container-ign-{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
         let sock = dir.join("ign.sock");
         let file = dir.join("ignition.json");

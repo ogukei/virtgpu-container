@@ -1,5 +1,5 @@
 [package]
-name = "ggml-container"
+name = "virtgpu-container"
 version = "0.0.2"
 edition = "2024"
 license = "MIT"
@@ -7,7 +7,7 @@ publish = false
 description = "GGML (llama.cpp) containers with Apple GPU acceleration, isolated in a VM"
 
 [[bin]]
-name = "ggml-container"
+name = "virtgpu-container"
 path = "src/main.rs"
 
 [dependencies]

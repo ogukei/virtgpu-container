@@ -1,4 +1,4 @@
-//! "A newer ggml-container is available": the CLI has no network (cli.sb), so it reads the
+//! "A newer virtgpu-container is available": the CLI has no network (cli.sb), so it reads the
 //! formula in the local Homebrew tap, which brew itself keeps up to date whenever the user runs
 //! brew (by default at most once a day). Nothing is shown for builds outside Homebrew.
 
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::kit::paths::Kit;
 use crate::kit::{pins, version};
 
-/// <prefix>/Cellar/ggml-container/<version>/libexec -> <prefix>
+/// <prefix>/Cellar/virtgpu-container/<version>/libexec -> <prefix>
 fn brew_prefix(bundle: &Path) -> Option<&Path> {
     let cellar = bundle.parent()?.parent()?.parent()?;
     if cellar.file_name()? != "Cellar" {
@@ -26,7 +26,7 @@ fn tap_formulae(prefix: &Path) -> Vec<PathBuf> {
         .flatten()
         .map(|o| {
             o.path()
-                .join("homebrew-ggml-container/Formula/ggml-container.rb")
+                .join("homebrew-virtgpu-container/Formula/virtgpu-container.rb")
         })
         .filter(|p| p.is_file())
         .collect()
@@ -52,7 +52,7 @@ pub fn newer_release(kit: &Kit) -> Option<String> {
 
 pub fn message(tag: &str) -> String {
     format!(
-        "ggml-container {tag} is available (this is {}): brew upgrade ggml-container",
+        "virtgpu-container {tag} is available (this is {}): brew upgrade virtgpu-container",
         pins::VERSION
     )
 }
@@ -65,7 +65,7 @@ mod tests {
     fn prefix_from_cellar() {
         assert_eq!(
             brew_prefix(Path::new(
-                "/opt/homebrew/Cellar/ggml-container/0.0.4-dev.1/libexec"
+                "/opt/homebrew/Cellar/virtgpu-container/0.0.4-dev.1/libexec"
             )),
             Some(Path::new("/opt/homebrew"))
         );
@@ -75,10 +75,10 @@ mod tests {
     #[test]
     fn tag_from_formula() {
         let f = r#"
-  homepage "https://github.com/ogukei/ggml-container"
-  url "https://github.com/ogukei/ggml-container/releases/download/v0.0.4-dev.2/ggml-container-macos-arm64-v0.0.4-dev.2.tar.gz", using: GhPrivateRelease
+  homepage "https://github.com/ogukei/virtgpu-container"
+  url "https://github.com/ogukei/virtgpu-container/releases/download/v0.0.4-dev.2/virtgpu-container-macos-arm64-v0.0.4-dev.2.tar.gz", using: GhPrivateRelease
   resource "guest-image" do
-    url "https://github.com/ogukei/ggml-container/releases/download/v0.0.4-dev.2/guest-image-3f8af15a.oci.tar", using: GhPrivateReleaseFile
+    url "https://github.com/ogukei/virtgpu-container/releases/download/v0.0.4-dev.2/guest-image-3f8af15a.oci.tar", using: GhPrivateReleaseFile
 "#;
         assert_eq!(formula_tag(f), Some("v0.0.4-dev.2"));
         assert_eq!(formula_tag("class X < Formula\nend\n"), None);

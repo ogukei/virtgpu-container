@@ -10,10 +10,10 @@ TAG="${BUNDLE_TAG:-${GITHUB_REF_NAME:-dev}}"
 rm -rf "$BUNDLE"; install -d "$BUNDLE/bin" "$BUNDLE/lib" "$BUNDLE/share/krunkit" "$BUNDLE/profiles"
 
 # ---- collect ------------------------------------------------------------------------------
-# The bundle holds what the VM path needs: the ggml-container CLI (Rust; also the Ignition server and
+# The bundle holds what the VM path needs: the virtgpu-container CLI (Rust; also the Ignition server and
 # port forwarder), krunkit, gvproxy, virglrenderer, libkrun, MoltenVK, libepoxy, and the GGML
 # backend + Metal + base.
-for b in ggml-container krunkit gvproxy; do
+for b in virtgpu-container krunkit gvproxy; do
   [[ -x "$STAGING/bin/$b" ]] || die "missing $STAGING/bin/$b"
   cp "$STAGING/bin/$b" "$BUNDLE/bin/$b"
 done
@@ -84,7 +84,7 @@ done
 # ---- sign ----------------------------------------------------------------------------------
 sign_opts=(--force --timestamp=none -s "$SIGN_IDENTITY")
 [[ "$SIGN_IDENTITY" != "-" ]] && sign_opts=(--force --timestamp --options runtime -s "$SIGN_IDENTITY")
-for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/gvproxy "$BUNDLE"/bin/ggml-container; do
+for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/gvproxy "$BUNDLE"/bin/virtgpu-container; do
   [[ -L "$f" ]] || codesign "${sign_opts[@]}" "$f"
 done
 codesign "${sign_opts[@]}" --entitlements "$ROOT/ci/krunkit.entitlements" "$BUNDLE/bin/krunkit"
@@ -115,9 +115,9 @@ codesign --verify --strict "$BUNDLE/bin/krunkit"
 } > "$BUNDLE/manifest.json"
 
 install -d "$OUT"
-TARBALL="$OUT/ggml-container-macos-arm64-$TAG.tar.gz"
-tar -C "$WORK" -czf "$TARBALL" bundle --transform "s,^bundle,ggml-container-$TAG," 2>/dev/null \
-  || { ( cd "$WORK" && rm -rf "ggml-container-$TAG" && cp -R bundle "ggml-container-$TAG" && tar -czf "$TARBALL" "ggml-container-$TAG" && rm -rf "ggml-container-$TAG" ); }
+TARBALL="$OUT/virtgpu-container-macos-arm64-$TAG.tar.gz"
+tar -C "$WORK" -czf "$TARBALL" bundle --transform "s,^bundle,virtgpu-container-$TAG," 2>/dev/null \
+  || { ( cd "$WORK" && rm -rf "virtgpu-container-$TAG" && cp -R bundle "virtgpu-container-$TAG" && tar -czf "$TARBALL" "virtgpu-container-$TAG" && rm -rf "virtgpu-container-$TAG" ); }
 sha256_of "$TARBALL" > "$TARBALL.sha256"
 cp "$BUNDLE/manifest.json" "$OUT/manifest.json"
 

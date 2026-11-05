@@ -63,7 +63,7 @@ impl Unit {
 }
 
 /// Environment variable carrying the nonce from the CLI to the unit.
-pub const TOKEN_ENV: &str = "GGML_CONTAINER_UNIT_TOKEN";
+pub const TOKEN_ENV: &str = "VIRTGPU_CONTAINER_UNIT_TOKEN";
 
 pub fn machine_pidfile(kit: &Kit, unit: Unit) -> std::path::PathBuf {
     kit.machine().join(format!("{}.pid", unit.name()))

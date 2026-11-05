@@ -55,7 +55,7 @@ pub fn sync(kit: &Kit) -> Outcome {
         Some(Ordering::Equal) => Outcome::Current,
         Some(Ordering::Greater) => {
             warn(format!(
-                "the VM's OS (Fedora CoreOS {have}) is newer than this release's ({want}); kept as is (brew upgrade ggml-container)"
+                "the VM's OS (Fedora CoreOS {have}) is newer than this release's ({want}); kept as is (brew upgrade virtgpu-container)"
             ));
             Outcome::Kept
         }
@@ -79,7 +79,7 @@ pub fn sync(kit: &Kit) -> Outcome {
                 Outcome::Staged
             } else {
                 warn(format!(
-                    "VM OS update failed; keeping Fedora CoreOS {have} (retried on the next up, or ggml-container update-vm):\n{}",
+                    "VM OS update failed; keeping Fedora CoreOS {have} (retried on the next up, or virtgpu-container update-vm):\n{}",
                     last_lines(&out, 10)
                 ));
                 Outcome::Kept

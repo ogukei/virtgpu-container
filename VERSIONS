@@ -1,4 +1,4 @@
-# Pinned versions for ggml-container. Sourced by every script (bash syntax). Changing a pin here is
+# Pinned versions for virtgpu-container. Sourced by every script (bash syntax). Changing a pin here is
 # the only way to change what gets built; CI verifies hashes against these values.
 #
 # Host (macOS) and guest (Linux container) MUST build the same llama.cpp commit: the APIR
@@ -34,7 +34,7 @@ EDK2_FD_SHA256="9ba725c245f634c86d9cc0850ddcb60b7efe05c6abb53f7ebabf9cd0b070d3de
 MOLTENVK_VERSION="1.4.2"
 LIBEPOXY_VERSION="1.5.10"
 
-# ---- Rust toolchain for the ggml-container CLI (rust-toolchain.toml must name the same version) ----
+# ---- Rust toolchain for the virtgpu-container CLI (rust-toolchain.toml must name the same version) ----
 RUST_TOOLCHAIN="1.99.1"
 
 # ---- deployment target: every Mach-O in the bundle must run on this macOS (CI checks minos) --
@@ -53,7 +53,7 @@ FCOS_RAW_GZ_URL="https://builds.coreos.fedoraproject.org/prod/streams/stable/bui
 FCOS_RAW_GZ_SHA256="06ffe27d055cce5c847d69e1ee6eeacf2f0ab73838f81d721c475c7504fbaa71"
 FEDORA_GPG_URL="https://fedoraproject.org/fedora.gpg"
 # The same release as an OCI image (multi-arch index digest of the version tag on quay.io): what
-# an existing VM is rebased to on `ggml-container up` / `update-vm` (rpm-ostree, signature-verified).
+# an existing VM is rebased to on `virtgpu-container up` / `update-vm` (rpm-ostree, signature-verified).
 FCOS_IMAGE="quay.io/fedora/fedora-coreos"
 FCOS_IMAGE_DIGEST="sha256:406c0b351cc860f778ab6a04c1d27b1cef3cdc1ea69b62cbdbce071b4881d8f9"
 
@@ -63,7 +63,7 @@ GUEST_IMAGE_NAME="localhost/llama-cpp-virtgpu"
 GUEST_IMAGE_TAG="${GUEST_IMAGE_NAME}:${LLAMA_CPP_COMMIT:0:8}"
 
 # ---- machine sizing defaults (krunkit caps guest RAM + GPU shared memory at 64 GiB) --------
-# Overridden at run time with GGML_CONTAINER_CPUS / _MEMORY_MIB / _DISK_GIB (see docs/README.md).
+# Overridden at run time with VIRTGPU_CONTAINER_CPUS / _MEMORY_MIB / _DISK_GIB (see docs/README.md).
 MACHINE_CPUS="4"
 MACHINE_MEMORY_MIB="8192"
 MACHINE_DISK_GIB="60"

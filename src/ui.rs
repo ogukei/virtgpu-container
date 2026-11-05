@@ -1,18 +1,18 @@
-//! Messages and errors. Every user-facing line starts with a coloured `[ggml-container]` tag; errors
+//! Messages and errors. Every user-facing line starts with a coloured `[virtgpu-container]` tag; errors
 //! travel up as `Error` and are printed once, in red, by `main`.
 
 use std::fmt::Display;
 
 pub fn log(msg: impl Display) {
-    println!("\x1b[1;34m[ggml-container]\x1b[0m {msg}");
+    println!("\x1b[1;34m[virtgpu-container]\x1b[0m {msg}");
 }
 
 pub fn warn(msg: impl Display) {
-    eprintln!("\x1b[1;33m[ggml-container]\x1b[0m {msg}");
+    eprintln!("\x1b[1;33m[virtgpu-container]\x1b[0m {msg}");
 }
 
 pub fn print_error(msg: impl Display) {
-    eprintln!("\x1b[1;31m[ggml-container]\x1b[0m {msg}");
+    eprintln!("\x1b[1;31m[virtgpu-container]\x1b[0m {msg}");
 }
 
 /// A failure with a message meant for the user.

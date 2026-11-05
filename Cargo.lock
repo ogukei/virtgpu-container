@@ -131,23 +131,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
 
 [[package]]
-name = "ggml-container"
-version = "0.0.2"
-dependencies = [
- "bytes",
- "flate2",
- "http-body-util",
- "hyper",
- "hyper-util",
- "if-addrs",
- "rustix",
- "serde_json",
- "sha2",
- "sysctl",
- "tokio",
-]
-
-[[package]]
 name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -527,6 +510,23 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "virtgpu-container"
+version = "0.0.2"
+dependencies = [
+ "bytes",
+ "flate2",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "if-addrs",
+ "rustix",
+ "serde_json",
+ "sha2",
+ "sysctl",
+ "tokio",
+]
 
 [[package]]
 name = "walkdir"

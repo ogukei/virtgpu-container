@@ -1,4 +1,4 @@
-//! ggml-container — GGML (llama.cpp) containers with Apple GPU acceleration, isolated in a VM.
+//! virtgpu-container — GGML (llama.cpp) containers with Apple GPU acceleration, isolated in a VM.
 #![forbid(unsafe_code)]
 
 mod cli;
@@ -15,23 +15,23 @@ use kit::units::Unit;
 use ui::{Result, bail};
 
 const HELP: &str = "\
-ggml-container — GGML (llama.cpp) containers with Apple GPU acceleration, isolated in a VM.
+virtgpu-container — GGML (llama.cpp) containers with Apple GPU acceleration, isolated in a VM.
 Starts a Fedora CoreOS VM under krunkit with the GGML APIR backend on the host side and gives
 your own docker / podman CLI a Docker-compatible API socket. Everything the kit writes goes
 under one state directory.
 
-  ggml-container up [--share DIR[:NAME]] [--unshare NAME]   start the VM (DIR appears read-only at /mnt/NAME)
-  ggml-container down                     stop the VM (clean guest power-off)
-  ggml-container status                   processes, published ports, shares, pins
-  ggml-container socket                   print the API URL (plain string), e.g.
-                                            export DOCKER_HOST=\"$(ggml-container socket)\"
-                                            docker context create ggml-container --docker \"host=$(ggml-container socket)\"
+  virtgpu-container up [--share DIR[:NAME]] [--unshare NAME]   start the VM (DIR appears read-only at /mnt/NAME)
+  virtgpu-container down                     stop the VM (clean guest power-off)
+  virtgpu-container status                   processes, published ports, shares, pins
+  virtgpu-container socket                   print the API URL (plain string), e.g.
+                                               export DOCKER_HOST=\"$(virtgpu-container socket)\"
+                                               docker context create virtgpu-container --docker \"host=$(virtgpu-container socket)\"
 
-  ggml-container update-vm                update the VM's OS to the version this release ships (up does it too)
-  ggml-container reset                    wipe the VM disk (Ignition runs again on the next up)
-  ggml-container ssh [cmd]                ssh into the VM as core
-  ggml-container logs [name]              tail a log (console, apir-virgl, apir-ggml, gvproxy, krunkit, forwarder)
-  ggml-container --version                print the version";
+  virtgpu-container update-vm                update the VM's OS to the version this release ships (up does it too)
+  virtgpu-container reset                    wipe the VM disk (Ignition runs again on the next up)
+  virtgpu-container ssh [cmd]                ssh into the VM as core
+  virtgpu-container logs [name]              tail a log (console, apir-virgl, apir-ggml, gvproxy, krunkit, forwarder)
+  virtgpu-container --version                print the version";
 
 fn run() -> Result<ExitCode> {
     if rustix::process::geteuid().is_root() {
@@ -47,7 +47,7 @@ fn run() -> Result<ExitCode> {
             return Ok(ExitCode::SUCCESS);
         }
         "--version" | "version" => {
-            println!("ggml-container {}", pins::VERSION);
+            println!("virtgpu-container {}", pins::VERSION);
             return Ok(ExitCode::SUCCESS);
         }
         // internal: inside a unit's sandbox (never re-executed under cli.sb, no state creation)
@@ -77,7 +77,7 @@ fn run() -> Result<ExitCode> {
         cmd,
         "up" | "down" | "status" | "update-vm" | "reset" | "ssh" | "logs"
     ) {
-        bail!("unknown command: {cmd} (try: ggml-container help)");
+        bail!("unknown command: {cmd} (try: virtgpu-container help)");
     }
     // the CLI runs under its own Seatbelt profile (profiles/cli.sb): re-execute under it
     if std::env::var(CLI_SANDBOXED_ENV).as_deref() != Ok("1") {
@@ -94,7 +94,7 @@ fn run() -> Result<ExitCode> {
             let code = cli::machine::ssh_cmd(&kit, rest)?;
             return Ok(ExitCode::from(u8::try_from(code).unwrap_or(1)));
         }
-        _ => bail!("unknown command: {cmd} (try: ggml-container help)"),
+        _ => bail!("unknown command: {cmd} (try: virtgpu-container help)"),
     }
     Ok(ExitCode::SUCCESS)
 }

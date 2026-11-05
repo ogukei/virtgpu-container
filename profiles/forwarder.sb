@@ -1,5 +1,5 @@
-;; forwarder.sb — fragment for `ggml-container --daemon port-forwarder`: talks to two unix sockets under the
+;; forwarder.sb — fragment for `virtgpu-container --daemon port-forwarder`: talks to two unix sockets under the
 ;; state directory (podman.sock, gvproxy.sock) and nothing else.
-(deny network-outbound (remote ip "*:*") (with message "ggml-container-kit-forwarder-net"))
-(deny network-inbound (with message "ggml-container-kit-forwarder-net"))
-(deny network-bind (local ip "*:*") (with message "ggml-container-kit-forwarder-net"))
+(deny network-outbound (remote ip "*:*") (with message "virtgpu-container-kit-forwarder-net"))
+(deny network-inbound (with message "virtgpu-container-kit-forwarder-net"))
+(deny network-bind (local ip "*:*") (with message "virtgpu-container-kit-forwarder-net"))

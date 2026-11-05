@@ -18,7 +18,7 @@ use crate::kit::http;
 use crate::ui::{Context, Result, bail};
 
 fn say(msg: impl std::fmt::Display) {
-    eprintln!("ggml-container forwarder: {msg}");
+    eprintln!("virtgpu-container forwarder: {msg}");
 }
 
 fn short(id: &str) -> &str {
@@ -286,7 +286,7 @@ pub async fn run(podman: &Path, gvproxy: &Path, vm_ip: &str) -> Result<()> {
             _ = int.recv() => break,
         }
     }
-    // leave gvproxy's forwards in place: `ggml-container down` stops gvproxy anyway
+    // leave gvproxy's forwards in place: `virtgpu-container down` stops gvproxy anyway
     say("stopped");
     Ok(())
 }

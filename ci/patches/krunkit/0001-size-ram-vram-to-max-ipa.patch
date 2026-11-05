@@ -1,5 +1,5 @@
 From c1ec386467464324e439603ed363b7ea936b0893 Mon Sep 17 00:00:00 2001
-From: ggml-container <noreply@github.com>
+From: virtgpu-container <noreply@github.com>
 Date: Thu, 5 Nov 2026 09:32:10 +0900
 Subject: [PATCH] Size RAM + VRAM to the host's maximum guest address space
 

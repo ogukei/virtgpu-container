@@ -1,4 +1,4 @@
-# ggml-container — usage
+# virtgpu-container — usage
 
 GGML (llama.cpp) runs inside a Linux container in a Fedora CoreOS VM (krunkit); every GGML op is
 forwarded over virtio-gpu to the host, where `libggml-virtgpu-backend` → `libggml-metal` runs it on
@@ -23,49 +23,49 @@ state directory.
 - Disk: about 1.1 GB for the installation (including the 1 GB Fedora CoreOS image), plus the VM
   disk: a sparse file of at most 60 GiB that grows as the VM writes (images, volumes, models
   fetched inside containers). Deleting files inside the VM may not give the space back;
-  `ggml-container reset` does. Models shared with `--share` stay on the Mac's
+  `virtgpu-container reset` does. Models shared with `--share` stay on the Mac's
   disk and use no VM disk.
 
 ### VM size
 
-Set at `ggml-container up` (not saved: the next `up` without them uses the defaults again).
+Set at `virtgpu-container up` (not saved: the next `up` without them uses the defaults again).
 
 | variable | default | |
 |----------|---------|---|
-| `GGML_CONTAINER_MEMORY_MIB` | 8192 | VM memory; more leaves less of the 64 GiB cap for the GPU |
-| `GGML_CONTAINER_CPUS` | 4 | VM CPUs |
-| `GGML_CONTAINER_DISK_GIB` | 60 | VM disk size; only when the disk is created (first `up` after `reset`) |
+| `VIRTGPU_CONTAINER_MEMORY_MIB` | 8192 | VM memory; more leaves less of the 64 GiB cap for the GPU |
+| `VIRTGPU_CONTAINER_CPUS` | 4 | VM CPUs |
+| `VIRTGPU_CONTAINER_DISK_GIB` | 60 | VM disk size; only when the disk is created (first `up` after `reset`) |
 
 ```sh
-ggml-container down
-GGML_CONTAINER_MEMORY_MIB=16384 ggml-container up
+virtgpu-container down
+VIRTGPU_CONTAINER_MEMORY_MIB=16384 virtgpu-container up
 ```
 
 ## Quickstart
 
 ```sh
-ggml-container up                                  # first boot ~2 minutes (Fedora CoreOS + Ignition)
-export DOCKER_HOST="$(ggml-container socket)"      # the API socket URL, see "Connecting" below
+virtgpu-container up                                  # first boot ~2 minutes (Fedora CoreOS + Ignition)
+export DOCKER_HOST="$(virtgpu-container socket)"      # the API socket URL, see "Connecting" below
 docker run --rm -p 8080:8080 -v /mnt/models:/models:ro \
   localhost/llama-cpp-virtgpu:<commit> -m /models/model.gguf
 curl http://127.0.0.1:8080/health             # published ports appear on the Mac's loopback
-ggml-container down                                # clean guest power-off
+virtgpu-container down                                # clean guest power-off
 ```
 
 - A ready-made chat server (Gemma 3 4B, web UI + OpenAI-compatible API): [examples/](../examples/README.md).
 - Large models (e.g. Gemma 3 27B Q8_0, 28.7 GB): keep them in a directory on the Mac and share it,
-  rather than downloading them into the VM with `-hf`. They survive `ggml-container reset`, use no
+  rather than downloading them into the VM with `-hf`. They survive `virtgpu-container reset`, use no
   VM disk, and other tools on the Mac can use the same files:
 
   ```sh
   hf download ggml-org/gemma-3-27b-it-GGUF gemma-3-27b-it-Q8_0.gguf --local-dir ~/gguf
-  ggml-container up --share ~/gguf            # read-only at /mnt/gguf in the VM
+  virtgpu-container up --share ~/gguf            # read-only at /mnt/gguf in the VM
   docker run --rm -p 8080:8080 -v /mnt/gguf:/models:ro \
     localhost/llama-cpp-virtgpu:<commit> -m /models/gemma-3-27b-it-Q8_0.gguf -ngl 99 -c 8192
   ```
 - Every container in this VM gets the GPU device (`/dev/dri`) by default: the VM's podman is
   configured with `devices = ["/dev/dri"]`, so no `--device` flag is needed.
-- Models: share a directory read-only with `ggml-container up --share ~/my-models` (visible at
+- Models: share a directory read-only with `virtgpu-container up --share ~/my-models` (visible at
   `/mnt/my-models`; the VM's root is immutable, so Mac paths are not mirrored, use the `/mnt/...`
   path in `-v`; `--unshare my-models` removes it), or let the container fetch them
   (`llama-server -hf <repo>` into a volume). The kit's own `state/models` is `/mnt/models`.
@@ -75,74 +75,74 @@ ggml-container down                                # clean guest power-off
   any process of yours.
 - The image's entrypoint is `llama-server`; for other tools use `--entrypoint`
   (`docker run --rm --entrypoint llama-bench localhost/llama-cpp-virtgpu:<commit> --list-devices`).
-- `ggml-container status` shows processes, published ports and shares; `ggml-container logs <name>`,
-  `ggml-container ssh`, `ggml-container reset` (wipe the VM disk) are there when something is wrong;
-  `ggml-container update-vm` brings the VM's OS to this release's (see Updates).
-- Nothing is ever meant to be `eval`ed into your shell: `ggml-container socket` prints a URL and that is all.
+- `virtgpu-container status` shows processes, published ports and shares; `virtgpu-container logs <name>`,
+  `virtgpu-container ssh`, `virtgpu-container reset` (wipe the VM disk) are there when something is wrong;
+  `virtgpu-container update-vm` brings the VM's OS to this release's (see Updates).
+- Nothing is ever meant to be `eval`ed into your shell: `virtgpu-container socket` prints a URL and that is all.
 
 ## Connecting your CLI
 
-`ggml-container socket` prints the Docker-compatible API socket of the VM, a unix socket under the kit's
-state directory (`~/Library/Application Support/ggml-container/run/podman.sock` for a normal user).
+`virtgpu-container socket` prints the Docker-compatible API socket of the VM, a unix socket under the kit's
+state directory (`~/Library/Application Support/virtgpu-container/run/podman.sock` for a normal user).
 Use it as you prefer:
 
 ```sh
 # per shell
-export DOCKER_HOST="$(ggml-container socket)"
+export DOCKER_HOST="$(virtgpu-container socket)"
 
 # as a docker context (persistent, switch with `docker context use`)
-docker context create ggml-container --docker "host=$(ggml-container socket)"
-docker context use ggml-container            # back to Docker Desktop: docker context use desktop-linux
+docker context create virtgpu-container --docker "host=$(virtgpu-container socket)"
+docker context use virtgpu-container            # back to Docker Desktop: docker context use desktop-linux
 
 # podman
-podman system connection add ggml-container "$(ggml-container socket)"
-podman system connection default ggml-container
+podman system connection add virtgpu-container "$(virtgpu-container socket)"
+podman system connection default virtgpu-container
 ```
 
-The guest image is loaded into the VM automatically on `ggml-container up` when a docker or podman CLI is
+The guest image is loaded into the VM automatically on `virtgpu-container up` when a docker or podman CLI is
 available. apple/container is not a Docker client and its runtime cannot use VirtGPU, so it is out
 of scope.
 
 ## Install with Homebrew (private stage)
 
-The repository doubles as a Homebrew tap (`Formula/ggml-container.rb`, written by CI for every release).
+The repository doubles as a Homebrew tap (`Formula/virtgpu-container.rb`, written by CI for every release).
 Both the tap clone and the release assets need GitHub credentials while the repository is private:
 
 ```sh
 gh auth setup-git                                   # lets git (and so `brew tap`) clone the private repo
-export HOMEBREW_GITHUB_API_TOKEN=<read-only PAT>    # fine-grained, Contents: read on ogukei/ggml-container
-brew tap ogukei/ggml-container https://github.com/ogukei/ggml-container
-brew install ogukei/ggml-container/ggml-container  # bundle + guest image + Fedora CoreOS, all checksummed (the only install path)
+export HOMEBREW_GITHUB_API_TOKEN=<read-only PAT>    # fine-grained, Contents: read on ogukei/virtgpu-container
+brew tap ogukei/virtgpu-container https://github.com/ogukei/virtgpu-container
+brew install ogukei/virtgpu-container/virtgpu-container  # bundle + guest image + Fedora CoreOS, all checksummed (the only install path)
 ```
 
 It is a formula, not a cask, on purpose: Homebrew's own downloads carry no quarantine attribute,
 so the ad-hoc signed binaries of this stage run without notarization (the public release will be a
-notarized cask). `brew upgrade ggml-container` follows new releases. The state directory is created on
-first `ggml-container up`.
+notarized cask). `brew upgrade virtgpu-container` follows new releases. The state directory is created on
+first `virtgpu-container up`.
 
 ## Updates
 
-Security fixes reach you as releases of ggml-container: every component is pinned in `VERSIONS`
+Security fixes reach you as releases of virtgpu-container: every component is pinned in `VERSIONS`
 (see Pins) and moves only with a release.
 
-- **The kit**: `brew upgrade ggml-container`. `ggml-container up` and `status` say when a newer
+- **The kit**: `brew upgrade virtgpu-container`. `virtgpu-container up` and `status` say when a newer
   release is available. The CLI has no network access (its sandbox forbids it); it reads the
   formula in your local Homebrew tap, which brew refreshes whenever you use brew (at most once a
   day by default), so the hint shows up once brew has seen the release.
 - **The VM's OS** (Fedora CoreOS: kernel, podman, crun, ...): the pinned disk image is only used
   when the VM disk is created, so an existing VM is brought to the release's Fedora CoreOS in
-  place. On `ggml-container up`, if the VM runs an older release than the one this kit pins, it is
+  place. On `virtgpu-container up`, if the VM runs an older release than the one this kit pins, it is
   rebased to it (`rpm-ostree`, the signed image from `quay.io/fedora/fedora-coreos` by digest)
   and restarted: a download and about a minute more. Images, volumes and models stay. It never
   downgrades (a VM newer than the pin is kept, with a warning), and a failure (no network, for
   example) leaves the VM on its current OS and is retried on the next `up`.
-  `ggml-container update-vm` does the same on a running VM. Not yet exercised on hardware: the
+  `virtgpu-container update-vm` does the same on a running VM. Not yet exercised on hardware: the
   first Fedora CoreOS release after this one will be.
 - **The guest image** (llama.cpp): rebuilt for every release and loaded by `up`.
 
 ## State directory
 
-`~/Library/Application Support/ggml-container` (override with `GGML_CONTAINER_STATE`): `machine/` (VM config,
+`~/Library/Application Support/virtgpu-container` (override with `VIRTGPU_CONTAINER_STATE`): `machine/` (VM config,
 generated profiles), `secrets/` (ssh key, gvproxy token), `models/`, and the parts the VM processes
 may write: `run/` (sockets), `log/`, `disk/` (the 60 GiB sparse VM image, excluded from Time
 Machine), `tmp/`.
@@ -160,11 +160,11 @@ its configuration, pid files and generated profiles live in `machine/`, which th
 There is no switch to run anything unsandboxed. Violations:
 
 ```sh
-log stream --predicate 'eventMessage CONTAINS "ggml-container-"' --style compact
+log stream --predicate 'eventMessage CONTAINS "virtgpu-container-"' --style compact
 ```
 
 `profiles/tests.sh` is the acceptance test: commands that must be denied, and a few that must work.
-After `ggml-container up`, `profiles/tests.sh --profiles <bundle> <state>` (from a normal shell) checks the
+After `virtgpu-container up`, `profiles/tests.sh --profiles <bundle> <state>` (from a normal shell) checks the
 generated profiles: kit processes may start only bundle programs (plus the nesting check), the CLI
 only ssh, ssh-keygen, tmutil, nc, /bin/sh and your docker / podman.
 
@@ -173,21 +173,23 @@ only ssh, ssh-keygen, tmutil, nc, /bin/sh and your docker / podman.
 Everything is pinned in `VERSIONS` (llama.cpp commit, virglrenderer commit, libkrun / krunkit tags,
 EDK2 firmware hash, MoltenVK / libepoxy versions, gvproxy hash, FCOS release + hash + OCI image
 digest, Rust toolchain, minimum macOS). `manifest.json` in the bundle lists the SHA-256 of every file and the release tag;
-`ggml-container --version` prints the same tag.
+`virtgpu-container --version` prints the same tag.
 
-## Moving from ggml-virt (0.0.2 and earlier)
+## Moving from ggml-container (0.0.5 and earlier) or ggml-virt (0.0.2 and earlier)
 
-The project was renamed: new command, formula, tap and state directory, no migration. With the old
-version still installed:
+The project was renamed (to avoid using another project's name, ggml): new command, formula, tap
+and state directory, no migration. With the old version still installed (`OLD` is `ggml-container`,
+or `ggml-virt` for 0.0.2 and earlier):
 
 ```sh
-ggml-virt down && ggml-virt reset
-brew uninstall ggml-virt && brew untap ogukei/ggml-virt
-rm -rf ~/Library/Application\ Support/ggml-virt   # old state (VM disk, ssh key, logs)
-brew tap ogukei/ggml-container https://github.com/ogukei/ggml-container
-brew install ogukei/ggml-container/ggml-container
-ggml-container up                              # first boot (Ignition), the guest image is loaded
+OLD=ggml-container
+$OLD down && $OLD reset
+brew uninstall $OLD && brew untap ogukei/$OLD
+rm -rf ~/Library/Application\ Support/$OLD        # old state (VM disk, ssh key, logs, models)
+brew tap ogukei/virtgpu-container https://github.com/ogukei/virtgpu-container
+brew install ogukei/virtgpu-container/virtgpu-container
+virtgpu-container up                              # first boot (Ignition), the guest image is loaded
 ```
 
-Environment variables are now `GGML_CONTAINER_*` (e.g. `GGML_CONTAINER_STATE`), and Seatbelt
-violation messages start with `ggml-container-`.
+Environment variables are now `VIRTGPU_CONTAINER_*` (e.g. `VIRTGPU_CONTAINER_STATE`), and Seatbelt
+violation messages start with `virtgpu-container-`.

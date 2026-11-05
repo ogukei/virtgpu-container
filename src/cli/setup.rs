@@ -47,7 +47,7 @@ pub fn ensure_identity(kit: &Kit) -> Result<()> {
                     "-N",
                     "",
                     "-C",
-                    "ggml-container-machine",
+                    "virtgpu-container-machine",
                     "-f",
                 ])
                 .arg(&key)
@@ -77,9 +77,9 @@ const IGNITION_HEAD: &str = r#"{
 const IGNITION_TAIL: &str = r#""]}]},
   "storage": {
     "files": [
-      {"path": "/etc/hostname", "mode": 420, "overwrite": true, "contents": {"source": "data:,ggml-container"}},
+      {"path": "/etc/hostname", "mode": 420, "overwrite": true, "contents": {"source": "data:,virtgpu-container"}},
       {"path": "/var/lib/systemd/linger/core", "mode": 420, "overwrite": true, "contents": {"source": "data:,"}},
-      {"path": "/etc/containers/containers.conf.d/10-ggml-container.conf", "mode": 420, "overwrite": true,
+      {"path": "/etc/containers/containers.conf.d/10-virtgpu-container.conf", "mode": 420, "overwrite": true,
        "contents": {"source": "data:,%5Bcontainers%5D%0Adevices%20%3D%20%5B%22%2Fdev%2Fdri%22%5D%0A"}}
     ],
     "links": [
@@ -176,12 +176,12 @@ mod tests {
     #[test]
     fn ignition_is_valid_json_with_the_key() {
         let text =
-            ignition_text("ssh-ed25519 AAAAC3Nza ggml-container-machine\n").unwrap_or_default();
+            ignition_text("ssh-ed25519 AAAAC3Nza virtgpu-container-machine\n").unwrap_or_default();
         let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
         assert_eq!(
             v.pointer("/passwd/users/0/sshAuthorizedKeys/0")
                 .and_then(|k| k.as_str()),
-            Some("ssh-ed25519 AAAAC3Nza ggml-container-machine")
+            Some("ssh-ed25519 AAAAC3Nza virtgpu-container-machine")
         );
         assert_eq!(
             v.pointer("/ignition/version").and_then(|k| k.as_str()),
