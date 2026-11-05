@@ -9,7 +9,7 @@ bash CLI with a Rust binary; `v0.0.3` renamed the project from ggml-virt. Usage:
 ```
 VERSIONS            pinned commits and hashes (embedded into the CLI at build time, read by ci/*.sh)
 Cargo.toml, src/    the ggml-container CLI (Rust, single binary)
-  src/cli/            commands: up / down / status / socket; reset / ssh / logs
+  src/cli/            commands: up / down / status / socket; update-vm / reset / ssh / logs
   src/daemon/         long-running kit processes: Ignition server, port forwarder
   src/kit/            shared: state layout, pid tokens, Seatbelt profiles, pins, ssh, HTTP over unix
 profiles/           Seatbelt profiles (kit.sb + per-unit fragments, cli.sb) and acceptance tests

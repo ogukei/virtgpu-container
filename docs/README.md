@@ -76,7 +76,8 @@ ggml-container down                                # clean guest power-off
 - The image's entrypoint is `llama-server`; for other tools use `--entrypoint`
   (`docker run --rm --entrypoint llama-bench localhost/llama-cpp-virtgpu:<commit> --list-devices`).
 - `ggml-container status` shows processes, published ports and shares; `ggml-container logs <name>`,
-  `ggml-container ssh`, `ggml-container reset` (wipe the VM disk) are there when something is wrong.
+  `ggml-container ssh`, `ggml-container reset` (wipe the VM disk) are there when something is wrong;
+  `ggml-container update-vm` brings the VM's OS to this release's (see Updates).
 - Nothing is ever meant to be `eval`ed into your shell: `ggml-container socket` prints a URL and that is all.
 
 ## Connecting your CLI
@@ -119,6 +120,26 @@ so the ad-hoc signed binaries of this stage run without notarization (the public
 notarized cask). `brew upgrade ggml-container` follows new releases. The state directory is created on
 first `ggml-container up`.
 
+## Updates
+
+Security fixes reach you as releases of ggml-container: every component is pinned in `VERSIONS`
+(see Pins) and moves only with a release.
+
+- **The kit**: `brew upgrade ggml-container`. `ggml-container up` and `status` say when a newer
+  release is available. The CLI has no network access (its sandbox forbids it); it reads the
+  formula in your local Homebrew tap, which brew refreshes whenever you use brew (at most once a
+  day by default), so the hint shows up once brew has seen the release.
+- **The VM's OS** (Fedora CoreOS: kernel, podman, crun, ...): the pinned disk image is only used
+  when the VM disk is created, so an existing VM is brought to the release's Fedora CoreOS in
+  place. On `ggml-container up`, if the VM runs an older release than the one this kit pins, it is
+  rebased to it (`rpm-ostree`, the signed image from `quay.io/fedora/fedora-coreos` by digest)
+  and restarted: a download and about a minute more. Images, volumes and models stay. It never
+  downgrades (a VM newer than the pin is kept, with a warning), and a failure (no network, for
+  example) leaves the VM on its current OS and is retried on the next `up`.
+  `ggml-container update-vm` does the same on a running VM. Not yet exercised on hardware: the
+  first Fedora CoreOS release after this one will be.
+- **The guest image** (llama.cpp): rebuilt for every release and loaded by `up`.
+
 ## State directory
 
 `~/Library/Application Support/ggml-container` (override with `GGML_CONTAINER_STATE`): `machine/` (VM config,
@@ -150,8 +171,8 @@ only ssh, ssh-keygen, tmutil, nc, /bin/sh and your docker / podman.
 ## Pins
 
 Everything is pinned in `VERSIONS` (llama.cpp commit, virglrenderer commit, libkrun / krunkit tags,
-EDK2 firmware hash, MoltenVK / libepoxy versions, gvproxy hash, FCOS release + hash, Rust toolchain,
-minimum macOS). `manifest.json` in the bundle lists the SHA-256 of every file and the release tag;
+EDK2 firmware hash, MoltenVK / libepoxy versions, gvproxy hash, FCOS release + hash + OCI image
+digest, Rust toolchain, minimum macOS). `manifest.json` in the bundle lists the SHA-256 of every file and the release tag;
 `ggml-container --version` prints the same tag.
 
 ## Moving from ggml-virt (0.0.2 and earlier)

@@ -4,6 +4,7 @@ use std::fs;
 
 use hyper::Method;
 
+use crate::cli::notice;
 use crate::kit::paths::Kit;
 use crate::kit::units::{self, Unit};
 use crate::kit::{http, pins, shares};
@@ -71,6 +72,9 @@ pub fn status(kit: &Kit) {
         pins::FCOS_RELEASE
     );
     println!("version: {}", pins::VERSION);
+    if let Some(tag) = notice::newer_release(kit) {
+        println!("update : {}", notice::message(&tag));
+    }
     println!(
         "sandbox: kit.sb per process (profiles in {})",
         kit.profiles_out().display()

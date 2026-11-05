@@ -27,6 +27,7 @@ under one state directory.
                                             export DOCKER_HOST=\"$(ggml-container socket)\"
                                             docker context create ggml-container --docker \"host=$(ggml-container socket)\"
 
+  ggml-container update-vm                update the VM's OS to the version this release ships (up does it too)
   ggml-container reset                    wipe the VM disk (Ignition runs again on the next up)
   ggml-container ssh [cmd]                ssh into the VM as core
   ggml-container logs [name]              tail a log (console, apir-virgl, apir-ggml, gvproxy, krunkit, forwarder)
@@ -72,7 +73,10 @@ fn run() -> Result<ExitCode> {
         println!("{}", kit.socket_url());
         return Ok(ExitCode::SUCCESS);
     }
-    if !matches!(cmd, "up" | "down" | "status" | "reset" | "ssh" | "logs") {
+    if !matches!(
+        cmd,
+        "up" | "down" | "status" | "update-vm" | "reset" | "ssh" | "logs"
+    ) {
         bail!("unknown command: {cmd} (try: ggml-container help)");
     }
     // the CLI runs under its own Seatbelt profile (profiles/cli.sb): re-execute under it
@@ -82,6 +86,7 @@ fn run() -> Result<ExitCode> {
     match cmd {
         "up" => cli::machine::up(&kit, rest)?,
         "down" => cli::machine::down(&kit),
+        "update-vm" => cli::machine::update_vm(&kit)?,
         "reset" => cli::machine::reset(&kit),
         "status" => cli::info::status(&kit),
         "logs" => cli::info::logs(&kit, rest)?,

@@ -61,6 +61,18 @@ pub fn run(kit: &Kit, extra: &[&str], remote: &str) -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// Run a remote command; its success and its stdout and stderr together (lossy UTF-8).
+pub fn run_capture(kit: &Kit, remote: &str) -> (bool, String) {
+    match command(kit, &[]).arg(remote).stdin(Stdio::null()).output() {
+        Ok(out) => {
+            let mut s = String::from_utf8_lossy(&out.stdout).into_owned();
+            s.push_str(&String::from_utf8_lossy(&out.stderr));
+            (out.status.success(), s)
+        }
+        Err(e) => (false, e.to_string()),
+    }
+}
+
 /// Run a remote command and return its stdout and stderr together (lossy UTF-8).
 pub fn output(kit: &Kit, remote: &str) -> String {
     match command(kit, &[]).arg(remote).stdin(Stdio::null()).output() {

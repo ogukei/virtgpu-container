@@ -10,7 +10,7 @@ use std::time::Duration;
 use rustix::fs::{FlockOperation, flock};
 use rustix::process::Signal;
 
-use crate::cli::{guest, setup};
+use crate::cli::{guest, notice, setup, vmos};
 use crate::kit::paths::Kit;
 use crate::kit::sandbox::launch;
 use crate::kit::units::{self, Unit};
@@ -207,7 +207,42 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     }
     // disk prepared but never booted: serve Ignition (again)
     let first = kit.firstboot_mark().is_file();
+    start_vm(kit, first)?;
+    if first {
+        units::signal(kit, Unit::Helper, Signal::TERM);
+        let _ = fs::remove_file(units::machine_pidfile(kit, Unit::Helper));
+        let _ = fs::remove_file(kit.firstboot_mark());
+    }
+    if let vmos::Outcome::Staged = vmos::sync(kit) {
+        log("restarting the VM into the updated OS");
+        down(kit);
+        start_vm(kit, false)?;
+    }
+    guest::block_host_ips(kit);
+    guest::default_devices(kit);
+    guest::mount_shares(kit);
+    log(format!("guest: {}", guest::summary(kit)));
+    // the user's podman.socket comes up after boot
+    if !wait_for_socket(&kit.podman_sock(), 300) {
+        warn("podman.sock not forwarded yet (gvproxy log)");
+    }
+    if launch(kit, Unit::Forwarder, &[]).is_err() {
+        warn("port forwarder did not start");
+    }
+    guest::autoload_image(kit);
+    log(format!("API: {}", kit.socket_url()));
+    log(format!(
+        "next: export DOCKER_HOST=\"$(ggml-container socket)\"; docker run --rm --entrypoint llama-bench {} --list-devices",
+        pins::GUEST_IMAGE_TAG
+    ));
+    if let Some(tag) = notice::newer_release(kit) {
+        warn(notice::message(&tag));
+    }
+    Ok(())
+}
 
+/// gvproxy (+ the Ignition server on first boot) and krunkit, until the guest answers on ssh.
+fn start_vm(kit: &Kit, first: bool) -> Result<()> {
     const GV_FAIL: &str = "gvproxy did not start (it must be started from an unsandboxed shell: Seatbelt cannot be nested)";
     if launch(kit, Unit::Gvproxy, &[]).is_err() {
         return abort(kit, GV_FAIL);
@@ -230,30 +265,30 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     if launch(kit, Unit::Krunkit, if first { &["first"] } else { &[] }).is_err() {
         return abort(kit, "krunkit did not start");
     }
-    wait_for_vm(kit)?;
-    guest::block_host_ips(kit);
-    guest::default_devices(kit);
-    guest::mount_shares(kit);
-    if first {
-        units::signal(kit, Unit::Helper, Signal::TERM);
-        let _ = fs::remove_file(units::machine_pidfile(kit, Unit::Helper));
-        let _ = fs::remove_file(kit.firstboot_mark());
+    wait_for_vm(kit)
+}
+
+/// `ggml-container update-vm`: what `up` does to the VM's OS, on a running VM; restarts it
+/// (through `up`, which then finds the OS current) when an update was deployed.
+pub fn update_vm(kit: &Kit) -> Result<()> {
+    if units::alive(kit, Unit::Krunkit).is_none() {
+        bail!("the VM is not running: ggml-container up (which updates its OS too)");
     }
-    log(format!("guest: {}", guest::summary(kit)));
-    // the user's podman.socket comes up after boot
-    if !wait_for_socket(&kit.podman_sock(), 300) {
-        warn("podman.sock not forwarded yet (gvproxy log)");
+    match vmos::sync(kit) {
+        vmos::Outcome::Current => {
+            log(format!(
+                "the VM's OS is current (Fedora CoreOS {})",
+                pins::FCOS_RELEASE
+            ));
+            Ok(())
+        }
+        vmos::Outcome::Kept => Ok(()),
+        vmos::Outcome::Staged => {
+            log("restarting the VM into the updated OS");
+            down(kit);
+            up(kit, &[])
+        }
     }
-    if launch(kit, Unit::Forwarder, &[]).is_err() {
-        warn("port forwarder did not start");
-    }
-    guest::autoload_image(kit);
-    log(format!("API: {}", kit.socket_url()));
-    log(format!(
-        "next: export DOCKER_HOST=\"$(ggml-container socket)\"; docker run --rm --entrypoint llama-bench {} --list-devices",
-        pins::GUEST_IMAGE_TAG
-    ));
-    Ok(())
 }
 
 /// Ask the guest to power off cleanly before anything is killed: the VM's filesystem (and the
