@@ -1,7 +1,7 @@
 //! What `up` does inside the guest over the management ssh, and the guest image load.
 
 use std::net::IpAddr;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::kit::paths::Kit;
 use crate::kit::{pins, shares, ssh};
@@ -98,92 +98,48 @@ pub fn summary(kit: &Kit) -> String {
     sanitize(&out).replace('\n', " ")
 }
 
-/// First `name` found on PATH that is an executable file.
-fn find_on_path(names: &[&str]) -> Option<std::path::PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    let path = std::env::var_os("PATH")?;
-    names.iter().find_map(|name| {
-        std::env::split_paths(&path)
-            .map(|d| d.join(name))
-            .find(|p| {
-                p.metadata()
-                    .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-            })
-    })
-}
-
 fn manifest_tag(kit: &Kit) -> Option<String> {
     let text = std::fs::read_to_string(kit.bundle.join("manifest.json")).ok()?;
     let v: serde_json::Value = serde_json::from_str(&text).ok()?;
     v.get("tag")?.as_str().map(str::to_owned)
 }
 
-/// Load the release's guest image into the VM with whatever CLI the user has (no-op without one).
+/// Load the release's guest image into the VM over the management ssh (the same rootless podman
+/// that the API socket serves), unless the VM already has this release's build of it. No
+/// third-party CLI is involved: the archive is piped into `podman load` as its stdin.
 pub fn autoload_image(kit: &Kit) {
     let archive = kit.bundle.join("guest-image.oci.tar");
     let tag = pins::GUEST_IMAGE_TAG;
     if !archive.is_file() {
         return;
     }
-    let Some(cli) = find_on_path(&["docker", "podman"]) else {
-        return;
-    };
-    let name = cli
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    // the user's CLI runs inside cli.sb here: keep its own config writes inside the state directory
-    let tmp = kit.tmp();
-    let _ = std::fs::create_dir_all(tmp.join("docker"));
-    let _ = std::fs::create_dir_all(tmp.join("xdg"));
-    let run = |args: &[&str]| {
-        let mut c = Command::new(&cli);
-        c.args(args)
-            .env("DOCKER_HOST", kit.socket_url())
-            .env("CONTAINER_HOST", kit.socket_url())
-            .env("DOCKER_CONFIG", tmp.join("docker"))
-            .env("XDG_CONFIG_HOME", tmp.join("xdg"))
-            .env("HOME", &tmp)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null());
-        c
-    };
     let want = manifest_tag(kit).unwrap_or_default();
-    let probe = run(&[
-        "image",
-        "inspect",
-        tag,
-        "--format",
-        r#"{{index .Config.Labels "org.virtgpu-container.release"}}"#,
-    ])
-    .output();
-    let have = match probe {
-        Ok(o) => String::from_utf8_lossy(&o.stdout).trim().to_owned(),
-        // the CLI's sandbox (profiles/cli.sb) can only start programs that really live under
-        // /Applications, /opt/homebrew or /usr/local: e.g. OrbStack and Rancher Desktop keep
-        // theirs in the home directory, behind a symlink
-        Err(e) => {
-            warn(format!(
-                "{name} ({}) cannot run inside the CLI's sandbox ({e}); load the guest image yourself: {name} load -i {}",
-                cli.display(),
-                archive.display()
-            ));
-            return;
-        }
-    };
+    let have = ssh::run_capture(
+        kit,
+        &format!(
+            "podman image inspect --format '{{{{index .Config.Labels \"org.virtgpu-container.release\"}}}}' {tag}"
+        ),
+    );
+    let have = have.stdout.trim();
     if !have.is_empty() && have == want {
         return;
     }
     log(format!(
-        "loading guest image {tag} ({want}) into the VM ({name} load)"
+        "loading guest image {tag} ({want}) into the VM (podman load over ssh)"
     ));
-    let archive_arg = archive.to_string_lossy().into_owned();
-    let ok = run(&["load", "-i", &archive_arg])
+    let Ok(file) = std::fs::File::open(&archive) else {
+        warn(format!("cannot read {}", archive.display()));
+        return;
+    };
+    let ok = ssh::command(kit, &[])
+        .arg("podman load")
+        .stdin(Stdio::from(file))
         .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success());
     if !ok {
-        warn("could not load the guest image");
+        warn("could not load the guest image (podman load over ssh)");
     }
 }
 

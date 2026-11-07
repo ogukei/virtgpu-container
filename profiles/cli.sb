@@ -15,9 +15,7 @@
   (literal "/usr/bin/ssh") (literal "/usr/bin/ssh-keygen") (literal "/usr/bin/tmutil")
   ;; ssh runs ProxyCommand (`/usr/bin/nc -U ...`) through SHELL=/bin/sh; /bin/sh hands over to
   ;; whichever shell /private/var/select/sh names
-  (literal "/usr/bin/nc") (literal "/bin/sh") (literal "/bin/bash") (literal "/bin/zsh") (literal "/bin/dash")
-  ;; the user's docker / podman CLI (guest image load), wherever Docker Desktop or Homebrew put it
-  (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/usr/local"))
+  (literal "/usr/bin/nc") (literal "/bin/sh") (literal "/bin/bash") (literal "/bin/zsh") (literal "/bin/dash"))
 (deny process-exec (literal "/usr/bin/sudo") (literal "/usr/bin/su") (literal "/usr/bin/login") (with message "virtgpu-container-cli-setuid"))
 ;; the only way out: sandbox-exec starts unsandboxed and immediately applies a kit profile
 (allow process-exec (with no-sandbox) (literal "/usr/bin/sandbox-exec"))
@@ -53,7 +51,7 @@
 (deny network-outbound (remote ip "*:*") (with message "virtgpu-container-cli-net"))
 (deny network-inbound (with message "virtgpu-container-cli-net"))
 
-;; ---- file read: system, bundle, state, the places docker / podman live ------------------------
+;; ---- file read: system, bundle, state, the brew tap's formula ----------------------------------
 (allow file-read-data (literal "/"))
 (allow file-read-metadata)
 (allow file-read*
@@ -62,12 +60,13 @@
   (subpath "/private/etc") (literal "/private/var/run/resolv.conf")
   (subpath "/private/var/db/timezone") (subpath "/private/var/db/dyld") (subpath "/private/var/db/mds")
   (subpath "/private/var/select") (subpath "/private/preboot") (subpath "/System/Volumes/Preboot") (subpath "/System/Cryptexes")
-  (subpath "/dev")
-  (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/usr/local"))
+  (subpath "/dev"))
+;; the "a newer release is available" notice lists the taps and reads this formula's url line
+(allow file-read* (literal "/opt/homebrew/Library/Taps")
+  (regex #"^/opt/homebrew/Library/Taps/[^/]+/homebrew-virtgpu-container/Formula/virtgpu-container\.rb$"))
 (allow file-map-executable
   (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/Library/Apple")
   (subpath "/private/var/db/dyld") (subpath "/System/Cryptexes")
-  (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/usr/local")
   (subpath (param "BUNDLE")))
 (deny file-read* (subpath "/Users") (with message "virtgpu-container-cli-home"))
 (deny file-read-metadata (subpath "/Users") (with message "virtgpu-container-cli-home"))

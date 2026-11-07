@@ -99,9 +99,9 @@ podman system connection add virtgpu-container "$(virtgpu-container socket)"
 podman system connection default virtgpu-container
 ```
 
-The guest image is loaded into the VM automatically on `virtgpu-container up` when a docker or podman CLI is
-available. apple/container is not a Docker client and its runtime cannot use VirtGPU, so it is out
-of scope.
+The guest image is loaded into the VM automatically on `virtgpu-container up` (over the kit's own
+management ssh, so no docker or podman CLI is needed for that). apple/container is not a Docker
+client and its runtime cannot use VirtGPU, so it is out of scope.
 
 ## Install with Homebrew (private stage)
 
