@@ -134,10 +134,18 @@ jobs:
           ls -lR dist
           gh release create "${GITHUB_REF_NAME}" --prerelease --title "${GITHUB_REF_NAME}" --notes "Automated build of ${GITHUB_SHA}" \
             dist/bundle-macos-arm64/* dist/guest-image-arm64/* src/.work/out/virtgpu-container.rb
+      # through the API rather than `git push`: GitHub signs commits it creates, so main can require
+      # signed commits. expectedHeadOid turns a concurrent change to main into a failed step
+      # (STALE_DATA) instead of a race; re-running the job is the retry.
       - name: Publish the formula on main (the repository doubles as the Homebrew tap)
-        run: |
-          cd src
-          git fetch --depth 1 origin main && git checkout -B main origin/main
-          mkdir -p Formula && cp .work/out/virtgpu-container.rb Formula/virtgpu-container.rb
-          git config user.name "github-actions[bot]" && git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Formula/virtgpu-container.rb && git commit -m "Update the formula to ${GITHUB_REF_NAME}" && git push origin main
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        with:
+          script: |
+            const { data: main } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
+            const formula = require('fs').readFileSync('src/.work/out/virtgpu-container.rb').toString('base64');
+            await github.graphql(`mutation($input: CreateCommitOnBranchInput!) {
+              createCommitOnBranch(input: $input) { commit { oid } } }`, { input: {
+                branch: { repositoryNameWithOwner: process.env.GITHUB_REPOSITORY, branchName: 'main' },
+                expectedHeadOid: main.object.sha,
+                message: { headline: `Update the formula to ${process.env.GITHUB_REF_NAME}` },
+                fileChanges: { additions: [{ path: 'Formula/virtgpu-container.rb', contents: formula }] } } });

@@ -105,7 +105,8 @@ client and its runtime cannot use VirtGPU, so it is out of scope.
 
 ## Install with Homebrew (private stage)
 
-The repository doubles as a Homebrew tap (`Formula/virtgpu-container.rb`, written by CI for every release).
+The repository doubles as a Homebrew tap (`Formula/virtgpu-container.rb`, written by CI for every release
+through the GitHub API, so the commit carries GitHub's signature).
 Both the tap clone and the release assets need GitHub credentials while the repository is private:
 
 ```sh
