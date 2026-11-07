@@ -51,7 +51,8 @@ pub fn reexec_under_cli_profile(kit: &Kit, args: &[String]) -> Error {
         Ok(p) => p,
         Err(e) => return e,
     };
-    // the caller's working directory is usually unreadable under cli.sb (getcwd errors)
+    // the caller's working directory is usually unreadable under cli.sb (getcwd errors); PWD
+    // must follow, or the shells ssh starts for ProxyCommand stat the old one (denied, logged)
     if let Err(e) = std::env::set_current_dir("/") {
         return Error(format!("cd /: {e}"));
     }
@@ -65,6 +66,7 @@ pub fn reexec_under_cli_profile(kit: &Kit, args: &[String]) -> Error {
         .arg(&kit.exe)
         .args(args)
         .env(CLI_SANDBOXED_ENV, "1")
+        .env("PWD", "/")
         .env("VIRTGPU_CONTAINER_STATE", &kit.state)
         .exec();
     Error(format!("{SANDBOX_EXEC}: {err}"))

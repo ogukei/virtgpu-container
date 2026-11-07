@@ -72,6 +72,9 @@
   (subpath (param "BUNDLE")))
 (deny file-read* (subpath "/Users") (with message "virtgpu-container-cli-home"))
 (deny file-read-metadata (subpath "/Users") (with message "virtgpu-container-cli-home"))
+;; CoreFoundation (in ssh, tmutil) reads the user's text-encoding hint from the real home (harmless,
+;; noisy if denied); the specific operation beats the general file-read* deny above, as in kit.sb
+(allow file-read-data (regex #"^/Users/[^/]+/\.CFUserTextEncoding$"))
 (allow file-read* (subpath (param "BUNDLE")) (subpath (param "STATE")))
 (allow file-read-metadata (subpath (param "BUNDLE")) (subpath (param "STATE")))
 (deny file-read* (regex #"^/dev/r?disk[0-9]") (with message "virtgpu-container-cli-rawdisk"))
