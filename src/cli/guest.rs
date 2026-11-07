@@ -66,15 +66,6 @@ pub fn block_host_ips(kit: &Kit) {
     }
 }
 
-/// Every container in this VM gets /dev/dri by default (the VM exists for the GPU). Ignition
-/// writes it for new VMs; this keeps older VMs in step and is idempotent.
-pub fn default_devices(kit: &Kit) {
-    let remote = r#"f=/etc/containers/containers.conf.d/10-virtgpu-container.conf; c=$(printf "[containers]\ndevices = [\"/dev/dri\"]"); if [ ! -f "$f" ] || [ "$(cat "$f")" != "$c" ]; then sudo mkdir -p /etc/containers/containers.conf.d && printf "%s\n" "$c" | sudo tee "$f" >/dev/null && systemctl --user try-restart podman.service 2>/dev/null; fi; test -f "$f""#;
-    if !ssh::run(kit, &[], remote) {
-        warn("guest: could not set the default /dev/dri device");
-    }
-}
-
 pub fn mount_shares(kit: &Kit) {
     for s in shares::read(kit) {
         let n = &s.name;

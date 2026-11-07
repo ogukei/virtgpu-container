@@ -255,7 +255,6 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
         start_vm(kit, false)?;
     }
     guest::block_host_ips(kit);
-    guest::default_devices(kit);
     guest::mount_shares(kit);
     log(format!("guest: {}", guest::summary(kit)));
     // the user's podman.socket comes up after boot
