@@ -9,62 +9,10 @@ pub fn compare_fcos(a: &str, b: &str) -> Option<Ordering> {
     Some(parse(a)?.cmp(&parse(b)?))
 }
 
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Ident {
-    // semver: numeric identifiers sort before alphanumeric ones
-    Num(u64),
-    Alnum(String),
-}
-
-#[derive(Debug, PartialEq, Eq)]
-struct Release {
-    core: Vec<u64>,
-    pre: Vec<Ident>,
-}
-
-fn parse_release(tag: &str) -> Option<Release> {
-    let s = tag.strip_prefix('v').unwrap_or(tag);
-    let (core, pre) = match s.split_once('-') {
-        Some((c, p)) => (c, Some(p)),
-        None => (s, None),
-    };
-    let core: Vec<u64> = core
-        .split('.')
-        .map(|p| p.parse().ok())
-        .collect::<Option<_>>()?;
-    if core.len() != 3 {
-        return None;
-    }
-    let pre = match pre {
-        None => Vec::new(),
-        Some(p) => p
-            .split('.')
-            .map(|i| {
-                if i.is_empty() {
-                    None
-                } else if let Ok(n) = i.parse() {
-                    Some(Ident::Num(n))
-                } else {
-                    Some(Ident::Alnum(i.to_owned()))
-                }
-            })
-            .collect::<Option<_>>()?,
-    };
-    Some(Release { core, pre })
-}
-
 /// Semver precedence of two release tags (`v` prefix optional); None if either is not one.
 pub fn compare_release(a: &str, b: &str) -> Option<Ordering> {
-    let (a, b) = (parse_release(a)?, parse_release(b)?);
-    Some(a.core.cmp(&b.core).then_with(|| {
-        // a release sorts after any of its pre-releases
-        match (a.pre.is_empty(), b.pre.is_empty()) {
-            (true, true) => Ordering::Equal,
-            (true, false) => Ordering::Greater,
-            (false, true) => Ordering::Less,
-            (false, false) => a.pre.cmp(&b.pre),
-        }
-    }))
+    let parse = |s: &str| semver::Version::parse(s.strip_prefix('v').unwrap_or(s)).ok();
+    Some(parse(a)?.cmp(&parse(b)?))
 }
 
 #[cfg(test)]
