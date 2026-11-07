@@ -67,7 +67,7 @@ virtgpu-container down                                # clean guest power-off
   configured with `devices = ["/dev/dri"]`, so no `--device` flag is needed.
 - Models: share a directory read-only with `virtgpu-container up --share ~/my-models` (visible at
   `/mnt/my-models`; the VM's root is immutable, so Mac paths are not mirrored, use the `/mnt/...`
-  path in `-v`; `--unshare my-models` removes it), or let the container fetch them
+  path in `-v`; `--unshare my-models` removes it; shares change only at start, so `down` first), or let the container fetch them
   (`llama-server -hf <repo>` into a volume). The kit's own `state/models` is `/mnt/models`.
 - `-p HOST:GUEST` works like Docker Desktop, bound to `127.0.0.1` only (host ports below 1024
   are not forwarded). From the VM, the Mac's own addresses are blocked (nftables in the
@@ -75,7 +75,7 @@ virtgpu-container down                                # clean guest power-off
   any process of yours.
 - The image's entrypoint is `llama-server`; for other tools use `--entrypoint`
   (`docker run --rm --entrypoint llama-bench localhost/llama-cpp-virtgpu:<commit> --list-devices`).
-- `virtgpu-container status` shows processes, published ports and shares; `virtgpu-container logs <name>`,
+- `virtgpu-container status` shows processes, published ports and shares; `virtgpu-container logs <name> [lines]`,
   `virtgpu-container ssh`, `virtgpu-container reset` (wipe the VM disk) are there when something is wrong;
   `virtgpu-container update-vm` brings the VM's OS to this release's (see Updates).
 - Nothing is ever meant to be `eval`ed into your shell: `virtgpu-container socket` prints a URL and that is all.

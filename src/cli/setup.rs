@@ -140,13 +140,13 @@ pub fn prepare_disk(kit: &Kit) -> Result<()> {
         );
     }
     let raw = kit.fcos_raw();
-    let gib = pins::machine_disk_gib();
+    let gib = pins::machine_disk_gib()?;
     log(format!(
         "expanding FCOS {} to {} ({gib} GiB sparse)",
         pins::FCOS_RELEASE,
         raw.display()
     ));
-    let part = raw.with_extension("raw.part");
+    let part = kit.fcos_raw_part();
     {
         let mut out = fs::File::create(&part).ctx(format!("creating {}", part.display()))?;
         let mut dec =

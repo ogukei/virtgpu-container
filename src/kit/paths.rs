@@ -123,6 +123,10 @@ impl Kit {
     pub fn fcos_raw(&self) -> PathBuf {
         self.disk().join("fcos.raw")
     }
+    /// the disk while it is being expanded (renamed to fcos_raw when complete)
+    pub fn fcos_raw_part(&self) -> PathBuf {
+        self.disk().join("fcos.raw.part")
+    }
     pub fn ign_sock(&self) -> PathBuf {
         self.run().join("ignition.sock")
     }
@@ -204,13 +208,17 @@ fn check_state_path(state: &str, home: &str) -> Result<()> {
     Ok(())
 }
 
-/// Paths are written into Seatbelt profiles as string literals: no quote or backslash.
+/// Paths are written into Seatbelt profiles as string literals (no quote or backslash) and into
+/// krunkit `--device key=value,key=value` specs (no comma or equals sign).
 fn check_profile_safe(p: &Path) -> Result<()> {
     let s = p
         .to_str()
         .ctx(format!("path is not valid UTF-8: {}", p.display()))?;
-    if s.contains('"') || s.contains('\\') {
-        bail!("path must not contain \" or \\: {s}");
+    if s.contains(['"', '\\']) {
+        bail!("path must not contain \" or \\ (Seatbelt profile): {s}");
+    }
+    if s.contains([',', '=']) {
+        bail!("path must not contain , or = (krunkit device spec): {s}");
     }
     Ok(())
 }
@@ -243,6 +251,19 @@ mod tests {
             "/a/b",
         ] {
             assert!(check_state_path(bad, home).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn profile_and_device_spec_safe_paths() {
+        assert!(check_profile_safe(Path::new("/Users/me/Library/Application Support/x")).is_ok());
+        for bad in [
+            "/Users/me/a\"b",
+            "/Users/me/a\\b",
+            "/Users/me/a,b",
+            "/Users/me/a=b",
+        ] {
+            assert!(check_profile_safe(Path::new(bad)).is_err(), "{bad}");
         }
     }
 }

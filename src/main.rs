@@ -30,7 +30,7 @@ under one state directory.
   virtgpu-container update-vm                update the VM's OS to the version this release ships (up does it too)
   virtgpu-container reset                    wipe the VM disk (Ignition runs again on the next up)
   virtgpu-container ssh [cmd]                ssh into the VM as core
-  virtgpu-container logs [name]              tail a log (console, apir-virgl, apir-ggml, gvproxy, krunkit, forwarder)
+  virtgpu-container logs [name] [lines]      tail a log (console, apir-virgl, apir-ggml, gvproxy, krunkit, forwarder)
   virtgpu-container --version                print the version";
 
 fn run() -> Result<ExitCode> {
@@ -87,7 +87,7 @@ fn run() -> Result<ExitCode> {
         "up" => cli::machine::up(&kit, rest)?,
         "down" => cli::machine::down(&kit),
         "update-vm" => cli::machine::update_vm(&kit)?,
-        "reset" => cli::machine::reset(&kit),
+        "reset" => cli::machine::reset(&kit)?,
         "status" => cli::info::status(&kit),
         "logs" => cli::info::logs(&kit, rest)?,
         "ssh" => {

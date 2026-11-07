@@ -19,13 +19,9 @@ pub enum Outcome {
     Kept,
 }
 
-/// The release the guest booted, from `rpm-ostree status --json`.
-fn booted_version(kit: &Kit) -> Option<String> {
-    let (ok, out) = ssh::run_capture(kit, "rpm-ostree status --json --booted");
-    if !ok {
-        return None;
-    }
-    let v: serde_json::Value = serde_json::from_str(&out).ok()?;
+/// The booted deployment's version in `rpm-ostree status --json` output.
+fn parse_booted_version(json: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
     v.get("deployments")?
         .as_array()?
         .iter()
@@ -33,6 +29,16 @@ fn booted_version(kit: &Kit) -> Option<String> {
         .get("version")?
         .as_str()
         .map(sanitize)
+}
+
+/// The release the guest booted; on failure, what went wrong (for the warning). Only stdout is
+/// parsed: a warning on stderr must not make the JSON unreadable.
+fn booted_version(kit: &Kit) -> std::result::Result<String, String> {
+    let out = ssh::run_capture(kit, "rpm-ostree status --json --booted");
+    if !out.ok {
+        return Err(last_lines(&out.combined(), 5));
+    }
+    parse_booted_version(&out.stdout).ok_or_else(|| "no booted deployment in the JSON".to_owned())
 }
 
 fn last_lines(text: &str, n: usize) -> String {
@@ -47,9 +53,14 @@ fn last_lines(text: &str, n: usize) -> String {
 
 pub fn sync(kit: &Kit) -> Outcome {
     let want = pins::FCOS_RELEASE;
-    let Some(have) = booted_version(kit) else {
-        warn("could not read the VM's OS version (rpm-ostree status); not updating it");
-        return Outcome::Kept;
+    let have = match booted_version(kit) {
+        Ok(v) => v,
+        Err(why) => {
+            warn(format!(
+                "could not read the VM's OS version (rpm-ostree status); not updating it: {why}"
+            ));
+            return Outcome::Kept;
+        }
     };
     match version::compare_fcos(&have, want) {
         Some(Ordering::Equal) => Outcome::Current,
@@ -74,16 +85,34 @@ pub fn sync(kit: &Kit) -> Outcome {
                 pins::FCOS_IMAGE,
                 pins::FCOS_IMAGE_DIGEST
             );
-            let (ok, out) = ssh::run_capture(kit, &format!("sudo rpm-ostree rebase {image}"));
-            if ok {
+            let out = ssh::run_capture(kit, &format!("sudo rpm-ostree rebase {image}"));
+            if out.ok {
                 Outcome::Staged
             } else {
                 warn(format!(
                     "VM OS update failed; keeping Fedora CoreOS {have} (retried on the next up, or virtgpu-container update-vm):\n{}",
-                    last_lines(&out, 10)
+                    last_lines(&out.combined(), 10)
                 ));
                 Outcome::Kept
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn booted_version_from_status_json() {
+        let json = r#"{"deployments":[
+            {"booted":false,"version":"44.20261106.3.0","staged":true},
+            {"booted":true,"version":"44.20261023.3.1"}]}"#;
+        assert_eq!(
+            parse_booted_version(json).as_deref(),
+            Some("44.20261023.3.1")
+        );
+        assert_eq!(parse_booted_version("warning: x\n{}"), None);
+        assert_eq!(parse_booted_version(r#"{"deployments":[]}"#), None);
     }
 }

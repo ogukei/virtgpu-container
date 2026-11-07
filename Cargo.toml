@@ -1,6 +1,7 @@
 [package]
 name = "virtgpu-container"
-version = "0.0.2"
+# the release version shown by --version comes from VIRTGPU_CONTAINER_VERSION at build time
+version = "0.0.0"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -34,6 +35,3 @@ panic = "deny"
 [profile.release]
 strip = true
 lto = "thin"
-
-[target.'cfg(target_os = "macos")'.dependencies]
-sysctl = "0.7.1"

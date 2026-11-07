@@ -92,19 +92,23 @@ const LOGS: &[&str] = &[
     "forwarder",
 ];
 
+/// `logs [name] [lines]`: the last `lines` (default 50) of a log.
 pub fn logs(kit: &Kit, args: &[String]) -> Result<()> {
+    if args.len() > 2 {
+        bail!("usage: virtgpu-container logs [name] [lines]");
+    }
     let name = args.first().map_or("console", String::as_str);
     if !LOGS.contains(&name) {
         bail!("logs: one of {}", LOGS.join(" "));
     }
+    let lines: usize = match args.get(1) {
+        Some(n) => n.parse().ctx(format!("logs: not a line count: {n}"))?,
+        None => 50,
+    };
     let path = kit.log_file(name);
     if !path.is_file() {
         bail!("no such log yet: {}", path.display());
     }
-    let lines: usize = std::env::var("LINES_")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(50);
     let bytes = fs::read(&path).ctx(format!("reading {}", path.display()))?;
     let text = String::from_utf8_lossy(&bytes);
     let all: Vec<&str> = text.lines().collect();

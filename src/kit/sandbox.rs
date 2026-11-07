@@ -17,7 +17,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
-use rustix::process::{Pid, test_kill_process};
+use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 
 use crate::kit::paths::Kit;
 use crate::kit::profile;
@@ -71,11 +71,11 @@ pub fn reexec_under_cli_profile(kit: &Kit, args: &[String]) -> Error {
 }
 
 /// Start `unit` in the background under its profile and record its pid token. Returns once the
-/// unit has written run/<unit>.pid from inside its sandbox (or failed).
+/// unit counts as alive (it has locked and written run/<unit>.pid from inside its sandbox), or
+/// when it has failed.
 pub fn launch(kit: &Kit, unit: Unit, args: &[&str]) -> Result<()> {
     let _ = fs::remove_file(units::run_pidfile(kit, unit));
     let profile = profile::for_unit(kit, unit)?;
-    let boot = units::boot_time().ctx("cannot read kern.boottime")?;
     let nonce = units::random_hex(16)?;
     let mut child = Command::new(SANDBOX_EXEC)
         .arg("-f")
@@ -97,20 +97,24 @@ pub fn launch(kit: &Kit, unit: Unit, args: &[&str]) -> Result<()> {
         .spawn()
         .ctx(format!("starting {}", unit.name()))?;
     let pid = i32::try_from(child.id()).ctx("pid out of range")?;
-    let rec = Record { pid, boot, nonce };
+    let rec = Record { pid, nonce };
     fs::write(units::machine_pidfile(kit, unit), rec.format()).ctx("writing the pid file")?;
     // reap the child when it exits, so a dead unit is never mistaken for a live one (zombie)
     thread::spawn(move || {
         let _ = child.wait();
     });
     for _ in 0..50 {
-        if units::run_pidfile(kit, unit).is_file() {
+        if units::alive(kit, unit) == Some(pid) {
             return Ok(());
         }
         if Pid::from_raw(pid).is_none_or(|p| test_kill_process(p).is_err()) {
             break;
         }
         thread::sleep(Duration::from_millis(100));
+    }
+    // still there but never registered (e.g. blocked on a lock): do not leave it behind
+    if let Some(p) = Pid::from_raw(pid) {
+        let _ = kill_process(p, Signal::KILL);
     }
     bail!("{} did not start", unit.name())
 }
@@ -127,22 +131,25 @@ pub fn inner_guard() -> Result<()> {
     Ok(())
 }
 
-/// Inside the unit's sandbox: record our pid with the nonce, then become the unit's program.
+/// Inside the unit's sandbox: lock and write run/<unit>.pid (the lock is what keeps the unit
+/// "alive" for the CLI, see kit::units), then become the unit's program. krunkit additionally
+/// holds a lock on the VM disk, so no second VM can ever be started on it.
 pub fn run_unit(kit: &Kit, unit: Unit, first_boot: bool) -> Result<()> {
     inner_guard()?;
     let nonce = std::env::var(TOKEN_ENV).ctx("missing unit token")?;
-    fs::write(
-        units::run_pidfile(kit, unit),
-        units::format_inner(std::process::id(), &nonce),
-    )
-    .ctx("writing run/ pid file")?;
+    let _registration = units::register(kit, unit, &nonce)?;
+    let _disk = if unit == Unit::Krunkit {
+        Some(units::lock_inheritable(&kit.fcos_raw())?)
+    } else {
+        None
+    };
     let log = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(kit.log_file(unit.log_name()))
         .ctx("opening the unit log")?;
     let err_log = log.try_clone().ctx("opening the unit log")?;
-    let mut cmd = unit_command(kit, unit, first_boot);
+    let mut cmd = unit_command(kit, unit, first_boot)?;
     cmd.env_remove(TOKEN_ENV)
         .stdin(Stdio::null())
         .stdout(log)
@@ -151,8 +158,8 @@ pub fn run_unit(kit: &Kit, unit: Unit, first_boot: bool) -> Result<()> {
     bail!("{}: {err}", unit.name())
 }
 
-fn unit_command(kit: &Kit, unit: Unit, first_boot: bool) -> Command {
-    match unit {
+fn unit_command(kit: &Kit, unit: Unit, first_boot: bool) -> Result<Command> {
+    Ok(match unit {
         Unit::Gvproxy => {
             let mut c = Command::new(kit.bin("gvproxy"));
             c.arg("--listen")
@@ -185,11 +192,11 @@ fn unit_command(kit: &Kit, unit: Unit, first_boot: bool) -> Command {
                 .arg(crate::kit::paths::VM_IP);
             c
         }
-        Unit::Krunkit => krunkit_command(kit, first_boot),
-    }
+        Unit::Krunkit => krunkit_command(kit, first_boot)?,
+    })
 }
 
-fn krunkit_command(kit: &Kit, first_boot: bool) -> Command {
+fn krunkit_command(kit: &Kit, first_boot: bool) -> Result<Command> {
     use crate::kit::pins;
     let mut c = Command::new(kit.bin("krunkit"));
     // APIR environment read by virglrenderer and libggml-virtgpu-backend inside krunkit
@@ -208,9 +215,9 @@ fn krunkit_command(kit: &Kit, first_boot: bool) -> Command {
     .env("APIR_LLAMA_CPP_LOG_TO_FILE", kit.log_file("apir-ggml"))
     .env("TMPDIR", kit.tmp());
     c.arg("--cpus")
-        .arg(pins::machine_cpus().to_string())
+        .arg(pins::machine_cpus()?.to_string())
         .arg("--memory")
-        .arg(pins::machine_memory_mib().to_string())
+        .arg(pins::machine_memory_mib()?.to_string())
         .arg("--firmware-path")
         .arg(kit.share().join("krunkit/KRUN_EFI.silent.fd"))
         .arg("--device")
@@ -255,5 +262,5 @@ fn krunkit_command(kit: &Kit, first_boot: bool) -> Command {
         .arg(format!("unix://{}", kit.krun_sock().display()))
         .arg("--log-file")
         .arg(kit.log_file("krunkit"));
-    c
+    Ok(c)
 }

@@ -61,28 +61,42 @@ pub fn run(kit: &Kit, extra: &[&str], remote: &str) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// Run a remote command; its success and its stdout and stderr together (lossy UTF-8).
-pub fn run_capture(kit: &Kit, remote: &str) -> (bool, String) {
-    match command(kit, &[]).arg(remote).stdin(Stdio::null()).output() {
-        Ok(out) => {
-            let mut s = String::from_utf8_lossy(&out.stdout).into_owned();
-            s.push_str(&String::from_utf8_lossy(&out.stderr));
-            (out.status.success(), s)
-        }
-        Err(e) => (false, e.to_string()),
+/// What a remote command produced (lossy UTF-8). stdout and stderr are kept apart so that
+/// machine-readable output (JSON) is never mixed with warnings.
+pub struct Output {
+    pub ok: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+impl Output {
+    /// stdout followed by stderr, for showing the user.
+    pub fn combined(&self) -> String {
+        let mut s = self.stdout.clone();
+        s.push_str(&self.stderr);
+        s
     }
 }
 
-/// Run a remote command and return its stdout and stderr together (lossy UTF-8).
-pub fn output(kit: &Kit, remote: &str) -> String {
+/// Run a remote command and capture what it printed.
+pub fn run_capture(kit: &Kit, remote: &str) -> Output {
     match command(kit, &[]).arg(remote).stdin(Stdio::null()).output() {
-        Ok(out) => {
-            let mut s = String::from_utf8_lossy(&out.stdout).into_owned();
-            s.push_str(&String::from_utf8_lossy(&out.stderr));
-            s
-        }
-        Err(e) => e.to_string(),
+        Ok(out) => Output {
+            ok: out.status.success(),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        },
+        Err(e) => Output {
+            ok: false,
+            stdout: String::new(),
+            stderr: e.to_string(),
+        },
     }
+}
+
+/// Run a remote command and return its stdout and stderr together.
+pub fn output(kit: &Kit, remote: &str) -> String {
+    run_capture(kit, remote).combined()
 }
 
 #[cfg(test)]

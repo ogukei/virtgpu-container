@@ -14,7 +14,7 @@ fn host_addresses() -> (Vec<String>, Vec<String>) {
     for iface in if_addrs::get_if_addrs().unwrap_or_default() {
         match iface.ip() {
             IpAddr::V4(a) if !a.is_loopback() => push_unique(&mut v4, a.to_string()),
-            IpAddr::V6(a) if !a.is_loopback() && !a.to_string().starts_with("fe80") => {
+            IpAddr::V6(a) if !a.is_loopback() && !a.is_unicast_link_local() => {
                 push_unique(&mut v6, a.to_string())
             }
             _ => {}
@@ -149,16 +149,28 @@ pub fn autoload_image(kit: &Kit) {
         c
     };
     let want = manifest_tag(kit).unwrap_or_default();
-    let have = run(&[
+    let probe = run(&[
         "image",
         "inspect",
         tag,
         "--format",
         r#"{{index .Config.Labels "org.virtgpu-container.release"}}"#,
     ])
-    .output()
-    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-    .unwrap_or_default();
+    .output();
+    let have = match probe {
+        Ok(o) => String::from_utf8_lossy(&o.stdout).trim().to_owned(),
+        // the CLI's sandbox (profiles/cli.sb) can only start programs that really live under
+        // /Applications, /opt/homebrew or /usr/local: e.g. OrbStack and Rancher Desktop keep
+        // theirs in the home directory, behind a symlink
+        Err(e) => {
+            warn(format!(
+                "{name} ({}) cannot run inside the CLI's sandbox ({e}); load the guest image yourself: {name} load -i {}",
+                cli.display(),
+                archive.display()
+            ));
+            return;
+        }
+    };
     if !have.is_empty() && have == want {
         return;
     }

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Stdio;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustix::fs::{FlockOperation, flock};
 use rustix::process::Signal;
@@ -111,6 +111,8 @@ fn rotate_logs(kit: &Kit) {
         "helper",
         "forwarder",
         "console",
+        "apir-virgl",
+        "apir-ggml",
     ] {
         let f = kit.log_file(l);
         if fs::metadata(&f).is_ok_and(|m| m.len() > 0) {
@@ -141,7 +143,8 @@ fn wait_for_vm(kit: &Kit) -> Result<()> {
     log(
         "waiting for the guest (ssh over vsock, up to 240 s; console: virtgpu-container logs console)",
     );
-    for _ in 0..120 {
+    let deadline = Instant::now() + Duration::from_secs(240);
+    while Instant::now() < deadline {
         if ssh::run(kit, &[], "true") {
             log("VM is up");
             return Ok(());
@@ -168,23 +171,56 @@ fn abort<T>(kit: &Kit, msg: &str) -> Result<T> {
     bail!("{msg}")
 }
 
+/// The VM disk must be free: the krunkit unit holds a lock on it for as long as it lives (see
+/// kit::units), so a krunkit this CLI has lost track of (no pid record) is still detected here
+/// and never gets a second VM started on the same disk.
+fn require_disk_free(kit: &Kit) -> Result<()> {
+    if units::is_locked(&kit.fcos_raw()) {
+        bail!(
+            "a VM is still using {} (a krunkit this CLI has no record of); stop it first (pgrep -fl krunkit)",
+            kit.fcos_raw().display()
+        );
+    }
+    Ok(())
+}
+
+/// virtio-fs devices are fixed at VM start: shares cannot change while the VM runs.
+fn shares_changeable(kit: &Kit) -> Result<()> {
+    if units::alive(kit, Unit::Krunkit).is_some() {
+        bail!(
+            "the VM is running; shares change at start: virtgpu-container down, then up --share / --unshare"
+        );
+    }
+    Ok(())
+}
+
 pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--share" => shares::add(kit, it.next().ctx("--share needs DIR[:NAME]")?)?,
-            "--unshare" => shares::remove(kit, it.next().ctx("--unshare needs NAME")?)?,
+            "--share" => {
+                shares_changeable(kit)?;
+                shares::add(kit, it.next().ctx("--share needs DIR[:NAME]")?)?;
+            }
+            "--unshare" => {
+                shares_changeable(kit)?;
+                shares::remove(kit, it.next().ctx("--unshare needs NAME")?)?;
+            }
             "-h" | "--help" => {
                 println!("{UP_USAGE}");
                 return Ok(());
             }
             other => match other.strip_prefix("--share=") {
-                Some(spec) => shares::add(kit, spec)?,
+                Some(spec) => {
+                    shares_changeable(kit)?;
+                    shares::add(kit, spec)?;
+                }
                 None => bail!("up: unknown option {other}"),
             },
         }
     }
     require_bundle(kit)?;
+    pins::check_overrides()?;
     check_socket_paths(kit)?;
     setup::ensure_identity(kit)?;
     let krunkit = units::alive(kit, Unit::Krunkit).is_some();
@@ -244,6 +280,7 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
 /// gvproxy (+ the Ignition server on first boot) and krunkit, until the guest answers on ssh.
 fn start_vm(kit: &Kit, first: bool) -> Result<()> {
     const GV_FAIL: &str = "gvproxy did not start (it must be started from an unsandboxed shell: Seatbelt cannot be nested)";
+    require_disk_free(kit)?;
     if launch(kit, Unit::Gvproxy, &[]).is_err() {
         return abort(kit, GV_FAIL);
     }
@@ -331,10 +368,12 @@ pub fn down(kit: &Kit) {
     log("stopped");
 }
 
-pub fn reset(kit: &Kit) {
+pub fn reset(kit: &Kit) -> Result<()> {
     down(kit);
+    require_disk_free(kit)?;
     for p in [
         kit.fcos_raw(),
+        kit.fcos_raw_part(),
         kit.ignition(),
         kit.known_hosts(),
         kit.firstboot_mark(),
@@ -344,6 +383,7 @@ pub fn reset(kit: &Kit) {
     log(
         "machine wiped (FCOS download, ssh key, gvproxy token and shares kept); next 'virtgpu-container up' re-runs Ignition",
     );
+    Ok(())
 }
 
 /// `virtgpu-container ssh [cmd]`: interactive or one command; exits with ssh's status.
