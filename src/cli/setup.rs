@@ -12,7 +12,6 @@ use sha2::{Digest, Sha256};
 
 use crate::kit::paths::Kit;
 use crate::kit::pins;
-use crate::kit::units::random_hex;
 use crate::ui::{Context, Result, bail, log};
 
 /// Run `f` with umask 077 (children started inside inherit it).
@@ -32,6 +31,14 @@ fn write_private(path: &Path, data: &[u8]) -> Result<()> {
         .open(path)
         .ctx(format!("writing {}", path.display()))?;
     f.write_all(data).ctx(format!("writing {}", path.display()))
+}
+
+fn random_hex(bytes: usize) -> Result<String> {
+    let mut buf = vec![0u8; bytes];
+    fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut buf))
+        .ctx("reading /dev/urandom")?;
+    Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// The VM's ssh identity and gvproxy's API token (secrets/, mode 600).

@@ -4,7 +4,7 @@
 //!     └─ exec /usr/bin/sandbox-exec -f machine/profiles/cli.sb  virtgpu-container <cmd>  (the CLI)
 //!          └─ launch(unit): spawn /usr/bin/sandbox-exec -f machine/profiles/<unit>.sb
 //!                                  virtgpu-container --inner <unit>                      (a unit)
-//!               └─ writes run/<unit>.pid, points stdout/stderr at its log, execs the kit
+//!               └─ locks run/<unit>.lock, points stdout/stderr at its log, execs the kit
 //!                  binary (gvproxy, krunkit) or `virtgpu-container --daemon ...`
 //!
 //! cli.sb lets /usr/bin/sandbox-exec start without the CLI's own sandbox (`with no-sandbox`), so
@@ -21,7 +21,7 @@ use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 
 use crate::kit::paths::Kit;
 use crate::kit::profile;
-use crate::kit::units::{self, Record, TOKEN_ENV, Unit};
+use crate::kit::units::{self, Unit};
 use crate::ui::{Context, Error, Result, bail};
 
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
@@ -70,13 +70,10 @@ pub fn reexec_under_cli_profile(kit: &Kit, args: &[String]) -> Error {
     Error(format!("{SANDBOX_EXEC}: {err}"))
 }
 
-/// Start `unit` in the background under its profile and record its pid token. Returns once the
-/// unit counts as alive (it has locked and written run/<unit>.pid from inside its sandbox), or
-/// when it has failed.
+/// Start `unit` in the background under its profile and record its pid. Returns once the unit
+/// counts as alive (it holds run/<unit>.lock from inside its sandbox), or when it has failed.
 pub fn launch(kit: &Kit, unit: Unit, args: &[&str]) -> Result<()> {
-    let _ = fs::remove_file(units::run_pidfile(kit, unit));
     let profile = profile::for_unit(kit, unit)?;
-    let nonce = units::random_hex(16)?;
     let mut child = Command::new(SANDBOX_EXEC)
         .arg("-f")
         .arg(&profile)
@@ -91,14 +88,12 @@ pub fn launch(kit: &Kit, unit: Unit, args: &[&str]) -> Result<()> {
         .arg(unit.name())
         .args(args)
         .env(INNER_ENV, "1")
-        .env(TOKEN_ENV, &nonce)
         .stdin(Stdio::null())
         .process_group(0) // not in the terminal's process group: ^C on `up` does not stop the VM
         .spawn()
         .ctx(format!("starting {}", unit.name()))?;
     let pid = i32::try_from(child.id()).ctx("pid out of range")?;
-    let rec = Record { pid, nonce };
-    fs::write(units::machine_pidfile(kit, unit), rec.format()).ctx("writing the pid file")?;
+    fs::write(units::machine_pidfile(kit, unit), format!("{pid}\n")).ctx("writing the pid file")?;
     // reap the child when it exits, so a dead unit is never mistaken for a live one (zombie)
     thread::spawn(move || {
         let _ = child.wait();
@@ -131,13 +126,12 @@ pub fn inner_guard() -> Result<()> {
     Ok(())
 }
 
-/// Inside the unit's sandbox: lock and write run/<unit>.pid (the lock is what keeps the unit
-/// "alive" for the CLI, see kit::units), then become the unit's program. krunkit additionally
-/// holds a lock on the VM disk, so no second VM can ever be started on it.
+/// Inside the unit's sandbox: take run/<unit>.lock (holding it is what makes the unit "alive"
+/// for the CLI, see kit::units), then become the unit's program. krunkit additionally holds a
+/// lock on the VM disk, so no second VM can ever be started on it.
 pub fn run_unit(kit: &Kit, unit: Unit, first_boot: bool) -> Result<()> {
     inner_guard()?;
-    let nonce = std::env::var(TOKEN_ENV).ctx("missing unit token")?;
-    let _registration = units::register(kit, unit, &nonce)?;
+    let _lock = units::lock_inheritable(&units::run_lockfile(kit, unit))?;
     let _disk = if unit == Unit::Krunkit {
         Some(units::lock_inheritable(&kit.fcos_raw())?)
     } else {
@@ -150,10 +144,7 @@ pub fn run_unit(kit: &Kit, unit: Unit, first_boot: bool) -> Result<()> {
         .ctx("opening the unit log")?;
     let err_log = log.try_clone().ctx("opening the unit log")?;
     let mut cmd = unit_command(kit, unit, first_boot)?;
-    cmd.env_remove(TOKEN_ENV)
-        .stdin(Stdio::null())
-        .stdout(log)
-        .stderr(err_log);
+    cmd.stdin(Stdio::null()).stdout(log).stderr(err_log);
     let err = cmd.exec();
     bail!("{}: {err}", unit.name())
 }

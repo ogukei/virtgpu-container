@@ -96,7 +96,10 @@ fn remove_run_files(kit: &Kit) {
     if let Ok(entries) = fs::read_dir(kit.run()) {
         for e in entries.flatten() {
             let p = e.path();
-            if matches!(p.extension().and_then(|x| x.to_str()), Some("sock" | "pid")) {
+            if matches!(
+                p.extension().and_then(|x| x.to_str()),
+                Some("sock" | "lock")
+            ) {
                 let _ = fs::remove_file(p);
             }
         }

@@ -1,21 +1,18 @@
-//! The sandboxed units and their pid tokens.
+//! The sandboxed units and how the CLI knows whether one is alive.
 //!
 //! A unit counts as alive only if
-//!   1. run/<unit>.pid is still flock'ed: the unit takes an exclusive lock on it before it starts
+//!   1. run/<unit>.lock is flock'ed: the unit takes an exclusive lock on it before it starts
 //!      (inside its sandbox) and hands the open file to its program, so the lock lives exactly as
-//!      long as the process and is released by the kernel when it dies, however it dies,
-//!   2. the file's content ("<pid> <nonce>", written by the unit under that lock) matches what the
-//!      CLI recorded in machine/<unit>.pid at launch (an unrelated process that reused the pid
-//!      cannot know the random nonce), and
-//!   3. the pid still exists.
+//!      long as the process and is released by the kernel when it dies, however it dies, and
+//!   2. the pid the CLI recorded in machine/<unit>.pid at launch still exists.
 //!
-//! The lock replaces comparing boot times: `kern.boottime` moves whenever the wall clock is
-//! stepped (time sync, wake from sleep), which made every unit look dead. No `ps`: it cannot run
-//! in a sandbox. machine/ is CLI-owned; run/ is kit-writable, so the CLI trusts run/ only as far
-//! as it matches what it recorded itself.
+//! The lock replaces comparing boot times (`kern.boottime` moves whenever the wall clock is
+//! stepped) and the random nonce the unit used to echo back (pid reuse after a crash releases the
+//! lock, so it cannot be mistaken for the unit). No `ps`: it cannot run in a sandbox. machine/ is
+//! CLI-owned, so a kit process can at most make the CLI signal the pid the CLI itself recorded.
 
 use std::fs;
-use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 
 use rustix::fs::{FlockOperation, flock};
 use rustix::io::{Errno, FdFlags, fcntl_setfd};
@@ -67,52 +64,20 @@ impl Unit {
     }
 }
 
-/// Environment variable carrying the nonce from the CLI to the unit.
-pub const TOKEN_ENV: &str = "VIRTGPU_CONTAINER_UNIT_TOKEN";
-
-pub fn machine_pidfile(kit: &Kit, unit: Unit) -> std::path::PathBuf {
+/// "<pid>\n", written by the CLI at launch.
+pub fn machine_pidfile(kit: &Kit, unit: Unit) -> PathBuf {
     kit.machine().join(format!("{}.pid", unit.name()))
 }
 
-pub fn run_pidfile(kit: &Kit, unit: Unit) -> std::path::PathBuf {
-    kit.run().join(format!("{}.pid", unit.name()))
-}
-
-pub fn random_hex(bytes: usize) -> Result<String> {
-    let mut buf = vec![0u8; bytes];
-    fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut buf))
-        .ctx("reading /dev/urandom")?;
-    Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
-}
-
-/// What the CLI records at launch, and what the unit writes about itself.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Record {
-    pub pid: i32,
-    pub nonce: String,
-}
-
-impl Record {
-    pub fn format(&self) -> String {
-        format!("{} {}\n", self.pid, self.nonce)
-    }
-
-    pub fn parse(text: &str) -> Option<Record> {
-        let mut it = text.split_whitespace();
-        let pid = it.next()?.parse().ok()?;
-        let nonce = it.next()?.to_owned();
-        if it.next().is_some() || nonce.is_empty() {
-            return None;
-        }
-        Some(Record { pid, nonce })
-    }
+/// Empty; held flock'ed by the unit for as long as it lives.
+pub fn run_lockfile(kit: &Kit, unit: Unit) -> PathBuf {
+    kit.run().join(format!("{}.lock", unit.name()))
 }
 
 /// Take an exclusive lock on `path`, inheritable by the programs this process execs. Blocks while
 /// another process holds it: `up` checks beforehand, and `launch` kills a unit that does not
 /// register in time.
-pub fn lock_inheritable(path: &std::path::Path) -> Result<fs::File> {
+pub fn lock_inheritable(path: &Path) -> Result<fs::File> {
     let f = fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -125,22 +90,8 @@ pub fn lock_inheritable(path: &std::path::Path) -> Result<fs::File> {
     Ok(f)
 }
 
-/// Inside the unit's sandbox: lock run/<unit>.pid and record our pid and nonce in it. The returned
-/// file must stay open (and is inherited by the unit's program) for the unit to count as alive.
-pub fn register(kit: &Kit, unit: Unit, nonce: &str) -> Result<fs::File> {
-    let mut f = lock_inheritable(&run_pidfile(kit, unit))?;
-    let rec = Record {
-        pid: i32::try_from(std::process::id()).ctx("pid out of range")?,
-        nonce: nonce.to_owned(),
-    };
-    f.set_len(0)
-        .and_then(|()| f.write_all(rec.format().as_bytes()))
-        .ctx("writing run/ pid file")?;
-    Ok(f)
-}
-
 /// Is `path` flock'ed by some process? (A lock taken here is released when the file is dropped.)
-pub fn is_locked(path: &std::path::Path) -> bool {
+pub fn is_locked(path: &Path) -> bool {
     fs::File::open(path).is_ok_and(|f| {
         flock(&f, FlockOperation::NonBlockingLockExclusive) == Err(Errno::WOULDBLOCK)
     })
@@ -148,13 +99,16 @@ pub fn is_locked(path: &std::path::Path) -> bool {
 
 /// The pid of `unit` if it is alive (see the module comment).
 pub fn alive(kit: &Kit, unit: Unit) -> Option<i32> {
-    let rec = Record::parse(&fs::read_to_string(machine_pidfile(kit, unit)).ok()?)?;
-    let run = run_pidfile(kit, unit);
-    if !is_locked(&run) || Record::parse(&fs::read_to_string(run).ok()?)? != rec {
+    let pid: i32 = fs::read_to_string(machine_pidfile(kit, unit))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
+    if !is_locked(&run_lockfile(kit, unit)) {
         return None;
     }
-    test_kill_process(Pid::from_raw(rec.pid)?).ok()?;
-    Some(rec.pid)
+    test_kill_process(Pid::from_raw(pid)?).ok()?;
+    Some(pid)
 }
 
 /// Signal `unit` if it is alive; forget its record otherwise.
@@ -172,19 +126,6 @@ pub fn signal(kit: &Kit, unit: Unit, sig: Signal) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-
-    #[test]
-    fn record_roundtrip() {
-        let r = Record {
-            pid: 42,
-            nonce: "ab12".into(),
-        };
-        assert_eq!(Record::parse(&r.format()), Some(r));
-        assert_eq!(Record::parse("42"), None);
-        assert_eq!(Record::parse("42 ab extra"), None);
-        assert_eq!(Record::parse("x ab"), None);
-    }
 
     #[test]
     fn unit_names() {
@@ -195,9 +136,9 @@ mod tests {
     }
 
     /// flock is per open file description, so a second handle in this very process stands in for
-    /// another process: alive only while the lock is held and the content matches our record.
+    /// another process: alive only while the lock is held.
     #[test]
-    fn alive_needs_the_lock_and_a_matching_record() {
+    fn alive_needs_the_lock() {
         let state = std::env::temp_dir().join(format!("virtgpu-units-{}", std::process::id()));
         let _ = fs::remove_dir_all(&state);
         let kit = Kit {
@@ -208,24 +149,14 @@ mod tests {
         let _ = fs::create_dir_all(kit.machine());
         let _ = fs::create_dir_all(kit.run());
         let pid = i32::try_from(std::process::id()).unwrap_or(1);
-        let rec = Record {
-            pid,
-            nonce: "n0nce".into(),
-        };
-        let _ = fs::write(machine_pidfile(&kit, Unit::Helper), rec.format());
-        assert_eq!(alive(&kit, Unit::Helper), None, "no run/ file yet");
+        let _ = fs::write(machine_pidfile(&kit, Unit::Helper), format!("{pid}\n"));
+        assert_eq!(alive(&kit, Unit::Helper), None, "no lock file yet");
 
-        let held = register(&kit, Unit::Helper, "n0nce");
+        let held = lock_inheritable(&run_lockfile(&kit, Unit::Helper));
         assert!(held.is_ok(), "{held:?}");
-        assert!(is_locked(&run_pidfile(&kit, Unit::Helper)));
         assert_eq!(alive(&kit, Unit::Helper), Some(pid));
 
-        let _ = fs::write(machine_pidfile(&kit, Unit::Helper), "1 other\n");
-        assert_eq!(alive(&kit, Unit::Helper), None, "record mismatch");
-        let _ = fs::write(machine_pidfile(&kit, Unit::Helper), rec.format());
-
         drop(held);
-        assert!(!is_locked(&run_pidfile(&kit, Unit::Helper)));
         assert_eq!(alive(&kit, Unit::Helper), None, "lock released: dead");
         let _ = fs::remove_dir_all(&state);
     }
