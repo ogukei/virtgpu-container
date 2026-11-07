@@ -168,13 +168,6 @@ fn unit_command(kit: &Kit, unit: Unit, first_boot: bool) -> Result<Command> {
                 .arg(kit.ssh_key());
             c
         }
-        Unit::Helper => {
-            let mut c = Command::new(&kit.exe);
-            c.args(["--daemon", "serve-ignition"])
-                .arg(kit.ign_sock())
-                .arg(kit.ignition());
-            c
-        }
         Unit::Forwarder => {
             let mut c = Command::new(&kit.exe);
             c.args(["--daemon", "port-forwarder"])

@@ -149,7 +149,7 @@ Machine), `tmp/`.
 
 ## Sandboxing
 
-Every process the kit starts (krunkit, gvproxy, the Ignition helper, the port forwarder) runs under
+Every process the kit starts (krunkit, gvproxy, the port forwarder) runs under
 `sandbox-exec` with `profiles/kit.sb` (deny default; writes only under `run/ log/ disk/ tmp/` of the
 state directory, no access to `secrets/`, reads only the bundle, state and shares) plus a
 per-process fragment (only gvproxy may use the network; only gvproxy reads its token and ssh key).

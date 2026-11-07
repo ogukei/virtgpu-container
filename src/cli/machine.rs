@@ -111,7 +111,6 @@ fn rotate_logs(kit: &Kit) {
         "gvproxy",
         "krunkit",
         "krunkit.stderr",
-        "helper",
         "forwarder",
         "console",
         "apir-virgl",
@@ -248,8 +247,6 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     let first = kit.firstboot_mark().is_file();
     start_vm(kit, first)?;
     if first {
-        units::signal(kit, Unit::Helper, Signal::TERM);
-        let _ = fs::remove_file(units::machine_pidfile(kit, Unit::Helper));
         let _ = fs::remove_file(kit.firstboot_mark());
     }
     if let vmos::Outcome::Staged = vmos::sync(kit) {
@@ -279,7 +276,8 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// gvproxy (+ the Ignition server on first boot) and krunkit, until the guest answers on ssh.
+/// gvproxy and krunkit (first boot: with Ignition served by this process), until the guest answers
+/// on ssh.
 fn start_vm(kit: &Kit, first: bool) -> Result<()> {
     const GV_FAIL: &str = "gvproxy did not start (it must be started from an unsandboxed shell: Seatbelt cannot be nested)";
     require_disk_free(kit)?;
@@ -291,15 +289,7 @@ fn start_vm(kit: &Kit, first: bool) -> Result<()> {
         return abort(kit, GV_FAIL);
     }
     if first {
-        if launch(kit, Unit::Helper, &[]).is_err() {
-            return abort(kit, "helper did not start");
-        }
-        if !wait_for_socket(&kit.ign_sock(), 50) {
-            return abort(
-                kit,
-                &format!("helper did not create {}", kit.ign_sock().display()),
-            );
-        }
+        setup::serve_ignition(kit)?;
     }
     if launch(kit, Unit::Krunkit, if first { &["first"] } else { &[] }).is_err() {
         return abort(kit, "krunkit did not start");
@@ -348,7 +338,7 @@ fn guest_poweroff(kit: &Kit) {
     }
 }
 
-const STOP_ORDER: [Unit; 4] = [Unit::Forwarder, Unit::Helper, Unit::Krunkit, Unit::Gvproxy];
+const STOP_ORDER: [Unit; 3] = [Unit::Forwarder, Unit::Krunkit, Unit::Gvproxy];
 
 pub fn down(kit: &Kit) {
     guest_poweroff(kit);

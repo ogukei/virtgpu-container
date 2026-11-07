@@ -2,9 +2,12 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
+use std::net::Shutdown;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::thread;
 
 use rustix::fs::Mode;
 use rustix::process::umask;
@@ -110,6 +113,35 @@ pub fn ignition_text(pubkey: &str) -> Result<String> {
 pub fn write_ignition(kit: &Kit) -> Result<()> {
     let pubkey = fs::read_to_string(kit.ssh_pub()).ctx("reading the ssh public key")?;
     write_private(&kit.ignition(), ignition_text(&pubkey)?.as_bytes())
+}
+
+/// First boot: Fedora CoreOS fetches its Ignition config with one HTTP GET over vsock port 1024,
+/// which krunkit connects to run/ignition.sock. `up` answers from a thread while it waits for the
+/// guest; the thread ends with the process (podman machine serves Ignition the same way).
+pub fn serve_ignition(kit: &Kit) -> Result<()> {
+    let body = fs::read(kit.ignition()).ctx("reading ignition.json")?;
+    let sock = kit.ign_sock();
+    let _ = fs::remove_file(&sock);
+    let listener = UnixListener::bind(&sock).ctx(format!("listening on {}", sock.display()))?;
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let _ = answer(stream, &body);
+        }
+    });
+    Ok(())
+}
+
+/// Whatever the request, the response is the config (HTTP/1.1, one request per connection).
+fn answer(mut s: UnixStream, body: &[u8]) -> io::Result<()> {
+    let mut head = [0u8; 4096];
+    let _ = s.read(&mut head);
+    write!(
+        s,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    )?;
+    s.write_all(body)?;
+    s.shutdown(Shutdown::Write)
 }
 
 fn sha256_file(path: &Path) -> Result<String> {

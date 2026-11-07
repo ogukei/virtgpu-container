@@ -11,7 +11,7 @@ virtgpu-container. Usage: [docs/README.md](docs/README.md).
 VERSIONS            pinned commits and hashes (embedded into the CLI at build time, read by ci/*.sh)
 Cargo.toml, src/    the virtgpu-container CLI (Rust, single binary)
   src/cli/            commands: up / down / status / socket; update-vm / reset / ssh / logs
-  src/daemon/         long-running kit processes: Ignition server, port forwarder
+  src/daemon/         long-running kit process: the port forwarder
   src/kit/            shared: state layout, pid tokens, Seatbelt profiles, pins, ssh, HTTP over unix
 profiles/           Seatbelt profiles (kit.sb + per-unit fragments, cli.sb) and acceptance tests
 guest/Containerfile guest container image (built in CI)

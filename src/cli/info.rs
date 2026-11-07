@@ -45,7 +45,7 @@ fn published_ports(kit: &Kit) -> Option<String> {
 pub fn status(kit: &Kit) {
     println!("bundle : {}", kit.bundle.display());
     println!("state  : {}", kit.state.display());
-    for u in [Unit::Krunkit, Unit::Gvproxy, Unit::Forwarder, Unit::Helper] {
+    for u in [Unit::Krunkit, Unit::Gvproxy, Unit::Forwarder] {
         match units::alive(kit, u) {
             Some(pid) => println!("proc   : {} running (pid {pid})", u.name()),
             None => println!("proc   : {} stopped", u.name()),
@@ -88,7 +88,6 @@ const LOGS: &[&str] = &[
     "gvproxy",
     "krunkit",
     "krunkit.stderr",
-    "helper",
     "forwarder",
 ];
 

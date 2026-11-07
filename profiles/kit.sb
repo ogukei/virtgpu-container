@@ -1,7 +1,7 @@
 ;; kit.sb — base Seatbelt profile for the processes `virtgpu-container` starts (gvproxy, krunkit, and the
 ;; CLI's own Ignition server and port forwarder). Deny-default allowlist, narrower than dev.sb and
 ;; nested inside it on the development Mac. Each unit gets this profile plus its fragment
-;; (gvproxy.sb, krunkit.sb, helper.sb, forwarder.sb).
+;; (gvproxy.sb, krunkit.sb, forwarder.sb).
 ;;
 ;; Parameters (passed by the CLI, src/kit/sandbox.rs launch()):
 ;;   BUNDLE  the release directory (read + map-executable only)

@@ -24,18 +24,16 @@ use crate::ui::{Context, Result};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unit {
     Gvproxy,
-    Helper,
     Krunkit,
     Forwarder,
 }
 
 impl Unit {
-    pub const ALL: [Unit; 4] = [Unit::Gvproxy, Unit::Helper, Unit::Krunkit, Unit::Forwarder];
+    pub const ALL: [Unit; 3] = [Unit::Gvproxy, Unit::Krunkit, Unit::Forwarder];
 
     pub fn name(self) -> &'static str {
         match self {
             Unit::Gvproxy => "gvproxy",
-            Unit::Helper => "helper",
             Unit::Krunkit => "krunkit",
             Unit::Forwarder => "forwarder",
         }
@@ -49,7 +47,6 @@ impl Unit {
     pub fn profile(self) -> &'static str {
         match self {
             Unit::Gvproxy => "gvproxy.sb",
-            Unit::Helper => "helper.sb",
             Unit::Krunkit => "krunkit.sb",
             Unit::Forwarder => "forwarder.sb",
         }
@@ -149,15 +146,15 @@ mod tests {
         let _ = fs::create_dir_all(kit.machine());
         let _ = fs::create_dir_all(kit.run());
         let pid = i32::try_from(std::process::id()).unwrap_or(1);
-        let _ = fs::write(machine_pidfile(&kit, Unit::Helper), format!("{pid}\n"));
-        assert_eq!(alive(&kit, Unit::Helper), None, "no lock file yet");
+        let _ = fs::write(machine_pidfile(&kit, Unit::Forwarder), format!("{pid}\n"));
+        assert_eq!(alive(&kit, Unit::Forwarder), None, "no lock file yet");
 
-        let held = lock_inheritable(&run_lockfile(&kit, Unit::Helper));
+        let held = lock_inheritable(&run_lockfile(&kit, Unit::Forwarder));
         assert!(held.is_ok(), "{held:?}");
-        assert_eq!(alive(&kit, Unit::Helper), Some(pid));
+        assert_eq!(alive(&kit, Unit::Forwarder), Some(pid));
 
         drop(held);
-        assert_eq!(alive(&kit, Unit::Helper), None, "lock released: dead");
+        assert_eq!(alive(&kit, Unit::Forwarder), None, "lock released: dead");
         let _ = fs::remove_dir_all(&state);
     }
 }

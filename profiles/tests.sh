@@ -22,7 +22,7 @@ if [[ "${1:-}" == "--profiles" ]]; then
     else printf '  FAIL  want %-5s %s: %s\n' "$want" "$prof" "$*"; fail=1; fi
   }
   echo "generated profiles  BUNDLE=$BUNDLE  STATE=$STATE"
-  for prof in gvproxy.sb krunkit.sb forwarder.sb helper.sb; do
+  for prof in gvproxy.sb krunkit.sb forwarder.sb; do
     [[ -f "$P/$prof" ]] || { echo "  skip  $prof (not generated yet: virtgpu-container up)"; continue; }
     check ok   "$prof" "$BUNDLE/bin/virtgpu-container" --version
     check ok   "$prof" /usr/bin/true

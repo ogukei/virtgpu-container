@@ -1,4 +1,0 @@
-;; helper.sb — fragment for `virtgpu-container --daemon serve-ignition` (Ignition over a unix socket only; no IP network).
-(deny network-outbound (remote ip "*:*") (with message "virtgpu-container-kit-helper-net"))
-(deny network-inbound (with message "virtgpu-container-kit-helper-net"))
-(deny network-bind (local ip "*:*") (with message "virtgpu-container-kit-helper-net"))
