@@ -166,7 +166,7 @@ log stream --predicate 'eventMessage CONTAINS "virtgpu-container-"' --style comp
 `profiles/tests.sh` is the acceptance test: commands that must be denied, and a few that must work.
 After `virtgpu-container up`, `profiles/tests.sh --profiles <bundle> <state>` (from a normal shell) checks the
 generated profiles: kit processes may start only bundle programs (plus the nesting check), the CLI
-only ssh, ssh-keygen, tmutil, nc, /bin/sh and your docker / podman.
+itself, ssh, ssh-keygen, tmutil, nc and /bin/sh.
 
 ## Pins
 

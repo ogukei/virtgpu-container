@@ -31,7 +31,9 @@ if [[ "${1:-}" == "--profiles" ]]; then
     check fail "$prof" /usr/bin/env true
   done
   if [[ -f "$P/cli.sb" ]]; then
+    check ok   cli.sb "$BUNDLE/bin/virtgpu-container" --version
     check ok   cli.sb /usr/bin/ssh -V
+    check fail cli.sb "$BUNDLE/bin/gvproxy" --version
     check ok   cli.sb /bin/sh -c true
     check fail cli.sb /usr/bin/curl -sS -m 5 -o /dev/null https://example.com/
     check fail cli.sb /usr/bin/python3 -c pass
