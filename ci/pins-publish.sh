@@ -9,7 +9,7 @@ source "$(dirname "$0")/common.sh"
 
 PINS="$WORK/pins"
 BRANCH="pins/update"
-PR_TITLE="Pins: automatic updates"
+PR_TITLE="Update upstream pins"
 ISSUE_TITLE="Pins: updates that need a decision"
 DATE="$(date -u +%Y-%m-%d)"
 cd "$ROOT" || exit 1
@@ -32,8 +32,7 @@ else
   git config user.name "github-actions[bot]"
   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
   git switch --quiet -C "$BRANCH"
-  git commit --quiet -m "Pins: $(sed -e 's/^- //' -e 's/ (.*//' "$PINS/auto.md" | paste -sd ';' - | sed 's/;/; /g')" \
-    -m "$(cat "$PINS/auto.md")" -- VERSIONS
+  git commit --quiet -m "$PR_TITLE" -m "$(cat "$PINS/auto.md")" -- VERSIONS
   git push --quiet --force origin "$BRANCH"
   if [[ -n "$open_pr" ]]; then
     gh pr edit "$open_pr" --title "$PR_TITLE" --body-file "$PINS/pr.md"
