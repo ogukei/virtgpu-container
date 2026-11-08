@@ -1,16 +1,18 @@
 name: pins
 
-# Every other week (the 1st and the 15th), look up the upstream release of every pin in VERSIONS:
-# minor / patch updates at least 7 days old go into one PR (pins/update), everything else into one
-# issue. Nothing is built here, and no workflow runs on that PR: build.yml runs only when the owner
-# tags a release (or starts it by hand). Crates and Actions: Dependabot.
+# Every Monday, look up the upstream release of every pin in VERSIONS: minor / patch updates at
+# least 7 days old go into one PR (pins/update), everything else the scan can write (majors,
+# llama.cpp master, virglrenderer, the next Fedora, Rust) into a second PR (pins/review), and what
+# it cannot write into one issue. Nothing is built here, and no workflow runs on those PRs:
+# build.yml runs only when the owner tags a release (or starts it by hand). Crates and Actions:
+# Dependabot.
 #
 # The organisation does not let GITHUB_TOKEN open pull requests, so pushing the branch and
 # writing the PR and the issue use the PINS_TOKEN secret: a fine-grained PAT for this repository
 # only, with Contents, Pull requests and Issues read/write.
 on:
   schedule:
-    - cron: "0 4 1,15 * *"
+    - cron: "0 4 * * 1"
   workflow_dispatch:
     inputs:
       urgent:
@@ -36,13 +38,13 @@ jobs:
           [ -n "$PINS_TOKEN" ] || { echo "::error::secret PINS_TOKEN is missing (see the top of pins.yml)"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          token: ${{ secrets.PINS_TOKEN }}   # the force-push of pins/update
+          token: ${{ secrets.PINS_TOKEN }}   # the force-push of pins/update and pins/review
       - name: Scan upstream releases
         env:
           GH_TOKEN: ${{ github.token }}
           URGENT: ${{ inputs.urgent }}
         run: .github/workflows/ci/scan-pins.sh
-      - name: Open or refresh the PR and the issue
+      - name: Open or refresh the PRs and the issue
         env:
           GH_TOKEN: ${{ secrets.PINS_TOKEN }}
           URGENT: ${{ inputs.urgent }}

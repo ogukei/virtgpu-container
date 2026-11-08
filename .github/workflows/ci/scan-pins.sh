@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# LINUX (pins workflow). Look up the upstream release of every pin in VERSIONS and rewrite the
-# ones that may move on their own: minor / patch updates (patch only for 0.x), published at least
-# COOLDOWN_DAYS ago, hashes recomputed. Everything else is listed for a manual decision.
-# Rust crates and GitHub Actions are Dependabot's (.github/dependabot.yml).
+# LINUX (pins workflow). Look up the upstream release of every pin in VERSIONS and write the newer
+# ones into one of two copies of VERSIONS, which pins-publish.sh turns into two PRs:
+#   update  minor / patch updates (patch only for 0.x), published at least COOLDOWN_DAYS ago, hashes
+#           recomputed: safe to merge as they are
+#   review  everything else that the scan can write (majors, llama.cpp master, virglrenderer, the next
+#           Fedora, Rust): each needs a decision and a test on hardware
+# What the scan cannot write (a patch that no longer applies, an upstream MR that changed state) is
+# listed for the issue. Rust crates and GitHub Actions are Dependabot's (.github/dependabot.yml).
 #
 # Only queries and downloads; never runs anything it fetched. Needs: curl, jq, gh (GH_TOKEN), git.
-# Output: VERSIONS rewritten in place, $WORK/pins/{auto,manual}.md (one line per item).
+# Output: $WORK/pins/{update,review}/VERSIONS (review also carries rust-toolchain.toml),
+# $WORK/pins/{update,review,manual}.md (one line per item).
 #
 #   URGENT="gvproxy fcos" .github/workflows/ci/scan-pins.sh     # take these without the wait (a security fix)
 source "$(dirname "$0")/common.sh"
@@ -18,20 +23,22 @@ for c in $URGENT; do
 done
 
 PINS="$WORK/pins"
-rm -rf "${PINS:?}" && mkdir -p "$PINS"
-AUTO="$PINS/auto.md" MANUAL="$PINS/manual.md"
-: > "$AUTO"; : > "$MANUAL"
+rm -rf "${PINS:?}" && mkdir -p "$PINS/update" "$PINS/review"
+cp "$ROOT/VERSIONS" "$PINS/update/VERSIONS"
+cp "$ROOT/VERSIONS" "$ROOT/rust-toolchain.toml" "$PINS/review/"
+: > "$PINS/update.md"; : > "$PINS/review.md"; : > "$PINS/manual.md"
 NOW="$(date -u +%s)"
 
-auto()   { printf -- '- %s\n' "$*" >> "$AUTO";   log "auto: $*"; }
-manual() { printf -- '- %s\n' "$*" >> "$MANUAL"; log "manual: $*"; }
+# note <update|review|manual> <text>
+note() { printf -- '- %s\n' "${*:2}" >> "$PINS/$1.md"; log "$1: ${*:2}"; }
+manual() { note manual "$@"; }
 
-# set_pin KEY VALUE: rewrite KEY="..." in VERSIONS, keeping any trailing comment. Never empty:
-# an empty hash would make CI accept any file.
+# set_pin KIND KEY VALUE: rewrite KEY="..." in the KIND copy of VERSIONS, keeping any trailing comment.
+# Never empty: an empty hash would make CI accept any file.
 set_pin() {
-  [[ -n "$2" ]] || die "set_pin $1: empty value"
-  grep -q "^$1=\"" "$ROOT/VERSIONS" || die "VERSIONS has no $1"
-  sed -i -E "s|^($1=)\"[^\"]*\"|\1\"$2\"|" "$ROOT/VERSIONS"
+  [[ -n "$3" ]] || die "set_pin $2: empty value"
+  grep -q "^$2=\"" "$PINS/$1/VERSIONS" || die "VERSIONS has no $2"
+  sed -i -E "s|^($2=)\"[^\"]*\"|\1\"$3\"|" "$PINS/$1/VERSIONS"
 }
 
 # old_enough <component> <epoch>: published COOLDOWN_DAYS ago, or named in URGENT
@@ -43,12 +50,11 @@ age_days() { echo $(( (NOW - $1) / 86400 )); }
 
 # semver parts of "v1.2.3" / "1.2.3"
 ver() { local v="${1#v}"; v="${v%%-*}"; IFS=. read -r MAJ MIN PAT <<< "$v"; MAJ="${MAJ:-0}" MIN="${MIN:-0}" PAT="${PAT:-0}"; }
-# is_auto OLD NEW: same major (same major.minor for 0.x)
-is_auto() {
+# kind_of OLD NEW: "update" for the same major (same major.minor for 0.x), else "review"
+kind_of() {
   ver "$1"; local om="$MAJ" on="$MIN"
   ver "$2"
-  [[ "$MAJ" == "$om" ]] || return 1
-  [[ "$om" != 0 || "$MIN" == "$on" ]]
+  if [[ "$MAJ" == "$om" && ( "$om" != 0 || "$MIN" == "$on" ) ]]; then echo update; else echo review; fi
 }
 
 # latest_release OWNER/REPO -> "tag epoch" of the newest non-prerelease release
@@ -59,7 +65,7 @@ sha256() { [[ -s "$1" ]] && sha256sum "$1" | cut -d' ' -f1; }
 
 # ---- Fedora CoreOS (stable stream; the OCI image of the same release for in-place updates) ----
 fcos() {
-  local stream rel sha tag_json digest t
+  local stream rel sha tag_json digest t kind
   stream="$(curl -fsSL https://builds.coreos.fedoraproject.org/streams/stable.json)" || return 1
   rel="$(jq -r '.architectures.aarch64.artifacts.applehv.release // empty' <<< "$stream")"
   sha="$(jq -r '.architectures.aarch64.artifacts.applehv.formats["raw.gz"].disk.sha256 // empty' <<< "$stream")"
@@ -68,61 +74,57 @@ fcos() {
   tag_json="$(curl -fsSL "https://quay.io/api/v1/repository/fedora/fedora-coreos/tag/?specificTag=$rel&onlyActiveTags=true")" || return 1
   digest="$(jq -r '.tags[0].manifest_digest // empty' <<< "$tag_json")"
   t="$(jq -r '.tags[0].start_ts // empty' <<< "$tag_json")"
-  [[ -n "$digest" && -n "$t" ]] || { manual "Fedora CoreOS $FCOS_RELEASE -> $rel: no image on quay.io yet"; return 0; }
-  if [[ "${rel%%.*}" != "${FCOS_RELEASE%%.*}" ]]; then
-    manual "Fedora CoreOS $FCOS_RELEASE -> $rel: new Fedora major (check the update barriers: https://builds.coreos.fedoraproject.org/updates?stream=stable)"
-  elif ! old_enough fcos "$t"; then
-    log "fcos: $rel is $(age_days "$t") days old; waiting"
+  [[ -n "$digest" && -n "$t" ]] || { log "fcos: $rel has no image on quay.io yet; waiting"; return 0; }
+  if ! old_enough fcos "$t"; then
+    log "fcos: $rel is $(age_days "$t") days old; waiting"; return 0
+  fi
+  kind="$(kind_of "$FCOS_RELEASE" "$rel")"
+  set_pin "$kind" FCOS_RELEASE "$rel"
+  set_pin "$kind" FCOS_RAW_GZ_SHA256 "$sha"
+  set_pin "$kind" FCOS_IMAGE_DIGEST "$digest"
+  if [[ "$kind" == review ]]; then
+    note review "Fedora CoreOS $FCOS_RELEASE -> $rel: new Fedora major (check the update barriers: https://builds.coreos.fedoraproject.org/updates?stream=stable)"
   else
-    set_pin FCOS_RELEASE "$rel"
-    set_pin FCOS_RAW_GZ_SHA256 "$sha"
-    set_pin FCOS_IMAGE_DIGEST "$digest"
-    auto "Fedora CoreOS $FCOS_RELEASE -> $rel (stable since $(age_days "$t") days; existing VMs follow on \`up\`)"
+    note update "Fedora CoreOS $FCOS_RELEASE -> $rel (stable since $(age_days "$t") days; existing VMs follow on \`up\`)"
   fi
 }
 
 # ---- gvproxy (official darwin binary) ----------------------------------------------------------
 gvproxy() {
-  local tag t f sum
+  local tag t f sum kind
   read -r tag t < <(latest_release containers/gvisor-tap-vsock) && [[ -n "$tag" ]] || return 1
   [[ "$tag" == "$GVPROXY_VERSION" ]] && return 0
-  if ! is_auto "$GVPROXY_VERSION" "$tag"; then
-    manual "gvproxy $GVPROXY_VERSION -> $tag: minor or major update (0.x: patch only automatically)"
-  elif ! old_enough gvproxy "$t"; then
-    log "gvproxy: $tag is $(age_days "$t") days old; waiting"
-  else
-    f="$PINS/gvproxy-darwin"
-    curl -fsSL -o "$f" "https://github.com/containers/gvisor-tap-vsock/releases/download/$tag/gvproxy-darwin" || return 1
-    sum="$(sha256 "$f")" || return 1
-    set_pin GVPROXY_VERSION "$tag"
-    set_pin GVPROXY_DARWIN_SHA256 "$sum"
-    auto "gvproxy $GVPROXY_VERSION -> $tag"
+  if ! old_enough gvproxy "$t"; then
+    log "gvproxy: $tag is $(age_days "$t") days old; waiting"; return 0
   fi
+  f="$PINS/gvproxy-darwin"
+  curl -fsSL -o "$f" "https://github.com/containers/gvisor-tap-vsock/releases/download/$tag/gvproxy-darwin" || return 1
+  sum="$(sha256 "$f")" || return 1
+  kind="$(kind_of "$GVPROXY_VERSION" "$tag")"
+  set_pin "$kind" GVPROXY_VERSION "$tag"
+  set_pin "$kind" GVPROXY_DARWIN_SHA256 "$sum"
+  note "$kind" "gvproxy $GVPROXY_VERSION -> $tag"
 }
 
 # ---- libkrun --------------------------------------------------------------------------------------
 libkrun() {
-  local tag t
+  local tag t kind
   read -r tag t < <(latest_release containers/libkrun) && [[ -n "$tag" ]] || return 1
   [[ "$tag" == "$LIBKRUN_TAG" ]] && return 0
-  if ! is_auto "$LIBKRUN_TAG" "$tag"; then
-    manual "libkrun $LIBKRUN_TAG -> $tag: major update"
-  elif ! old_enough libkrun "$t"; then
-    log "libkrun: $tag is $(age_days "$t") days old; waiting"
-  else
-    set_pin LIBKRUN_TAG "$tag"
-    auto "libkrun $LIBKRUN_TAG -> $tag"
+  if ! old_enough libkrun "$t"; then
+    log "libkrun: $tag is $(age_days "$t") days old; waiting"; return 0
   fi
+  kind="$(kind_of "$LIBKRUN_TAG" "$tag")"
+  set_pin "$kind" LIBKRUN_TAG "$tag"
+  note "$kind" "libkrun $LIBKRUN_TAG -> $tag"
 }
 
 # ---- krunkit (+ the EDK2 firmware it carries, + our patches must still apply) --------------------
 krunkit() {
-  local tag t dir fd p sum
+  local tag t dir fd p sum kind
   read -r tag t < <(latest_release containers/krunkit) && [[ -n "$tag" ]] || return 1
   [[ "$tag" == "$KRUNKIT_TAG" ]] && return 0
-  if ! is_auto "$KRUNKIT_TAG" "$tag"; then
-    manual "krunkit $KRUNKIT_TAG -> $tag: major update"; return 0
-  elif ! old_enough krunkit "$t"; then
+  if ! old_enough krunkit "$t"; then
     log "krunkit: $tag is $(age_days "$t") days old; waiting"; return 0
   fi
   dir="$PINS/krunkit"
@@ -135,42 +137,50 @@ krunkit() {
   done
   fd="$dir/edk2/KRUN_EFI.silent.fd"
   sum="$(sha256 "$fd")" || { manual "krunkit $KRUNKIT_TAG -> $tag: edk2/KRUN_EFI.silent.fd is gone"; return 0; }
-  set_pin KRUNKIT_TAG "$tag"
-  set_pin EDK2_FD_SHA256 "$sum"
-  auto "krunkit $KRUNKIT_TAG -> $tag (patches apply; EDK2 firmware re-hashed)"
+  kind="$(kind_of "$KRUNKIT_TAG" "$tag")"
+  set_pin "$kind" KRUNKIT_TAG "$tag"
+  set_pin "$kind" EDK2_FD_SHA256 "$sum"
+  note "$kind" "krunkit $KRUNKIT_TAG -> $tag (patches apply; EDK2 firmware re-hashed)"
 }
 
 # ---- Homebrew build inputs: CI installs whatever homebrew-core ships, so follow it (no wait:
 #      homebrew-core's own review is the gate) --------------------------------------------------
 brew_formula() { # <formula> <VAR> <label>
-  local want have="${!2}"
+  local want have="${!2}" kind
   want="$(curl -fsSL "https://formulae.brew.sh/api/formula/$1.json" | jq -r '.versions.stable // empty')"
   [[ -n "$want" ]] || return 1
   [[ "$want" == "$have" ]] && return 0
-  if is_auto "$have" "$want"; then
-    set_pin "$2" "$want"
-    auto "$3 $have -> $want (Homebrew)"
-  else
-    manual "$3 $have -> $want (Homebrew): major update; CI fails until the pin follows"
-  fi
+  kind="$(kind_of "$have" "$want")"
+  set_pin "$kind" "$2" "$want"
+  note "$kind" "$3 $have -> $want (Homebrew)"
 }
 
-# ---- never automatic: report what is newer ----------------------------------------------------------
-report_manual() {
+# ---- always review: what moves without releases, or changes the toolchain --------------------------
+review_pins() {
   local head date mr fedora_next rust
   read -r head date < <(gh api repos/ggml-org/llama.cpp/commits/master --jq '"\(.sha) \(.commit.committer.date)"') && [[ -n "$head" ]] || return 1
-  [[ "$head" == "$LLAMA_CPP_COMMIT" ]] ||
-    manual "llama.cpp master is at ${head:0:8} ($date); pinned ${LLAMA_CPP_COMMIT:0:8} (host and guest move together; test on hardware)"
+  if [[ "$head" != "$LLAMA_CPP_COMMIT" ]]; then
+    set_pin review LLAMA_CPP_COMMIT "$head"
+    note review "llama.cpp ${LLAMA_CPP_COMMIT:0:8} -> ${head:0:8} (master, $date; host and guest move together: test on hardware)"
+  fi
   head="$(curl -fsSL "https://gitlab.freedesktop.org/api/v4/projects/kpouget%2Fvirglrenderer/repository/branches/$VIRGL_BRANCH" | jq -r '.commit.id // empty')"
-  [[ -z "$head" || "$head" == "$VIRGL_COMMIT" ]] ||
-    manual "virglrenderer $VIRGL_BRANCH is at ${head:0:8}; pinned ${VIRGL_COMMIT:0:8}"
+  if [[ -n "$head" && "$head" != "$VIRGL_COMMIT" ]]; then
+    set_pin review VIRGL_COMMIT "$head"
+    note review "virglrenderer ${VIRGL_COMMIT:0:8} -> ${head:0:8} ($VIRGL_BRANCH head)"
+  fi
   mr="$(curl -fsSL "https://gitlab.freedesktop.org/api/v4/projects/virgl%2Fvirglrenderer/merge_requests/1590" | jq -r '.state // empty')"
   [[ -z "$mr" || "$mr" == "opened" ]] || manual "virglrenderer MR 1590 (APIR) is now '$mr': consider the upstream branch"
   fedora_next=$(( ${GUEST_BASE_IMAGE##*:} + 1 ))
-  [[ "$(curl -fsSL "https://quay.io/api/v1/repository/fedora/fedora/tag/?specificTag=$fedora_next&onlyActiveTags=true" | jq '.tags | length')" != 0 ]] &&
-    manual "Fedora $fedora_next is out: guest base image is ${GUEST_BASE_IMAGE} (floating tag: patched at every build)"
+  if [[ "$(curl -fsSL "https://quay.io/api/v1/repository/fedora/fedora/tag/?specificTag=$fedora_next&onlyActiveTags=true" | jq '.tags | length')" != 0 ]]; then
+    set_pin review GUEST_BASE_IMAGE "${GUEST_BASE_IMAGE%:*}:$fedora_next"
+    note review "guest base image ${GUEST_BASE_IMAGE} -> ${GUEST_BASE_IMAGE%:*}:$fedora_next (Fedora $fedora_next is out; floating tag, patched at every build)"
+  fi
   rust="$(gh api repos/rust-lang/rust/releases/latest --jq .tag_name)"
-  [[ -z "$rust" || "$rust" == "$RUST_TOOLCHAIN" ]] || manual "Rust $RUST_TOOLCHAIN -> $rust (rust-toolchain.toml too)"
+  if [[ -n "$rust" && "$rust" != "$RUST_TOOLCHAIN" ]]; then
+    set_pin review RUST_TOOLCHAIN "$rust"
+    sed -i -E "s|^(channel = )\"[^\"]*\"|\1\"$rust\"|" "$PINS/review/rust-toolchain.toml"
+    note review "Rust $RUST_TOOLCHAIN -> $rust (rust-toolchain.toml too)"
+  fi
 }
 
 for c in fcos gvproxy libkrun krunkit; do
@@ -178,6 +188,6 @@ for c in fcos gvproxy libkrun krunkit; do
 done
 brew_formula molten-vk MOLTENVK_VERSION MoltenVK || warn "molten-vk: lookup failed"
 brew_formula libepoxy LIBEPOXY_VERSION libepoxy || warn "libepoxy: lookup failed"
-report_manual || warn "manual report incomplete"
+review_pins || warn "review scan incomplete"
 
-log "auto: $(wc -l < "$AUTO") item(s), manual: $(wc -l < "$MANUAL") item(s)"
+log "update: $(wc -l < "$PINS/update.md") item(s), review: $(wc -l < "$PINS/review.md") item(s), manual: $(wc -l < "$PINS/manual.md") item(s)"
