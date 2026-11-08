@@ -41,9 +41,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           URGENT: ${{ inputs.urgent }}
-        run: ci/scan-pins.sh
+        run: .github/workflows/ci/scan-pins.sh
       - name: Open or refresh the PR and the issue
         env:
           GH_TOKEN: ${{ secrets.PINS_TOKEN }}
           URGENT: ${{ inputs.urgent }}
-        run: ci/pins-publish.sh
+        run: .github/workflows/ci/pins-publish.sh

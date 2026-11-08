@@ -1,10 +1,10 @@
 # shellcheck shell=bash
-# Shared setup for ci/*.sh. Source, do not execute. Runs on the GitHub-hosted macos-26 runner
+# Shared setup for .github/workflows/ci/*.sh. Source, do not execute. Runs on the GitHub-hosted macos-26 runner
 # (Apple Silicon) unless noted; Linux-only scripts say so at the top.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=../VERSIONS
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+# shellcheck source=../../../VERSIONS
 source "$ROOT/VERSIONS"
 
 WORK="${WORK:-$ROOT/.work}"

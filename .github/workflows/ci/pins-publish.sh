@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LINUX (pins workflow), after ci/scan-pins.sh. Publishes its result with GH_TOKEN (the PINS_TOKEN
+# LINUX (pins workflow), after .github/workflows/ci/scan-pins.sh. Publishes its result with GH_TOKEN (the PINS_TOKEN
 # PAT; the git remote carries the same token from actions/checkout). No workflow runs on the PR:
 # nothing is built until the owner merges it and tags a release.
 #   - automatic updates: one PR from the branch pins/update, rebuilt from main on every run

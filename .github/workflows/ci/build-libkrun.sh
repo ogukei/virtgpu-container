@@ -5,7 +5,7 @@
 source "$(dirname "$0")/common.sh"
 require_macos
 command -v cargo >/dev/null || die "cargo missing"
-[[ -f "$STAGING/lib/pkgconfig/virglrenderer.pc" ]] || die "run ci/build-virgl.sh first"
+[[ -f "$STAGING/lib/pkgconfig/virglrenderer.pc" ]] || die "run .github/workflows/ci/build-virgl.sh first"
 
 LIBKRUN_SRC="$SRC/libkrun"
 checkout_ref "$LIBKRUN_SRC" "$LIBKRUN_REPO" "$LIBKRUN_TAG" "$LIBKRUN_TAG"

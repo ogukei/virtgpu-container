@@ -7,7 +7,7 @@
 # Only queries and downloads; never runs anything it fetched. Needs: curl, jq, gh (GH_TOKEN), git.
 # Output: VERSIONS rewritten in place, $WORK/pins/{auto,manual}.md (one line per item).
 #
-#   URGENT="gvproxy fcos" ci/scan-pins.sh     # take these without the wait (a security fix)
+#   URGENT="gvproxy fcos" .github/workflows/ci/scan-pins.sh     # take these without the wait (a security fix)
 source "$(dirname "$0")/common.sh"
 
 COOLDOWN_DAYS="${COOLDOWN_DAYS:-7}"
@@ -127,9 +127,9 @@ krunkit() {
   fi
   dir="$PINS/krunkit"
   git clone --quiet --depth 1 --branch "$tag" "$KRUNKIT_REPO" "$dir" || return 1
-  for p in "$ROOT"/ci/patches/krunkit/*.patch; do
+  for p in "$ROOT"/.github/workflows/ci/patches/krunkit/*.patch; do
     if ! git -C "$dir" apply --check "$p" 2>/dev/null; then
-      manual "krunkit $KRUNKIT_TAG -> $tag: ci/patches/krunkit/$(basename "$p") no longer applies (rebase it, or drop it if krunkit made the change)"
+      manual "krunkit $KRUNKIT_TAG -> $tag: .github/workflows/ci/patches/krunkit/$(basename "$p") no longer applies (rebase it, or drop it if krunkit made the change)"
       return 0
     fi
   done

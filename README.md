@@ -8,7 +8,7 @@ bash CLI with a Rust binary; `v0.0.3` renamed it from ggml-virt to ggml-containe
 virtgpu-container. Usage: [docs/README.md](docs/README.md).
 
 ```
-VERSIONS            pinned commits and hashes (embedded into the CLI at build time, read by ci/*.sh)
+VERSIONS            pinned commits and hashes (embedded into the CLI at build time, read by .github/workflows/ci/*.sh)
 Cargo.toml, src/    the virtgpu-container CLI (Rust, single binary)
   src/cli/            commands: up / down / status / socket; update-vm / reset / ssh / logs
   src/daemon/         long-running kit process: the port forwarder
@@ -16,8 +16,9 @@ Cargo.toml, src/    the virtgpu-container CLI (Rust, single binary)
 profiles/           Seatbelt profiles (kit.sb + per-unit fragments, cli.sb) and acceptance tests
 guest/Containerfile guest container image (built in CI)
 examples/           docker compose examples (llama-chat: Gemma 3 4B chat server)
-ci/                 build scripts run by GitHub Actions; scan-pins.sh + pins-publish.sh (pins workflow)
 .github/workflows/  build.yml (tags, manual), pins.yml (upstream pins, every other week)
+  ci/                 the scripts the workflows run; under .github/workflows so that a token without the
+                      Workflows permission cannot change them (scan-pins.sh + pins-publish.sh: pins workflow)
 .github/dependabot.yml  Actions (pinned by SHA) and Cargo crates
 docs/               user docs; README.scaffold.md is the original scaffold README (history)
 scaffold/           original scaffold tarball and README (unchanged)

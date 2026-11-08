@@ -49,13 +49,13 @@ So the remaining limit is krunkit's cap from step 2.
 
 ## The kit's patch
 
-The kit builds krunkit from source and applies `ci/patches/krunkit/` (`ci/build-krunkit.sh`).
+The kit builds krunkit from source and applies `.github/workflows/ci/patches/krunkit/` (`.github/workflows/ci/build-krunkit.sh`).
 `0001-size-ram-vram-to-max-ipa.patch` takes the limit from `hv_vm_config_get_max_ipa_size`, the
 same call libkrun uses: with 40 bits or more the guest address space is 1 TiB (minus libkrun's 2 GiB
 start and rounding), so the GPU window becomes the Mac's physical memory, as before krunkit #19;
 with anything else (macOS 13/14, base M1) the 36-bit limit stays exactly as it was. RAM may then
 also go above 60 GiB. Verified on hardware (below). The kit keeps carrying the patch rather than
-proposing it upstream; when `KRUNKIT_TAG` is bumped, `ci/build-krunkit.sh` stops the build if the
+proposing it upstream; when `KRUNKIT_TAG` is bumped, `.github/workflows/ci/build-krunkit.sh` stops the build if the
 patch no longer applies, and the patch is then rebased or dropped (if krunkit makes the same change).
 
 ## Measured on the owner's Mac

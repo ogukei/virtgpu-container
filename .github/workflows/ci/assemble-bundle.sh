@@ -87,7 +87,7 @@ sign_opts=(--force --timestamp=none -s "$SIGN_IDENTITY")
 for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/gvproxy "$BUNDLE"/bin/virtgpu-container; do
   [[ -L "$f" ]] || codesign "${sign_opts[@]}" "$f"
 done
-codesign "${sign_opts[@]}" --entitlements "$ROOT/ci/krunkit.entitlements" "$BUNDLE/bin/krunkit"
+codesign "${sign_opts[@]}" --entitlements "$ROOT/.github/workflows/ci/krunkit.entitlements" "$BUNDLE/bin/krunkit"
 codesign --verify --strict "$BUNDLE/bin/krunkit"
 
 # ---- manifest ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 # Inside the VM, llama.cpp sees a "ggml-virtgpu" device; every GGML op is forwarded over
 # virtio-gpu to the host, where libggml-virtgpu-backend -> libggml-metal runs it on the Apple GPU.
 #
-# Built by ci/build-guest-image.sh (passes the pins from ../VERSIONS).
+# Built by .github/workflows/ci/build-guest-image.sh (passes the pins from ../VERSIONS).
 ARG GUEST_BASE_IMAGE=quay.io/fedora/fedora:43
 FROM ${GUEST_BASE_IMAGE} AS build
 USER 0

@@ -2,14 +2,14 @@
 # Build krunkit against $STAGING/lib/libkrun.dylib (-> libkrun-efi) and stage the EDK2 firmware.
 source "$(dirname "$0")/common.sh"
 require_macos
-[[ -e "$STAGING/lib/libkrun.dylib" ]] || die "run ci/build-libkrun.sh first"
+[[ -e "$STAGING/lib/libkrun.dylib" ]] || die "run .github/workflows/ci/build-libkrun.sh first"
 
 KRUNKIT_SRC="$SRC/krunkit"
 # the cached checkout carries the previous run's patches: drop them before moving to the tag
 [[ -d "$KRUNKIT_SRC/.git" ]] && git -C "$KRUNKIT_SRC" reset --quiet --hard
 checkout_ref "$KRUNKIT_SRC" "$KRUNKIT_REPO" "$KRUNKIT_TAG" "$KRUNKIT_TAG"
-# ci/patches/krunkit: changes not (yet) upstream; see each patch's message
-for p in "$ROOT"/ci/patches/krunkit/*.patch; do
+# .github/workflows/ci/patches/krunkit: changes not (yet) upstream; see each patch's message
+for p in "$ROOT"/.github/workflows/ci/patches/krunkit/*.patch; do
   git -C "$KRUNKIT_SRC" apply "$p" || die "patch does not apply: $p"
   log "krunkit patch: $(basename "$p")"
 done
