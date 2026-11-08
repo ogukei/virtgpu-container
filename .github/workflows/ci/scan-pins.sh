@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # LINUX (pins workflow). Look up the upstream release of every pin in VERSIONS and write the newer
-# ones into one of two copies of VERSIONS, which pins-publish.sh turns into two PRs:
+# ones into one of two copies of VERSIONS, which pins.yml commits and turns into two PRs:
 #   update  minor / patch updates (patch only for 0.x), published at least COOLDOWN_DAYS ago, hashes
 #           recomputed: safe to merge as they are
 #   review  everything else that the scan can write (majors, llama.cpp master, virglrenderer, the next

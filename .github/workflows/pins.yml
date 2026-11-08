@@ -7,9 +7,11 @@ name: pins
 # build.yml runs only when the owner tags a release (or starts it by hand). Crates and Actions:
 # Dependabot.
 #
-# The organisation does not let GITHUB_TOKEN open pull requests, so pushing the branch and
-# writing the PR and the issue use the PINS_TOKEN secret: a fine-grained PAT for this repository
-# only, with Contents, Pull requests and Issues read/write.
+# The branches and their commits are made through the API with GITHUB_TOKEN, so the commits are
+# signed by GitHub and authored by github-actions[bot]: nothing in the run holds a signing key or
+# a git identity. The organisation does not let GITHUB_TOKEN open pull requests, so the PRs and
+# the issue use the PINS_TOKEN secret: a fine-grained PAT for this repository only, with Contents
+# (it deletes the branch of a PR that is no longer needed), Pull requests and Issues read/write.
 on:
   schedule:
     - cron: "0 4 * * 1"
@@ -21,11 +23,14 @@ on:
         default: ""
 
 permissions:
-  contents: read         # GITHUB_TOKEN only checks out and queries; writes go through PINS_TOKEN
+  contents: write        # the pins/* branches and their commits; the scan only queries and never runs what it fetched
 
 concurrency:
   group: pins
   cancel-in-progress: false
+
+env:
+  WORK: ${{ github.workspace }}/.work   # the scan writes $WORK/pins/{update,review}/ and $WORK/pins/*.md
 
 jobs:
   scan:
@@ -38,14 +43,106 @@ jobs:
           [ -n "$PINS_TOKEN" ] || { echo "::error::secret PINS_TOKEN is missing (see the top of pins.yml)"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          token: ${{ secrets.PINS_TOKEN }}   # the force-push of pins/update and pins/review
+          persist-credentials: false   # nothing is pushed: the commits are made through the API
       - name: Scan upstream releases
         env:
           GH_TOKEN: ${{ github.token }}
           URGENT: ${{ inputs.urgent }}
         run: .github/workflows/ci/scan-pins.sh
+      # One commit per kind on pins/<kind>, rebuilt from main on every run (the branch is reset to
+      # main first, so an open PR always shows the current state). expectedHeadOid turns a change
+      # to main during the run into a failed step (STALE_DATA); re-running the job is the retry.
+      # Leaves $WORK/pins/<kind>.oid behind for the next step when a commit was made.
+      - name: Commit the updated pins on pins/update and pins/review
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        with:
+          script: |
+            const fs = require('fs');
+            const PINS = `${process.env.WORK}/pins`;
+            const TITLE = { update: 'Update upstream pins', review: 'Update upstream pins that need a review' };
+            const { data: main } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
+            for (const kind of ['update', 'review']) {
+              // the scan's copies are the repository's root files (VERSIONS, rust-toolchain.toml)
+              const changed = fs.readdirSync(`${PINS}/${kind}`)
+                .filter(f => !fs.readFileSync(`${PINS}/${kind}/${f}`).equals(fs.readFileSync(f)));
+              if (changed.length === 0) { core.info(`${kind}: nothing due`); continue; }
+              const branch = `pins/${kind}`;
+              const existing = await github.rest.git.getRef({ ...context.repo, ref: `heads/${branch}` })
+                .catch(e => { if (e.status === 404) return null; throw e; });
+              if (existing) {
+                await github.rest.git.updateRef({ ...context.repo, ref: `heads/${branch}`, sha: main.object.sha, force: true });
+              } else {
+                await github.rest.git.createRef({ ...context.repo, ref: `refs/heads/${branch}`, sha: main.object.sha });
+              }
+              const { createCommitOnBranch: { commit } } = await github.graphql(`mutation($input: CreateCommitOnBranchInput!) {
+                createCommitOnBranch(input: $input) { commit { oid } } }`, { input: {
+                  branch: { repositoryNameWithOwner: process.env.GITHUB_REPOSITORY, branchName: branch },
+                  expectedHeadOid: main.object.sha,
+                  message: { headline: TITLE[kind], body: fs.readFileSync(`${PINS}/${kind}.md`, 'utf8') },
+                  fileChanges: { additions: changed.map(f => ({
+                    path: f, contents: fs.readFileSync(`${PINS}/${kind}/${f}`).toString('base64') })) } } });
+              fs.writeFileSync(`${PINS}/${kind}.oid`, commit.oid);
+              core.info(`${kind}: ${changed.join(', ')} -> ${branch} @ ${commit.oid}`);
+            }
+      # Each kind: open a PR when its commit exists and no PR is open, refresh the open PR's title
+      # and body otherwise, and close the PR (and delete the branch) when nothing is due any more.
+      # The issue lists what the scan could not write; its body is replaced on every run.
       - name: Open or refresh the PRs and the issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         env:
-          GH_TOKEN: ${{ secrets.PINS_TOKEN }}
           URGENT: ${{ inputs.urgent }}
-        run: .github/workflows/ci/pins-publish.sh
+        with:
+          github-token: ${{ secrets.PINS_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const PINS = `${process.env.WORK}/pins`;
+            const DATE = new Date().toISOString().slice(0, 10);
+            const urgent = process.env.URGENT ? `; without the wait: ${process.env.URGENT}` : '';
+            const PR = {
+              update: { title: 'Update upstream pins',
+                intro: `Pins scan of ${DATE} (minor / patch updates published at least 7 days ago${urgent}):` },
+              review: { title: 'Update upstream pins that need a review',
+                intro: `Pins scan of ${DATE}. Majors, llama.cpp master, virglrenderer, the next Fedora, Rust: each needs a decision and a test on hardware before it ships:` },
+            };
+            for (const [kind, { title, intro }] of Object.entries(PR)) {
+              const head = `pins/${kind}`;
+              const { data: [open] } = await github.rest.pulls.list({ ...context.repo, state: 'open', head: `${context.repo.owner}:${head}` });
+              if (!fs.existsSync(`${PINS}/${kind}.oid`)) {
+                if (open) {
+                  await github.rest.issues.createComment({ ...context.repo, issue_number: open.number, body: `Nothing is due any more (scan of ${DATE}).` });
+                  await github.rest.pulls.update({ ...context.repo, pull_number: open.number, state: 'closed' });
+                  await github.rest.git.deleteRef({ ...context.repo, ref: `heads/${head}` });
+                  core.info(`${kind}: closed PR #${open.number}`);
+                }
+                continue;
+              }
+              const body = [intro, '', fs.readFileSync(`${PINS}/${kind}.md`, 'utf8').trimEnd(), '',
+                'Hashes were recomputed by the scan; CI verifies them again when the release is built.',
+                'Nothing has been built: merge, then tag a release.'].join('\n');
+              if (open) {
+                await github.rest.pulls.update({ ...context.repo, pull_number: open.number, title, body });
+                core.info(`${kind}: refreshed PR #${open.number}`);
+              } else {
+                const { data: pr } = await github.rest.pulls.create({ ...context.repo, base: 'main', head, title, body });
+                core.info(`${kind}: opened PR #${pr.number}`);
+              }
+            }
+
+            const ISSUE_TITLE = 'Pins: updates that need a decision';
+            const issue = (await github.paginate(github.rest.issues.listForRepo, { ...context.repo, state: 'open', per_page: 100 }))
+              .find(i => !i.pull_request && i.title === ISSUE_TITLE);
+            const manual = fs.readFileSync(`${PINS}/manual.md`, 'utf8').trimEnd();
+            if (manual) {
+              const body = `Pins scan of ${DATE}. The scan found these but could not write the change itself:\n\n${manual}\n`;
+              if (issue) {
+                await github.rest.issues.update({ ...context.repo, issue_number: issue.number, body });
+                core.info(`refreshed issue #${issue.number}`);
+              } else {
+                const { data: created } = await github.rest.issues.create({ ...context.repo, title: ISSUE_TITLE, body });
+                core.info(`opened issue #${created.number}`);
+              }
+            } else if (issue) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: issue.number, body: `Nothing is pending (scan of ${DATE}).` });
+              await github.rest.issues.update({ ...context.repo, issue_number: issue.number, state: 'closed' });
+              core.info(`closed issue #${issue.number}`);
+            }
