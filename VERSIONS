@@ -22,7 +22,7 @@ VIRGL_COMMIT="40a802c0c629496cea05e8eb4d4aceff9a1fa58f"   # branch head, 2026-02
 
 # ---- libkrun (EFI variant) and krunkit ----------------------------------------------------
 LIBKRUN_REPO="https://github.com/containers/libkrun.git"
-LIBKRUN_TAG="v1.19.7"          # fixes issue #689 (unixgram socket path > 104 bytes); 2026-10-21
+LIBKRUN_TAG="v1.19.8"          # balloon Replace mode: reported free pages go back to the host on macOS; 2026-11-06
 KRUNKIT_REPO="https://github.com/containers/krunkit.git"
 KRUNKIT_TAG="v1.3.2"           # 2026-07-03; carries edk2/KRUN_EFI.silent.fd since ee24161; + ci/patches/krunkit
 # EDK2 firmware blob shipped in the krunkit repo (origin: libkrun v1.19.0 edk2/Sources.txt,
