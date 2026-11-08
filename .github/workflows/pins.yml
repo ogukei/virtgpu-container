@@ -48,7 +48,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           URGENT: ${{ inputs.urgent }}
-        run: .github/workflows/ci/scan-pins.sh
+        run: bash .github/workflows/ci/scan-pins.sh
       # One commit per kind on pins/<kind>, rebuilt from main on every run (the branch is reset to
       # main first, so an open PR always shows the current state). expectedHeadOid turns a change
       # to main during the run into a failed step (STALE_DATA); re-running the job is the retry.

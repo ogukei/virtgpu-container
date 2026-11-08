@@ -56,18 +56,18 @@ jobs:
             work-dt26-${{ runner.os }}-
 
       - name: ggml (host backend)
-        run: .github/workflows/ci/build-ggml.sh
+        run: bash .github/workflows/ci/build-ggml.sh
       - name: virglrenderer (APIR)
-        run: .github/workflows/ci/build-virgl.sh
+        run: bash .github/workflows/ci/build-virgl.sh
       - name: libkrun-efi
-        run: .github/workflows/ci/build-libkrun.sh
+        run: bash .github/workflows/ci/build-libkrun.sh
       - name: krunkit + EDK2
-        run: .github/workflows/ci/build-krunkit.sh
+        run: bash .github/workflows/ci/build-krunkit.sh
       - name: virtgpu-container CLI, gvproxy, bundle
         run: |
-          .github/workflows/ci/build-cli.sh
-          .github/workflows/ci/fetch-gvproxy.sh
-          .github/workflows/ci/assemble-bundle.sh
+          bash .github/workflows/ci/build-cli.sh
+          bash .github/workflows/ci/fetch-gvproxy.sh
+          bash .github/workflows/ci/assemble-bundle.sh
       - name: Upload bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -99,9 +99,9 @@ jobs:
           command -v podman || (sudo apt-get update && sudo apt-get install -y podman)
           podman --version; gpg --version | head -1; uname -m
       - name: Verify Fedora CoreOS pin
-        run: .github/workflows/ci/fetch-fcos.sh
+        run: bash .github/workflows/ci/fetch-fcos.sh
       - name: Build guest image (OCI archive)
-        run: .github/workflows/ci/build-guest-image.sh
+        run: bash .github/workflows/ci/build-guest-image.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: guest-image-arm64
@@ -131,7 +131,7 @@ jobs:
         run: |
           mkdir -p src/.work/out
           cp dist/bundle-macos-arm64/* dist/guest-image-arm64/* src/.work/out/
-          cd src && BUNDLE_TAG="${GITHUB_REF_NAME}" WORK="$PWD/.work" .github/workflows/ci/make-formula.sh
+          cd src && BUNDLE_TAG="${GITHUB_REF_NAME}" WORK="$PWD/.work" bash .github/workflows/ci/make-formula.sh
           ruby -c .work/out/virtgpu-container.rb
       - name: Create release
         env:
