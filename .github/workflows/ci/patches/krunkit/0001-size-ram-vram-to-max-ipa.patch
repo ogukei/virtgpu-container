@@ -1,6 +1,6 @@
-From c1ec386467464324e439603ed363b7ea936b0893 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: virtgpu-container <noreply@github.com>
-Date: Thu, 5 Nov 2026 09:32:10 +0900
+Date: Mon, 9 Nov 2026 00:02:58 +0900
 Subject: [PATCH] Size RAM + VRAM to the host's maximum guest address space
 
 krunkit limits RAM + VRAM to 62 GiB (krunkit#19) because libkrun used
@@ -10,17 +10,19 @@ with the host's largest IPA once the guest layout goes beyond 64 GiB
 hv_vm_config_get_max_ipa_size: 40 bits or more lifts the cap (macOS 15
 or later), anything else keeps the 36-bit limit as before.
 ---
- src/context.rs | 32 +++++++++++++++++++++++++++-----
- 1 file changed, 27 insertions(+), 5 deletions(-)
+ src/context.rs | 34 +++++++++++++++++++++++++++++-----
+ 1 file changed, 29 insertions(+), 5 deletions(-)
 
 diff --git a/src/context.rs b/src/context.rs
-index eed1a6e..639511d 100644
+index eed1a6e..823d973 100644
 --- a/src/context.rs
 +++ b/src/context.rs
-@@ -34,6 +34,26 @@ extern "C" {
+@@ -34,6 +34,28 @@ extern "C" {
      fn krun_start_enter(ctx_id: u32) -> i32;
  }
  
++// MODIFIED by virtgpu-container; this is not upstream krunkit. The RAM + VRAM limit follows the
++// host's guest address space instead of a fixed 62 GiB (0001-size-ram-vram-to-max-ipa.patch).
 +#[link(name = "Hypervisor", kind = "framework")]
 +extern "C" {
 +    fn hv_vm_config_get_max_ipa_size(ipa_bit_length: *mut u32) -> i32;
@@ -44,7 +46,7 @@ index eed1a6e..639511d 100644
  const VIRGLRENDERER_VENUS: u32 = 1 << 6;
  const VIRGLRENDERER_NO_VIRGL: u32 = 1 << 7;
  
-@@ -157,12 +177,14 @@ impl TryFrom<Args> for KrunContext {
+@@ -157,12 +179,14 @@ impl TryFrom<Args> for KrunContext {
              return Err(anyhow!("vcpus must be a minimum of 1 (0 is invalid)"));
          }
  
@@ -62,7 +64,7 @@ index eed1a6e..639511d 100644
              ));
          }
  
-@@ -173,9 +195,9 @@ impl TryFrom<Args> for KrunContext {
+@@ -173,9 +197,9 @@ impl TryFrom<Args> for KrunContext {
          // Temporarily enable GPU by default
          let virgl_flags = VIRGLRENDERER_VENUS | VIRGLRENDERER_NO_VIRGL;
          let sys = sysinfo::System::new_all();
@@ -74,6 +76,3 @@ index eed1a6e..639511d 100644
          if unsafe { krun_set_gpu_options2(id, virgl_flags, vram) } < 0 {
              return Err(anyhow!("unable to set krun vCPU/RAM configuration"));
          }
--- 
-2.53.0
-

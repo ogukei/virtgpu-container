@@ -1,0 +1,99 @@
+virtgpu-container
+Copyright (c) 2026 Keitaro Oguri
+Licensed under the MIT License; see LICENSE.
+
+This file lists the third-party software that the release artifacts of this project contain
+or are built from, and the license each one is distributed under. The license texts are in
+THIRD_PARTY_LICENSES/ (one file per component, copied verbatim from the upstream source at
+the pinned version). The exact versions and commits are pinned in VERSIONS; each release's
+manifest.json repeats them.
+
+The sources of this repository (src/, profiles/, guest/Containerfile, .github/, docs/,
+examples/) are original work under the MIT License, except the patches noted below.
+
+
+1. macOS bundle (virtgpu-container-macos-arm64-<tag>.tar.gz, installed by the Homebrew formula)
+-----------------------------------------------------------------------------------------------
+
+llama.cpp / ggml                                   MIT      THIRD_PARTY_LICENSES/llama.cpp.txt
+  lib/libggml-base.dylib, lib/libggml-metal.dylib, lib/libggml-virtgpu-backend.dylib
+  https://github.com/ggml-org/llama.cpp  (commit LLAMA_CPP_COMMIT in VERSIONS)
+  Copyright (c) 2023-2026 The ggml authors. Built unmodified; the Metal shader library is
+  embedded in libggml-metal.
+
+virglrenderer, API Remoting (APIR) branch          MIT      THIRD_PARTY_LICENSES/virglrenderer.txt
+  lib/libvirglrenderer.1.dylib
+  https://gitlab.freedesktop.org/kpouget/virglrenderer  branch main-macos (commit VIRGL_COMMIT),
+  a development branch of https://gitlab.freedesktop.org/virgl/virglrenderer (merge request
+  !1590). Built unmodified from that branch. virglrenderer is derived from Mesa in many parts.
+
+libkrun (EFI flavour)                              Apache-2.0  THIRD_PARTY_LICENSES/libkrun.txt
+  lib/libkrun-efi.1.dylib
+  https://github.com/containers/libkrun  (tag LIBKRUN_TAG). Built unmodified. libkrun is a
+  Rust library; the crates it statically links are listed in its Cargo.lock at that tag.
+
+krunkit                                            Apache-2.0  THIRD_PARTY_LICENSES/krunkit.txt
+  bin/krunkit
+  https://github.com/containers/krunkit  (tag KRUNKIT_TAG).
+  MODIFIED: built with the patches in .github/workflows/ci/patches/krunkit/ applied to
+  src/context.rs:
+    0001-size-ram-vram-to-max-ipa.patch        size RAM + VRAM to the host's maximum guest
+                                               address space instead of a fixed 62 GiB
+    0002-replace-reported-free-pages.patch     ask libkrun for the balloon's Replace mode so
+                                               memory the guest frees goes back to the host
+  Each change is marked in src/context.rs with a comment starting "MODIFIED by virtgpu-container".
+  The crates krunkit statically links are listed in its Cargo.lock at that tag.
+
+EDK II firmware                                    BSD-2-Clause-Patent  THIRD_PARTY_LICENSES/edk2.txt
+  share/krunkit/KRUN_EFI.silent.fd
+  Copyright (c) 2019, TianoCore and contributors. A build of https://github.com/tianocore/edk2
+  (through the fork https://github.com/slp/edk2) shipped as edk2/KRUN_EFI.silent.fd in the
+  krunkit repository; copied unmodified (hash EDK2_FD_SHA256 in VERSIONS).
+
+gvproxy (gvisor-tap-vsock)                         Apache-2.0  THIRD_PARTY_LICENSES/gvproxy.txt
+  bin/gvproxy
+  https://github.com/containers/gvisor-tap-vsock  (tag GVPROXY_VERSION). The official
+  gvproxy-darwin release binary, re-signed; otherwise unmodified. The Go modules it statically
+  links are listed in its go.mod at that tag.
+
+MoltenVK                                           Apache-2.0  THIRD_PARTY_LICENSES/MoltenVK.txt
+  lib/libMoltenVK.dylib
+  https://github.com/KhronosGroup/MoltenVK  (version MOLTENVK_VERSION). The Homebrew bottle of
+  the molten-vk formula, re-signed; otherwise unmodified. MoltenVK statically links Khronos
+  components (SPIRV-Cross, glslang, SPIRV-Tools, Vulkan-Headers); see MoltenVK's
+  ExternalRevisions/ at that version for their licenses.
+
+libepoxy                                           MIT      THIRD_PARTY_LICENSES/libepoxy.txt
+  lib/libepoxy.0.dylib
+  https://github.com/anholt/libepoxy  (version LIBEPOXY_VERSION). The Homebrew bottle of the
+  libepoxy formula, re-signed; otherwise unmodified. Copyright (c) 2013-2014 Intel Corporation.
+
+Rust crates in bin/virtgpu-container                           THIRD_PARTY_LICENSES/rust-crates.txt
+  The CLI statically links the crates resolved from Cargo.lock; that file lists each crate,
+  the license it is used under (MIT wherever offered) and its license text, and the Rust
+  standard library (MIT OR Apache-2.0).
+
+
+2. Guest container image (guest-image-<tag>.oci.tar, attached to each release)
+-----------------------------------------------------------------------------------------------
+
+The image is built by guest/Containerfile from the base image quay.io/fedora/fedora:43 and
+contains llama.cpp (MIT, see above; commit LLAMA_CPP_COMMIT, built with the GGML-VirtGPU
+frontend, unmodified) together with the Fedora Linux packages it needs at run time (glibc,
+libcurl, libdrm, libgomp and their dependencies). Each Fedora package is distributed under its
+own license; the license texts are inside the image under /usr/share/licenses/<package>/, and
+the package list with licenses can be printed from the image with
+`rpm -qa --qf '%{NAME} %{VERSION} %{LICENSE}\n'`. The Fedora Project publishes the source
+packages (SRPMs) for Fedora 43 at https://src.fedoraproject.org/ and on its mirrors.
+Fedora is a trademark of Red Hat, Inc.; this project is not affiliated with or endorsed by the
+Fedora Project or Red Hat.
+
+
+3. Downloaded at install time, not redistributed
+-----------------------------------------------------------------------------------------------
+
+Fedora CoreOS (the VM's operating system, release FCOS_RELEASE) is fetched by the Homebrew
+formula directly from the Fedora Project's servers and verified against the hash in VERSIONS;
+the VM later updates itself from quay.io/fedora/fedora-coreos (FCOS_IMAGE_DIGEST). Models are
+downloaded by the user from the source they choose and are subject to the license their
+publisher states; this project does not distribute any model.

@@ -1,6 +1,6 @@
-From 8129cb0e98f438b43f20b2540faba3c86219b878 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: virtgpu-container <noreply@github.com>
-Date: Sun, 8 Nov 2026 21:42:15 +0900
+Date: Mon, 9 Nov 2026 00:02:58 +0900
 Subject: [PATCH] Give the memory the guest frees back to the host
 
 A krunkit VM's resident size grows to its whole RAM and never shrinks:
@@ -12,11 +12,11 @@ the guest has written to. libkrun 1.19.8 adds a Replace mode
 release them. Ask for it; libkrun falls back to the default mode if it
 can't map RAM that way.
 ---
- src/context.rs | 13 +++++++++++++
- 1 file changed, 13 insertions(+)
+ src/context.rs | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
 
 diff --git a/src/context.rs b/src/context.rs
-index eed1a6e..616ed07 100644
+index eed1a6e..a8f231a 100644
 --- a/src/context.rs
 +++ b/src/context.rs
 @@ -24,6 +24,7 @@ use env_logger::{Builder, Env, Target};
@@ -35,10 +35,12 @@ index eed1a6e..616ed07 100644
  
  /// The logging library will attempt to use escape sequences for things such as color if the target
  /// supports it. However, if the target does not support these escape sequences, the library will
-@@ -170,6 +172,17 @@ impl TryFrom<Args> for KrunContext {
+@@ -170,6 +172,19 @@ impl TryFrom<Args> for KrunContext {
              return Err(anyhow!("unable to set krun vCPU/RAM configuration"));
          }
  
++        // MODIFIED by virtgpu-container; this is not upstream krunkit. The balloon's free page
++        // reporting mode is set to Replace (0002-replace-reported-free-pages.patch).
 +        // Give the memory the guest frees back to the host. libkrun's default madvise()s the
 +        // pages the guest reports as free, which on macOS doesn't release pages the guest has
 +        // written to, so a VM's resident size grows to its whole RAM and never shrinks. The
@@ -53,6 +55,3 @@ index eed1a6e..616ed07 100644
          // Temporarily enable GPU by default
          let virgl_flags = VIRGLRENDERER_VENUS | VIRGLRENDERER_NO_VIRGL;
          let sys = sysinfo::System::new_all();
--- 
-2.53.0
-

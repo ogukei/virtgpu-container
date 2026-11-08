@@ -39,3 +39,9 @@ the issue need the secret `PINS_TOKEN`, a fine-grained PAT for this repository o
 Pull requests and Issues read/write (GITHUB_TOKEN may not open pull requests in this organisation).
 
 Design and decision history live outside this repo (workspace `agent/tasks/virtgpu-container/design/`).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The release bundle and the guest image contain third-party software under
+its own licenses; [NOTICE](NOTICE) lists each component and [THIRD_PARTY_LICENSES/](THIRD_PARTY_LICENSES/)
+holds the license texts. Both ship inside the bundle.
