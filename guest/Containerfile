@@ -45,6 +45,26 @@ RUN cmake -S src -B build -G Ninja \
     fi \
  && cmake --install build --prefix /opt/llama.cpp/dist
 
+# License texts for what the binaries contain (cmake --install does not install them): llama.cpp,
+# the libraries it vendors, and the virglrenderer header the GGML-VirtGPU frontend is built from.
+# Fedora's own packages keep theirs under /usr/share/licenses. Listed in NOTICE (repository root).
+RUN L=/opt/llama.cpp/dist/share/licenses && install -d "$L" \
+ && cp src/LICENSE "$L/llama.cpp.txt" \
+ && cp src/vendor/cpp-httplib/LICENSE "$L/cpp-httplib.txt" \
+ && cp src/licenses/LICENSE-jsonhpp "$L/nlohmann-json.txt" \
+ && sed -n '1,/\*\//p' "$(find src/ggml/src/ggml-virtgpu build -name venus_hw.h | head -1)" > "$L/virglrenderer-venus_hw.h.txt" \
+ && printf '%s\n' \
+      "llama.cpp binaries in this image (built from $(cat /opt/llama.cpp/COMMIT)) contain:" \
+      "  llama.cpp / ggml            MIT                       llama.cpp.txt" \
+      "  cpp-httplib                 MIT                       cpp-httplib.txt" \
+      "  nlohmann/json               MIT                       nlohmann-json.txt" \
+      "  stb_image, miniaudio        public domain or MIT      notices inside vendor/stb and vendor/miniaudio in the llama.cpp source" \
+      "  subprocess.h (sheredom)     Unlicense                 notice inside vendor/sheredom in the llama.cpp source" \
+      "  llama-server web UI         built from tools/ui; its bundled JavaScript packages are listed in tools/ui/package.json" \
+      "  venus_hw.h (virglrenderer)  MIT, Copyright 2020 Chromium   virglrenderer-venus_hw.h.txt" \
+      "Fedora packages: /usr/share/licenses/<package>/. Full notices: NOTICE in the virtgpu-container repository." \
+      > "$L/NOTICE"
+
 # ---------------------------------------------------------------------------------------------
 FROM ${GUEST_BASE_IMAGE}
 ARG RELEASE_TAG=dev

@@ -25,7 +25,8 @@ virglrenderer, API Remoting (APIR) branch          MIT      licenses/virglrender
   lib/libvirglrenderer.1.dylib
   https://gitlab.freedesktop.org/kpouget/virglrenderer  branch main-macos (commit VIRGL_COMMIT),
   a development branch of https://gitlab.freedesktop.org/virgl/virglrenderer (merge request
-  !1590). Built unmodified from that branch. virglrenderer is derived from Mesa in many parts.
+  !1590). Built unmodified from that branch. Copyright (C) 2014 Red Hat Inc. and the other
+  holders named in the source headers; virglrenderer is derived from Mesa in many parts.
 
 libkrun (EFI flavour)                              Apache-2.0  licenses/libkrun.txt
   lib/libkrun-efi.1.dylib
@@ -53,34 +54,44 @@ EDK II firmware                                    BSD-2-Clause-Patent  licenses
 gvproxy (gvisor-tap-vsock)                         Apache-2.0  licenses/gvproxy.txt
   bin/gvproxy
   https://github.com/containers/gvisor-tap-vsock  (tag GVPROXY_VERSION). The official
-  gvproxy-darwin release binary, re-signed; otherwise unmodified. The Go modules it statically
-  links are listed in its go.mod at that tag.
+  gvproxy-darwin release binary, thinned to arm64, its rpath rewritten and re-signed; the code is
+  otherwise unmodified. The Go modules it statically links are listed in its go.mod at that tag.
 
 MoltenVK                                           Apache-2.0  licenses/MoltenVK.txt
   lib/libMoltenVK.dylib
   https://github.com/KhronosGroup/MoltenVK  (version MOLTENVK_VERSION). The Homebrew bottle of
-  the molten-vk formula, re-signed; otherwise unmodified. MoltenVK statically links Khronos
-  components (SPIRV-Cross, glslang, SPIRV-Tools, Vulkan-Headers); see MoltenVK's
-  ExternalRevisions/ at that version for their licenses.
+  the molten-vk formula, its install name rewritten to @rpath and re-signed; the code is
+  otherwise unmodified. MoltenVK statically links, at the revisions in its ExternalRevisions/:
+    SPIRV-Cross, SPIRV-Tools      Apache-2.0           (the text in licenses/MoltenVK.txt)
+    SPIRV-Headers                 MIT and others       licenses/SPIRV-Headers.txt
+    Vulkan-Headers                Apache-2.0 OR MIT    licenses/Vulkan-Headers.txt
+    cereal                        BSD-3-Clause         licenses/cereal.txt
 
 libepoxy                                           MIT      licenses/libepoxy.txt
   lib/libepoxy.0.dylib
   https://github.com/anholt/libepoxy  (version LIBEPOXY_VERSION). The Homebrew bottle of the
-  libepoxy formula, re-signed; otherwise unmodified. Copyright (c) 2013-2014 Intel Corporation.
+  libepoxy formula, its install name rewritten to @rpath and re-signed; the code is otherwise
+  unmodified. Copyright (c) 2013-2014 Intel Corporation.
 
 Rust crates in bin/virtgpu-container                           licenses/rust-crates.txt
   The CLI statically links the crates resolved from Cargo.lock; that file lists each crate,
-  the license it is used under (MIT wherever offered) and its license text, and the Rust
-  standard library (MIT OR Apache-2.0).
+  the license it is used under (MIT wherever offered), its license text and any third-party
+  notice it carries, and ends with the Rust standard library (MIT OR Apache-2.0, used under MIT).
 
 
-2. Guest container image (guest-image-<tag>.oci.tar, attached to each release)
+2. Guest container image (guest-image-<llama.cpp commit>.oci.tar, attached to each release)
 -----------------------------------------------------------------------------------------------
 
-The image is built by guest/Containerfile from the base image quay.io/fedora/fedora:43 and
-contains llama.cpp (MIT, see above; commit LLAMA_CPP_COMMIT, built with the GGML-VirtGPU
-frontend, unmodified) together with the Fedora Linux packages it needs at run time (glibc,
-libcurl, libdrm, libgomp and their dependencies). Each Fedora package is distributed under its
+The image is built by guest/Containerfile: the base image quay.io/fedora/fedora:43 plus the
+Fedora packages libdrm, libcurl and libgomp, and llama.cpp (MIT, see above; commit
+LLAMA_CPP_COMMIT, built with the GGML-VirtGPU frontend, unmodified). The llama.cpp binaries
+also contain the libraries llama.cpp vendors: cpp-httplib (MIT), nlohmann/json (MIT), stb_image
+and miniaudio (public domain or MIT at the recipient's option; the notices are in the headers in
+llama.cpp's vendor/), subprocess.h (Unlicense), the llama-server web UI built from llama.cpp's
+tools/ui (its bundled JavaScript packages are listed in tools/ui/package.json at that commit),
+and the GGML-VirtGPU frontend's venus_hw.h header from virglrenderer (MIT, Copyright 2020
+Chromium). The image carries the texts of llama.cpp, cpp-httplib, nlohmann/json and venus_hw.h
+and a NOTICE under /opt/llama.cpp/share/licenses/. Each Fedora package is distributed under its
 own license; the license texts are inside the image under /usr/share/licenses/<package>/, and
 the package list with licenses can be printed from the image with
 `rpm -qa --qf '%{NAME} %{VERSION} %{LICENSE}\n'`. The Fedora Project publishes the source
