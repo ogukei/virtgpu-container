@@ -11,7 +11,7 @@
 #        -d '{"messages":[{"role":"user","content":"こんにちは"}]}'
 #
 # Memory: Gemma 3 4B (Q4_K_M, ~2.5 GB) plus its KV cache sit in the Mac's unified memory on the GPU
-# side, next to the VM's fixed 8 GiB; an Apple Silicon Mac with 16 GB or more is enough.
+# side, next to the VM's fixed 4 GiB; an Apple Silicon Mac with 16 GB or more is enough.
 # The image tag must match the kit's pins (`virtgpu-container status`); CI checks this default.
 # The GPU (/dev/dri) is given to every container by the VM's podman, so no `devices:` here.
 # Other port: LLAMA_PORT=<port> docker compose up -d (default 8080)

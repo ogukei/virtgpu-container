@@ -4,7 +4,7 @@ llama.cpp's VirtGPU documentation lists a limitation: "with the `libkrun` hyperv
 addressable memory is limited to 64 GB. So the maximum GPU memory will be `64GB - RAM`, regardless
 of the hardware VRAM size."
 ([docs/backend/VirtGPU.md](https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/VirtGPU.md),
-Limitations). With the kit's default 8 GiB VM that leaves about 54 GiB for the model, its KV cache
+Limitations). With the kit's default 4 GiB VM that leaves about 58 GiB for the model, its KV cache
 and compute buffers, on any Mac. This page records where the limit comes from and why it can be
 lifted. Investigated 2026-11-05 against the pinned libkrun v1.19.7 and krunkit v1.3.2.
 

@@ -65,7 +65,7 @@ GUEST_IMAGE_TAG="${GUEST_IMAGE_NAME}:${LLAMA_CPP_COMMIT:0:8}"
 # ---- machine sizing defaults (krunkit caps guest RAM + GPU shared memory at 64 GiB) --------
 # Overridden at run time with VIRTGPU_CONTAINER_CPUS / _MEMORY_MIB / _DISK_GIB (see docs/README.md).
 MACHINE_CPUS="4"
-MACHINE_MEMORY_MIB="8192"
+MACHINE_MEMORY_MIB="4096"
 MACHINE_DISK_GIB="60"
 
 # ---- record of what actually worked (2026-11-03, release v0.0.1-dev.1) -----------------------

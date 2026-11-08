@@ -11,7 +11,7 @@ state directory.
 ## Requirements
 
 - Apple Silicon Mac, macOS 26 or later, and a `docker` (Docker Desktop) or `podman` CLI.
-- Memory: the VM takes 8 GiB; the model and its KV cache sit on the GPU side, in the Mac's unified
+- Memory: the VM takes 4 GiB; the model and its KV cache sit on the GPU side, in the Mac's unified
   memory, next to it. As a guide, Gemma 3 4B (Q4_K_M, 2.5 GB) runs on a 16 GB Mac and Gemma 3 27B
   (Q8_0, 28.7 GB) on a 64 GB Mac. Metal lets the GPU use only part of the memory: `--entrypoint
   llama-bench ... --list-devices` prints how much (53 GB on a 64 GB Mac). Upstream krunkit
@@ -32,7 +32,7 @@ Set at `virtgpu-container up` (not saved: the next `up` without them uses the de
 
 | variable | default | |
 |----------|---------|---|
-| `VIRTGPU_CONTAINER_MEMORY_MIB` | 8192 | VM memory; more leaves less of the 64 GiB cap for the GPU |
+| `VIRTGPU_CONTAINER_MEMORY_MIB` | 4096 | VM memory (the model does not live here); more leaves less of the 64 GiB cap for the GPU and keeps more page cache resident after a container stops |
 | `VIRTGPU_CONTAINER_CPUS` | 4 | VM CPUs |
 | `VIRTGPU_CONTAINER_DISK_GIB` | 60 | VM disk size; only when the disk is created (first `up` after `reset`) |
 
