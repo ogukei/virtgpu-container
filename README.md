@@ -43,5 +43,5 @@ Design and decision history live outside this repo (workspace `agent/tasks/virtg
 ## License
 
 MIT, see [LICENSE](LICENSE). The release bundle and the guest image contain third-party software under
-its own licenses; [NOTICE](NOTICE) lists each component and [THIRD_PARTY_LICENSES/](THIRD_PARTY_LICENSES/)
+its own licenses; [NOTICE](NOTICE) lists each component and [licenses/](licenses/)
 holds the license texts. Both ship inside the bundle.

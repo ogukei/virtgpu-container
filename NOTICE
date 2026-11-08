@@ -4,7 +4,7 @@ Licensed under the MIT License; see LICENSE.
 
 This file lists the third-party software that the release artifacts of this project contain
 or are built from, and the license each one is distributed under. The license texts are in
-THIRD_PARTY_LICENSES/ (one file per component, copied verbatim from the upstream source at
+licenses/ (one file per component, copied verbatim from the upstream source at
 the pinned version). The exact versions and commits are pinned in VERSIONS; each release's
 manifest.json repeats them.
 
@@ -15,24 +15,24 @@ examples/) are original work under the MIT License, except the patches noted bel
 1. macOS bundle (virtgpu-container-macos-arm64-<tag>.tar.gz, installed by the Homebrew formula)
 -----------------------------------------------------------------------------------------------
 
-llama.cpp / ggml                                   MIT      THIRD_PARTY_LICENSES/llama.cpp.txt
+llama.cpp / ggml                                   MIT      licenses/llama.cpp.txt
   lib/libggml-base.dylib, lib/libggml-metal.dylib, lib/libggml-virtgpu-backend.dylib
   https://github.com/ggml-org/llama.cpp  (commit LLAMA_CPP_COMMIT in VERSIONS)
   Copyright (c) 2023-2026 The ggml authors. Built unmodified; the Metal shader library is
   embedded in libggml-metal.
 
-virglrenderer, API Remoting (APIR) branch          MIT      THIRD_PARTY_LICENSES/virglrenderer.txt
+virglrenderer, API Remoting (APIR) branch          MIT      licenses/virglrenderer.txt
   lib/libvirglrenderer.1.dylib
   https://gitlab.freedesktop.org/kpouget/virglrenderer  branch main-macos (commit VIRGL_COMMIT),
   a development branch of https://gitlab.freedesktop.org/virgl/virglrenderer (merge request
   !1590). Built unmodified from that branch. virglrenderer is derived from Mesa in many parts.
 
-libkrun (EFI flavour)                              Apache-2.0  THIRD_PARTY_LICENSES/libkrun.txt
+libkrun (EFI flavour)                              Apache-2.0  licenses/libkrun.txt
   lib/libkrun-efi.1.dylib
   https://github.com/containers/libkrun  (tag LIBKRUN_TAG). Built unmodified. libkrun is a
   Rust library; the crates it statically links are listed in its Cargo.lock at that tag.
 
-krunkit                                            Apache-2.0  THIRD_PARTY_LICENSES/krunkit.txt
+krunkit                                            Apache-2.0  licenses/krunkit.txt
   bin/krunkit
   https://github.com/containers/krunkit  (tag KRUNKIT_TAG).
   MODIFIED: built with the patches in .github/workflows/ci/patches/krunkit/ applied to
@@ -44,31 +44,31 @@ krunkit                                            Apache-2.0  THIRD_PARTY_LICEN
   Each change is marked in src/context.rs with a comment starting "MODIFIED by virtgpu-container".
   The crates krunkit statically links are listed in its Cargo.lock at that tag.
 
-EDK II firmware                                    BSD-2-Clause-Patent  THIRD_PARTY_LICENSES/edk2.txt
+EDK II firmware                                    BSD-2-Clause-Patent  licenses/edk2.txt
   share/krunkit/KRUN_EFI.silent.fd
   Copyright (c) 2019, TianoCore and contributors. A build of https://github.com/tianocore/edk2
   (through the fork https://github.com/slp/edk2) shipped as edk2/KRUN_EFI.silent.fd in the
   krunkit repository; copied unmodified (hash EDK2_FD_SHA256 in VERSIONS).
 
-gvproxy (gvisor-tap-vsock)                         Apache-2.0  THIRD_PARTY_LICENSES/gvproxy.txt
+gvproxy (gvisor-tap-vsock)                         Apache-2.0  licenses/gvproxy.txt
   bin/gvproxy
   https://github.com/containers/gvisor-tap-vsock  (tag GVPROXY_VERSION). The official
   gvproxy-darwin release binary, re-signed; otherwise unmodified. The Go modules it statically
   links are listed in its go.mod at that tag.
 
-MoltenVK                                           Apache-2.0  THIRD_PARTY_LICENSES/MoltenVK.txt
+MoltenVK                                           Apache-2.0  licenses/MoltenVK.txt
   lib/libMoltenVK.dylib
   https://github.com/KhronosGroup/MoltenVK  (version MOLTENVK_VERSION). The Homebrew bottle of
   the molten-vk formula, re-signed; otherwise unmodified. MoltenVK statically links Khronos
   components (SPIRV-Cross, glslang, SPIRV-Tools, Vulkan-Headers); see MoltenVK's
   ExternalRevisions/ at that version for their licenses.
 
-libepoxy                                           MIT      THIRD_PARTY_LICENSES/libepoxy.txt
+libepoxy                                           MIT      licenses/libepoxy.txt
   lib/libepoxy.0.dylib
   https://github.com/anholt/libepoxy  (version LIBEPOXY_VERSION). The Homebrew bottle of the
   libepoxy formula, re-signed; otherwise unmodified. Copyright (c) 2013-2014 Intel Corporation.
 
-Rust crates in bin/virtgpu-container                           THIRD_PARTY_LICENSES/rust-crates.txt
+Rust crates in bin/virtgpu-container                           licenses/rust-crates.txt
   The CLI statically links the crates resolved from Cargo.lock; that file lists each crate,
   the license it is used under (MIT wherever offered) and its license text, and the Rust
   standard library (MIT OR Apache-2.0).

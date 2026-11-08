@@ -31,7 +31,7 @@ cp "$ROOT"/profiles/* "$BUNDLE/profiles/"
 cp "$ROOT/VERSIONS" "$BUNDLE/VERSIONS"
 # license of the CLI and the notices for everything else in the bundle
 cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$BUNDLE/"
-cp -R "$ROOT/THIRD_PARTY_LICENSES" "$BUNDLE/THIRD_PARTY_LICENSES"
+cp -R "$ROOT/licenses" "$BUNDLE/licenses"
 
 # ---- relocate: every Mach-O gets @rpath ids and @rpath dependencies -------------------------
 rpaths_of() { otool -arch arm64 -l "$1" | awk '$1 == "cmd" && $2 == "LC_RPATH" { getline; getline; print $2 }'; }
