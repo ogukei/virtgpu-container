@@ -19,7 +19,7 @@ state directory.
   Macs whose Hypervisor.framework supports a 40-bit guest address space (macOS 15 or later; not
   the base M1), so the GPU side can use the Mac's memory up to Metal's limit. Checked on a 64 GB
   Mac; models larger than 64 GB are untested (no hardware). Details:
-  [64GIB-LIMIT.md](64GIB-LIMIT.md).
+  [64GIB-LIMIT.md](64GIB-LIMIT.md). Activity Monitor overstates krunkit's memory: [MEMORY.md](MEMORY.md).
 - Disk: about 1.1 GB for the installation (including the 1 GB Fedora CoreOS image), plus the VM
   disk: a sparse file of at most 60 GiB that grows as the VM writes (images, volumes, models
   fetched inside containers). Deleting files inside the VM may not give the space back;
