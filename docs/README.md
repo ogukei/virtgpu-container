@@ -5,21 +5,16 @@ forwarded over virtio-gpu to the host, where `libggml-virtgpu-backend` → `libg
 the Apple GPU. Your own `docker` or `podman` CLI talks to the VM through a Docker-compatible API
 socket. Docker Desktop keeps working alongside: the kit is a second engine, the one with the GPU.
 
-Nothing is installed on the host; the kit is a relocatable directory, and it only writes to its
-state directory.
+Homebrew installs the kit under its own prefix; at run time the kit writes only to its state
+directory.
 
 ## Requirements
 
 - Apple Silicon Mac, macOS 26 or later, and a `docker` (Docker Desktop) or `podman` CLI.
 - Memory: the VM takes 4 GiB; the model and its KV cache sit on the GPU side, in the Mac's unified
   memory, next to it. As a guide, Gemma 3 4B (Q4_K_M, 2.5 GB) runs on a 16 GB Mac and Gemma 3 27B
-  (Q8_0, 28.7 GB) on a 64 GB Mac. Metal lets the GPU use only part of the memory: `--entrypoint
-  llama-bench ... --list-devices` prints how much (53 GB on a 64 GB Mac). Upstream krunkit
-  caps VM memory plus GPU shared memory at 64 GiB in total; the kit's krunkit lifts that cap on
-  Macs whose Hypervisor.framework supports a 40-bit guest address space (macOS 15 or later; not
-  the base M1), so the GPU side can use the Mac's memory up to Metal's limit. Checked on a 64 GB
-  Mac; models larger than 64 GB are untested (no hardware). Details:
-  [64GIB-LIMIT.md](64GIB-LIMIT.md). Activity Monitor overstates krunkit's memory: [MEMORY.md](MEMORY.md).
+  (Q8_0, 28.7 GB) on a 64 GB Mac. How much the GPU side can use, the 64 GiB limit and what
+  Activity Monitor shows: [memory.md](memory.md).
 - Disk: about 1.1 GB for the installation (including the 1 GB Fedora CoreOS image), plus the VM
   disk: a sparse file of at most 60 GiB that grows as the VM writes (images, volumes, models
   fetched inside containers). Deleting files inside the VM may not give the space back;
@@ -32,7 +27,7 @@ Set at `virtgpu-container up` (not saved: the next `up` without them uses the de
 
 | variable | default | |
 |----------|---------|---|
-| `VIRTGPU_CONTAINER_MEMORY_MIB` | 4096 | VM memory (the model does not live here); more leaves less of the 64 GiB cap for the GPU and keeps more page cache resident after a container stops |
+| `VIRTGPU_CONTAINER_MEMORY_MIB` | 4096 | VM memory (the model does not live here); more keeps more page cache resident after a container stops and, where the 64 GiB limit applies, leaves less for the GPU |
 | `VIRTGPU_CONTAINER_CPUS` | 4 | VM CPUs |
 | `VIRTGPU_CONTAINER_DISK_GIB` | 60 | VM disk size; only when the disk is created (first `up` after `reset`) |
 
@@ -41,13 +36,27 @@ virtgpu-container down
 VIRTGPU_CONTAINER_MEMORY_MIB=16384 virtgpu-container up
 ```
 
+## Install
+
+```sh
+brew tap ogukei/virtgpu-container https://github.com/ogukei/virtgpu-container
+brew install ogukei/virtgpu-container/virtgpu-container
+```
+
+The repository doubles as a Homebrew tap: CI writes `Formula/virtgpu-container.rb` for every
+release, with the checksums of the bundle, the guest image and the Fedora CoreOS image it
+installs. It is a formula, not a cask, on purpose: Homebrew's own downloads carry no quarantine
+attribute, so the ad-hoc signed binaries run without notarization. `brew upgrade
+virtgpu-container` follows new releases. The state directory is created on the first
+`virtgpu-container up`.
+
 ## Quickstart
 
 ```sh
 virtgpu-container up                                  # first boot ~2 minutes (Fedora CoreOS + Ignition)
 export DOCKER_HOST="$(virtgpu-container socket)"      # the API socket URL, see "Connecting" below
 docker run --rm -p 8080:8080 -v /mnt/models:/models:ro \
-  localhost/llama-cpp-virtgpu:<commit> -m /models/model.gguf
+  localhost/llama-cpp-virtgpu -m /models/model.gguf
 curl http://127.0.0.1:8080/health             # published ports appear on the Mac's loopback
 virtgpu-container down                                # clean guest power-off
 ```
@@ -61,7 +70,7 @@ virtgpu-container down                                # clean guest power-off
   hf download ggml-org/gemma-3-27b-it-GGUF gemma-3-27b-it-Q8_0.gguf --local-dir ~/gguf
   virtgpu-container up --share ~/gguf            # read-only at /mnt/gguf in the VM
   docker run --rm -p 8080:8080 -v /mnt/gguf:/models:ro \
-    localhost/llama-cpp-virtgpu:<commit> -m /models/gemma-3-27b-it-Q8_0.gguf -ngl 99 -c 8192
+    localhost/llama-cpp-virtgpu -m /models/gemma-3-27b-it-Q8_0.gguf -ngl 99 -c 8192
   ```
 - Every container in this VM gets the GPU device (`/dev/dri`) by default: the VM's podman is
   configured with `devices = ["/dev/dri"]`, so no `--device` flag is needed.
@@ -74,7 +83,7 @@ virtgpu-container down                                # clean guest power-off
   guest, re-applied on every `up`); the rest of your LAN and the Internet are reachable, as from
   any process of yours.
 - The image's entrypoint is `llama-server`; for other tools use `--entrypoint`
-  (`docker run --rm --entrypoint llama-bench localhost/llama-cpp-virtgpu:<commit> --list-devices`).
+  (`docker run --rm --entrypoint llama-bench localhost/llama-cpp-virtgpu -h`).
 - `virtgpu-container status` shows processes, published ports and shares; `virtgpu-container logs <name> [lines]`,
   `virtgpu-container ssh`, `virtgpu-container reset` (wipe the VM disk) are there when something is wrong;
   `virtgpu-container update-vm` brings the VM's OS to this release's (see Updates).
@@ -100,26 +109,12 @@ podman system connection default virtgpu-container
 ```
 
 The guest image is loaded into the VM automatically on `virtgpu-container up` (over the kit's own
-management ssh, so no docker or podman CLI is needed for that). apple/container is not a Docker
-client and its runtime cannot use VirtGPU, so it is out of scope.
+management ssh, so no docker or podman CLI is needed for that). It has two tags:
+`localhost/llama-cpp-virtgpu:latest`, which the commands here use by leaving the tag out, and
+`localhost/llama-cpp-virtgpu:<commit>` with the llama.cpp commit that `virtgpu-container status`
+shows.
 
-## Install with Homebrew (private stage)
-
-The repository doubles as a Homebrew tap (`Formula/virtgpu-container.rb`, written by CI for every release
-through the GitHub API, so the commit carries GitHub's signature).
-Both the tap clone and the release assets need GitHub credentials while the repository is private:
-
-```sh
-gh auth setup-git                                   # lets git (and so `brew tap`) clone the private repo
-export HOMEBREW_GITHUB_API_TOKEN=<read-only PAT>    # fine-grained, Contents: read on ogukei/virtgpu-container
-brew tap ogukei/virtgpu-container https://github.com/ogukei/virtgpu-container
-brew install ogukei/virtgpu-container/virtgpu-container  # bundle + guest image + Fedora CoreOS, all checksummed (the only install path)
-```
-
-It is a formula, not a cask, on purpose: Homebrew's own downloads carry no quarantine attribute,
-so the ad-hoc signed binaries of this stage run without notarization (the public release will be a
-notarized cask). `brew upgrade virtgpu-container` follows new releases. The state directory is created on
-first `virtgpu-container up`.
+apple/container is not a Docker client and its runtime cannot use VirtGPU, so it is out of scope.
 
 ## Updates
 
@@ -158,7 +153,14 @@ The CLI itself runs under `profiles/cli.sb` (writes only inside the state direct
 no home directory, starts only the few programs it needs); its only way out is starting `/usr/bin/sandbox-exec`, which immediately applies a
 kit profile to the VM process it starts. It never trusts what those processes could have written:
 its configuration, pid files and generated profiles live in `machine/`, which they cannot write.
-There is no switch to run anything unsandboxed. Violations:
+There is no switch to run anything unsandboxed.
+
+The sandbox limits what a mistake or a misbehaving container can do to the Mac. It does not make
+the kit a place for workloads you do not trust: GPU forwarding lets the guest call into a library
+that runs in the VM's host process, and containers in the VM are not isolated from each other on
+the GPU.
+
+Violations:
 
 ```sh
 log stream --predicate 'eventMessage CONTAINS "virtgpu-container-"' --style compact
@@ -175,22 +177,3 @@ Everything is pinned in `VERSIONS` (llama.cpp commit, virglrenderer commit, libk
 EDK2 firmware hash, MoltenVK / libepoxy versions, gvproxy hash, FCOS release + hash + OCI image
 digest, Rust toolchain, minimum macOS). `manifest.json` in the bundle lists the SHA-256 of every file and the release tag;
 `virtgpu-container --version` prints the same tag.
-
-## Moving from ggml-container (0.0.5 and earlier) or ggml-virt (0.0.2 and earlier)
-
-The project was renamed (to avoid using another project's name, ggml): new command, formula, tap
-and state directory, no migration. With the old version still installed (`OLD` is `ggml-container`,
-or `ggml-virt` for 0.0.2 and earlier):
-
-```sh
-OLD=ggml-container
-$OLD down && $OLD reset
-brew uninstall $OLD && brew untap ogukei/$OLD
-rm -rf ~/Library/Application\ Support/$OLD        # old state (VM disk, ssh key, logs, models)
-brew tap ogukei/virtgpu-container https://github.com/ogukei/virtgpu-container
-brew install ogukei/virtgpu-container/virtgpu-container
-virtgpu-container up                              # first boot (Ignition), the guest image is loaded
-```
-
-Environment variables are now `VIRTGPU_CONTAINER_*` (e.g. `VIRTGPU_CONTAINER_STATE`), and Seatbelt
-violation messages start with `virtgpu-container-`.
