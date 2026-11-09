@@ -8,7 +8,7 @@
 # ---- llama.cpp (host backend + native llama-bench, and guest frontend) ----------------------
 # ggml-org/llama.cpp master as of 2026-11-02 ("imatrix : fix --nextn crash (#31522)")
 LLAMA_CPP_REPO="https://github.com/ggml-org/llama.cpp.git"
-LLAMA_CPP_COMMIT="3f8af15a76ac8675812e856da45454bafc90f12c"
+LLAMA_CPP_COMMIT="0c6dca2faeb5650c74464bd5938f856058953ef9"
 # ggml/src/ggml-virtgpu/CMakeLists.txt downloads this header at configure time without a hash;
 # ci/build-ggml.sh verifies it against this value.
 VENUS_HW_H_URL="https://gitlab.freedesktop.org/virgl/virglrenderer/-/raw/virglrenderer-1.2.0/src/venus_hw.h"
@@ -59,7 +59,7 @@ FCOS_IMAGE="quay.io/fedora/fedora-coreos"
 FCOS_IMAGE_DIGEST="sha256:406c0b351cc860f778ab6a04c1d27b1cef3cdc1ea69b62cbdbce071b4881d8f9"
 
 # ---- guest image ---------------------------------------------------------------------------
-GUEST_BASE_IMAGE="quay.io/fedora/fedora:43"
+GUEST_BASE_IMAGE="quay.io/fedora/fedora:44"
 GUEST_IMAGE_NAME="localhost/llama-cpp-virtgpu"
 GUEST_IMAGE_TAG="${GUEST_IMAGE_NAME}:${LLAMA_CPP_COMMIT:0:8}"
 
