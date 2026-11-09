@@ -93,6 +93,26 @@ each other on the GPU. Run only models and images you trust. Details:
   Activity Monitor shows.
 - [examples/](examples/README.md): ready-made compose files.
 
+## References
+
+The GPU path is upstream work; virtgpu-container adds the packaging, the pinned versions and the
+sandbox around it.
+
+- [llama.cpp](https://github.com/ggml-org/llama.cpp): the
+  [GGML-VirtGPU backend](https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/VirtGPU.md).
+- [virglrenderer](https://gitlab.freedesktop.org/virgl/virglrenderer): API Remoting
+  ([merge request !1590](https://gitlab.freedesktop.org/virgl/virglrenderer/-/merge_requests/1590)).
+- [libkrun](https://github.com/libkrun/libkrun) and
+  [krunkit](https://github.com/libkrun/krunkit): the VM and its GPU device.
+- Kevin Pouget,
+  [Reach native speed with MacOS llama.cpp container inference](https://developers.redhat.com/articles/2025/09/18/reach-native-speed-macos-llamacpp-container-inference),
+  Red Hat Developer, 2025.
+- Kevin Pouget,
+  [How we improved AI inference on macOS Podman containers](https://developers.redhat.com/articles/2025/06/05/how-we-improved-ai-inference-macos-podman-containers),
+  Red Hat Developer, 2025.
+
+Every bundled component is listed in [NOTICE](NOTICE).
+
 ## License
 
 MIT, see [LICENSE](LICENSE). The release bundle and the guest image contain third-party software
