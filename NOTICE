@@ -52,8 +52,12 @@ krunkit                                            Apache-2.0  licenses/krunkit.
 EDK II firmware                                    BSD-2-Clause-Patent  licenses/edk2.txt
   share/krunkit/KRUN_EFI.silent.fd
   Copyright (c) 2019, TianoCore and contributors. A build of https://github.com/tianocore/edk2
-  (through the fork https://github.com/slp/edk2) shipped as edk2/KRUN_EFI.silent.fd in the
-  krunkit repository; copied unmodified (hash EDK2_FD_SHA256 in VERSIONS).
+  (through the fork https://github.com/slp/edk2, platform ArmVirtPkg/ArmVirtKrun.dsc) shipped as
+  edk2/KRUN_EFI.silent.fd in the krunkit repository; copied unmodified (hash EDK2_FD_SHA256 in
+  VERSIONS). Besides EDK II's own code it contains libfdt (EmbeddedPkg/Library/FdtLib; dual
+  GPL-2.0-or-later / BSD-2-Clause, used under BSD-2-Clause; Copyright (C) 2006 David Gibson, IBM
+  Corporation; licenses/libfdt.txt) and the LZMA SDK decoder (public domain). The platform is
+  built without Secure Boot and without TLS, so no OpenSSL is included.
 
 gvproxy (gvisor-tap-vsock)                         Apache-2.0  licenses/gvproxy.txt
   bin/gvproxy
