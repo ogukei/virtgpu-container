@@ -1,19 +1,20 @@
 # virtgpu-container
 
-Run llama.cpp (GGML) in containers on macOS at near-native GPU speed.
+GPU in containers on macOS: llama.cpp (GGML) at near-native speed.
 
-A container on a Mac normally cannot use the GPU, so llama.cpp falls back to the CPU. With
-virtgpu-container it runs on the GPU and generates at 0.97x its native speed. virtgpu-container
-runs its own small VM, and you use it with the `docker` and `podman` CLIs you already have.
+A container on a Mac normally cannot use the GPU, so llama.cpp falls back to the CPU.
+virtgpu-container gives it the GPU: llama.cpp generates at 0.97x its native speed. You keep using
+the `docker` and `podman` CLIs you already have; they talk to a small VM that virtgpu-container
+runs.
 
 ## Requirements
 
-- An Apple Silicon Mac with macOS 26 or later.
-- [Homebrew](https://brew.sh), and a `docker` or `podman` command (the one from Docker Desktop
-  is fine).
-- Memory: 4 GiB for the VM, plus the model, which the Mac holds as GPU memory rather than inside
-  the VM. A 16 GB Mac is enough for Gemma 3 4B (a 2.5 GB file); see
-  [docs/memory.md](docs/memory.md).
+- An Apple Silicon Mac with macOS 26 or later; 16 GB of memory or more is recommended.
+- [Homebrew](https://brew.sh).
+- The `docker` or `podman` CLI. The command-line client alone is enough (`brew install docker`);
+  Docker Desktop is not needed.
+
+Details: [docs/usage.md](docs/usage.md#requirements).
 
 ## Quickstart
 
@@ -31,18 +32,15 @@ export DOCKER_HOST="$(virtgpu-container socket)"
 docker run --rm localhost/llama-cpp-virtgpu --list-devices
 ```
 
-```
-Available devices:
-  [virtgpu] MTL0: Apple <chip> (<total> MiB, <free> MiB free)
-```
+The output names the Mac's GPU as a device, `[virtgpu] MTL0: Apple …`, with its memory.
 
 `DOCKER_HOST` applies to this shell only; for podman or a docker context see
-[Connecting your CLI](docs/README.md#connecting-your-cli). `virtgpu-container down` stops the VM.
+[Connecting your CLI](docs/usage.md#connecting-your-cli). `virtgpu-container down` stops the VM.
 
 ## Examples
 
-A chat server, `llama-server` with Gemma 3 4B: a web UI and an OpenAI-compatible API. With the VM
-up:
+A chat server, `llama-server` with Gemma 3 4B: a web UI and an OpenAI-compatible API. It needs
+Docker Compose. With the VM up:
 
 ```sh
 export DOCKER_HOST="$(virtgpu-container socket)"
@@ -85,11 +83,11 @@ This limits what a mistake or a misbehaving container can do to the Mac. It is n
 for workloads you do not trust: GPU forwarding lets the guest call into a library that runs on
 the host, which a VM without it would not expose, and containers in the VM are not isolated from
 each other on the GPU. Run only models and images you trust. Details:
-[docs/README.md](docs/README.md#sandboxing).
+[docs/usage.md](docs/usage.md#sandboxing).
 
 ## Documentation
 
-- [docs/README.md](docs/README.md): connecting `docker` and `podman`, sharing models, ports, VM
+- [docs/usage.md](docs/usage.md): connecting `docker` and `podman`, sharing models, ports, VM
   size, updates, uninstalling, the state directory, the sandbox.
 - [docs/memory.md](docs/memory.md): how much memory a model needs, the 64 GiB limit, what
   Activity Monitor shows.

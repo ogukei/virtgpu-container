@@ -10,7 +10,8 @@ directory.
 
 ## Requirements
 
-- Apple Silicon Mac, macOS 26 or later, and a `docker` (Docker Desktop) or `podman` CLI.
+- Apple Silicon Mac, macOS 26 or later, and the `docker` or `podman` CLI. The command-line client
+  alone is enough (`brew install docker`); Docker Desktop is not needed.
 - Memory: the VM takes 4 GiB; the model and its KV cache sit on the GPU side, in the Mac's unified
   memory, next to it. As a guide, Gemma 3 4B (Q4_K_M, 2.5 GB) runs on a 16 GB Mac and Gemma 3 27B
   (Q8_0, 28.7 GB) on a 64 GB Mac. How much the GPU side can use, the 64 GiB limit and what
