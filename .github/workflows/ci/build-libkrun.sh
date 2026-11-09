@@ -29,5 +29,8 @@ install_name_tool -id "@rpath/libkrun-efi.1.dylib" "$STAGING/lib/libkrun-efi.$FU
 ( cd "$STAGING/lib" && ln -sf "libkrun-efi.$FULL_VERSION.dylib" libkrun-efi.1.dylib && ln -sf libkrun-efi.1.dylib libkrun-efi.dylib \
   && ln -sf libkrun-efi.1.dylib libkrun.dylib )   # krunkit links with -lkrun
 cp "$LIBKRUN_SRC"/include/libkrun*.h "$STAGING/include/"
+install -d "$STAGING/licenses"
+bash "$(dirname "$0")/crate-licenses.sh" "$LIBKRUN_SRC" "libkrun $LIBKRUN_TAG (lib/libkrun-efi.1.dylib)" \
+  "$STAGING/licenses/libkrun-crates.txt" --features efi,gpu
 log "libkrun-efi $FULL_VERSION build OK"
 otool -L "$STAGING/lib/libkrun-efi.1.dylib" | sed 's/^/    /'

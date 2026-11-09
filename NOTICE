@@ -5,8 +5,10 @@ Licensed under the MIT License; see LICENSE.
 This file lists the third-party software that the release artifacts of this project contain
 or are built from, and the license each one is distributed under. The license texts are in
 licenses/ (one file per component, copied verbatim from the upstream source at
-the pinned version). The exact versions and commits are pinned in VERSIONS; each release's
-manifest.json repeats them.
+the pinned version). The bundle's licenses/ holds three more files that the build generates,
+libkrun-crates.txt, krunkit-crates.txt and gvproxy-deps.txt, with the texts of everything
+statically linked into those binaries. The exact versions and commits are pinned in VERSIONS;
+each release's manifest.json repeats them.
 
 The sources of this repository (src/, profiles/, guest/Containerfile, .github/, docs/,
 examples/) are original work under the MIT License, except the patches noted below.
@@ -31,7 +33,8 @@ virglrenderer, API Remoting (APIR) branch          MIT      licenses/virglrender
 libkrun (EFI flavour)                              Apache-2.0  licenses/libkrun.txt
   lib/libkrun-efi.1.dylib
   https://github.com/containers/libkrun  (tag LIBKRUN_TAG). Built unmodified. libkrun is a
-  Rust library; the crates it statically links are listed in its Cargo.lock at that tag.
+  Rust library; the license texts of the crates it statically links are in
+  licenses/libkrun-crates.txt (generated at build time from its Cargo.lock; in the bundle).
 
 krunkit                                            Apache-2.0  licenses/krunkit.txt
   bin/krunkit
@@ -43,7 +46,8 @@ krunkit                                            Apache-2.0  licenses/krunkit.
     0002-replace-reported-free-pages.patch     ask libkrun for the balloon's Replace mode so
                                                memory the guest frees goes back to the host
   Each change is marked in src/context.rs with a comment starting "MODIFIED by virtgpu-container".
-  The crates krunkit statically links are listed in its Cargo.lock at that tag.
+  The license texts of the crates krunkit statically links are in licenses/krunkit-crates.txt
+  (generated at build time from its Cargo.lock; in the bundle).
 
 EDK II firmware                                    BSD-2-Clause-Patent  licenses/edk2.txt
   share/krunkit/KRUN_EFI.silent.fd
@@ -55,7 +59,9 @@ gvproxy (gvisor-tap-vsock)                         Apache-2.0  licenses/gvproxy.
   bin/gvproxy
   https://github.com/containers/gvisor-tap-vsock  (tag GVPROXY_VERSION). The official
   gvproxy-darwin release binary, thinned to arm64, its rpath rewritten and re-signed; the code is
-  otherwise unmodified. The Go modules it statically links are listed in its go.mod at that tag.
+  otherwise unmodified. The license texts of the Go standard library (BSD-3-Clause) and of the
+  Go modules it statically links are in licenses/gvproxy-deps.txt (generated at build time from
+  the vendor/ directory at that tag; in the bundle).
 
 MoltenVK                                           Apache-2.0  licenses/MoltenVK.txt
   lib/libMoltenVK.dylib

@@ -42,6 +42,7 @@ MACOS_MIN="26.0"
 
 # ---- gvproxy (official release binary, re-signed at bundle time) ---------------------------
 GVPROXY_VERSION="v0.9.0"
+GVPROXY_REPO="https://github.com/containers/gvisor-tap-vsock.git"   # for the vendored dependency licenses only
 GVPROXY_DARWIN_URL="https://github.com/containers/gvisor-tap-vsock/releases/download/${GVPROXY_VERSION}/gvproxy-darwin"
 GVPROXY_DARWIN_SHA256="e2a6825ba789fe588828b418c09aaf16525dec6d8cb2d16c94e72535dd4606be"
 
