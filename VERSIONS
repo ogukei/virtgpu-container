@@ -6,7 +6,7 @@
 # ggmlremoting_functions.yaml and is not guaranteed stable across commits.
 
 # ---- llama.cpp (host backend + native llama-bench, and guest frontend) ----------------------
-# ggml-org/llama.cpp master as of 2026-11-02 ("imatrix : fix --nextn crash (#31522)")
+# a commit on ggml-org/llama.cpp master; the pins workflow proposes each newer head (pins/review)
 LLAMA_CPP_REPO="https://github.com/ggml-org/llama.cpp.git"
 LLAMA_CPP_COMMIT="0c6dca2faeb5650c74464bd5938f856058953ef9"
 # ggml/src/ggml-virtgpu/CMakeLists.txt downloads this header at configure time without a hash;

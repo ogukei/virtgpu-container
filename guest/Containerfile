@@ -3,7 +3,7 @@
 # virtio-gpu to the host, where libggml-virtgpu-backend -> libggml-metal runs it on the Apple GPU.
 #
 # Built by .github/workflows/ci/build-guest-image.sh (passes the pins from ../VERSIONS).
-ARG GUEST_BASE_IMAGE=quay.io/fedora/fedora:43
+ARG GUEST_BASE_IMAGE=quay.io/fedora/fedora:44
 FROM ${GUEST_BASE_IMAGE} AS build
 USER 0
 

@@ -92,7 +92,7 @@ Rust crates in bin/virtgpu-container                           licenses/rust-cra
 2. Guest container image (guest-image-<llama.cpp commit>.oci.tar, attached to each release)
 -----------------------------------------------------------------------------------------------
 
-The image is built by guest/Containerfile: the base image quay.io/fedora/fedora:43 plus the
+The image is built by guest/Containerfile: the Fedora base image GUEST_BASE_IMAGE plus the
 Fedora packages libdrm, libcurl and libgomp, and llama.cpp (MIT, see above; commit
 LLAMA_CPP_COMMIT, built with the GGML-VirtGPU frontend, unmodified). The llama.cpp binaries
 also contain the libraries llama.cpp vendors: cpp-httplib (MIT), nlohmann/json (MIT), stb_image

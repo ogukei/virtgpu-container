@@ -21,7 +21,7 @@
 #   "/mnt/gguf:/gguf:ro" (a VM path, not a Mac path). See examples/README.md.
 services:
   llama:
-    image: ${VIRTGPU_CONTAINER_IMAGE:-localhost/llama-cpp-virtgpu:3f8af15a}
+    image: ${VIRTGPU_CONTAINER_IMAGE:-localhost/llama-cpp-virtgpu:0c6dca2f}
     pull_policy: never            # loaded into the VM by `virtgpu-container up`, not on any registry
     command:
       - -hf
