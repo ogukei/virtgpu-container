@@ -9,8 +9,8 @@
 # listed for the issue. Rust crates and GitHub Actions are Dependabot's (.github/dependabot.yml).
 #
 # Only queries and downloads; never runs anything it fetched. Needs: curl, jq, gh (GH_TOKEN), git.
-# Output: $WORK/pins/{update,review}/VERSIONS (review also carries rust-toolchain.toml),
-# $WORK/pins/{update,review,manual}.md (one line per item).
+# Output: $WORK/pins/{update,review}/VERSIONS (review also carries rust-toolchain.toml and the chat
+# example, each at its repository path), $WORK/pins/{update,review,manual}.md (one line per item).
 #
 #   URGENT="gvproxy fcos" .github/workflows/ci/scan-pins.sh     # take these without the wait (a security fix)
 source "$(dirname "$0")/common.sh"
@@ -26,6 +26,9 @@ PINS="$WORK/pins"
 rm -rf "${PINS:?}" && mkdir -p "$PINS/update" "$PINS/review"
 cp "$ROOT/VERSIONS" "$PINS/update/VERSIONS"
 cp "$ROOT/VERSIONS" "$ROOT/rust-toolchain.toml" "$PINS/review/"
+# the example's default image is tagged with the llama.cpp commit; build-guest-image.sh checks it
+EXAMPLE="examples/llama-chat/compose.yaml"
+mkdir -p "$PINS/review/$(dirname "$EXAMPLE")" && cp "$ROOT/$EXAMPLE" "$PINS/review/$EXAMPLE"
 : > "$PINS/update.md"; : > "$PINS/review.md"; : > "$PINS/manual.md"
 NOW="$(date -u +%s)"
 
@@ -161,6 +164,7 @@ review_pins() {
   read -r head date < <(gh api repos/ggml-org/llama.cpp/commits/master --jq '"\(.sha) \(.commit.committer.date)"') && [[ -n "$head" ]] || return 1
   if [[ "$head" != "$LLAMA_CPP_COMMIT" ]]; then
     set_pin review LLAMA_CPP_COMMIT "$head"
+    sed -i -E "s|($GUEST_IMAGE_NAME:)[0-9a-f]{8}\}|\1${head:0:8}}|" "$PINS/review/$EXAMPLE"
     note review "llama.cpp ${LLAMA_CPP_COMMIT:0:8} -> ${head:0:8} (master, $date; host and guest move together: test on hardware)"
   fi
   head="$(curl -fsSL "https://gitlab.freedesktop.org/api/v4/projects/kpouget%2Fvirglrenderer/repository/branches/$VIRGL_BRANCH" | jq -r '.commit.id // empty')"
