@@ -90,7 +90,7 @@ class VirtgpuContainer < Formula
       State directory: ~/Library/Application Support/virtgpu-container (VM disk, sockets, logs).
         virtgpu-container up
         export DOCKER_HOST="$(virtgpu-container socket)"
-        docker run --rm --entrypoint llama-bench localhost/llama-cpp-virtgpu:@GUEST_TAG@ --list-devices
+        docker run --rm localhost/llama-cpp-virtgpu --list-devices
       Renamed from ggml-container (and ggml-virt before it): stop and remove the old one first
       (`ggml-container down && ggml-container reset`, `brew uninstall ggml-container &&
       brew untap ogukei/ggml-container`); ~/Library/Application Support/ggml-container can be deleted.

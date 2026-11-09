@@ -97,7 +97,8 @@ fn manifest_tag(kit: &Kit) -> Option<String> {
 
 /// Load the release's guest image into the VM over the management ssh (the same rootless podman
 /// that the API socket serves), unless the VM already has this release's build of it. No
-/// third-party CLI is involved: the archive is piped into `podman load` as its stdin.
+/// third-party CLI is involved: the archive is piped into `podman load` as its stdin. The image
+/// also gets the tag `latest`, so that it can be named without the llama.cpp commit.
 pub fn autoload_image(kit: &Kit) {
     let archive = kit.bundle.join("guest-image.oci.tar");
     let tag = pins::GUEST_IMAGE_TAG;
@@ -123,7 +124,10 @@ pub fn autoload_image(kit: &Kit) {
         return;
     };
     let ok = ssh::command(kit, &[])
-        .arg("podman load")
+        .arg(format!(
+            "podman load && podman tag {tag} {}:latest",
+            pins::GUEST_IMAGE_NAME
+        ))
         .stdin(Stdio::from(file))
         .stdout(Stdio::null())
         .stderr(Stdio::null())

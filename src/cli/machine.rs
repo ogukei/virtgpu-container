@@ -267,8 +267,8 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     guest::autoload_image(kit);
     log(format!("API: {}", kit.socket_url()));
     log(format!(
-        "next: export DOCKER_HOST=\"$(virtgpu-container socket)\"; docker run --rm --entrypoint llama-bench {} --list-devices",
-        pins::GUEST_IMAGE_TAG
+        "next: export DOCKER_HOST=\"$(virtgpu-container socket)\"; docker run --rm {} --list-devices",
+        pins::GUEST_IMAGE_NAME
     ));
     if let Some(tag) = notice::newer_release(kit) {
         warn(notice::message(&tag));
