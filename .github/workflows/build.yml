@@ -102,12 +102,16 @@ jobs:
         run: bash .github/workflows/ci/fetch-fcos.sh
       - name: Build guest image (OCI archive)
         run: bash .github/workflows/ci/build-guest-image.sh
+      - name: Source RPMs of the Fedora packages in the guest image
+        run: bash .github/workflows/ci/fetch-guest-srpms.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: guest-image-arm64
           path: |
             .work/out/guest-image-*.oci.tar
             .work/out/guest-image-*.oci.tar.sha256
+            .work/out/guest-image-*-srpms.tar
+            .work/out/guest-image-*-srpms.tar.sha256
             .work/out/fcos.json
           if-no-files-found: error
 

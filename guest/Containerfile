@@ -62,7 +62,8 @@ RUN L=/opt/llama.cpp/dist/share/licenses && install -d "$L" \
       "  subprocess.h (sheredom)     Unlicense                 notice inside vendor/sheredom in the llama.cpp source" \
       "  llama-server web UI         built from tools/ui; its bundled JavaScript packages are listed in tools/ui/package.json" \
       "  venus_hw.h (virglrenderer)  MIT, Copyright 2020 Chromium   virglrenderer-venus_hw.h.txt" \
-      "Fedora packages: /usr/share/licenses/<package>/. Full notices: NOTICE in the virtgpu-container repository." \
+      "Fedora packages: licenses under /usr/share/licenses/<package>/; sources in the -srpms.tar asset of the same release." \
+      "Full notices: NOTICE in the virtgpu-container repository." \
       > "$L/NOTICE"
 
 # ---------------------------------------------------------------------------------------------

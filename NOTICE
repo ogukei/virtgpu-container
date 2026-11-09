@@ -94,8 +94,10 @@ Chromium). The image carries the texts of llama.cpp, cpp-httplib, nlohmann/json 
 and a NOTICE under /opt/llama.cpp/share/licenses/. Each Fedora package is distributed under its
 own license; the license texts are inside the image under /usr/share/licenses/<package>/, and
 the package list with licenses can be printed from the image with
-`rpm -qa --qf '%{NAME} %{VERSION} %{LICENSE}\n'`. The Fedora Project publishes the source
-packages (SRPMs) for Fedora 43 at https://src.fedoraproject.org/ and on its mirrors.
+`rpm -qa --qf '%{NAME} %{VERSION} %{LICENSE}\n'`. The source RPM of every Fedora package in the
+image is attached to the same release as guest-image-<llama.cpp commit>-srpms.tar; packages.txt
+inside it maps each installed package to its source package. The Fedora Project also publishes
+them at https://src.fedoraproject.org/ and on its mirrors.
 Fedora is a trademark of Red Hat, Inc.; this project is not affiliated with or endorsed by the
 Fedora Project or Red Hat.
 
