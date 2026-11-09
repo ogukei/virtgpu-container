@@ -53,22 +53,27 @@ virtgpu-container` follows new releases. The state directory is created on the f
 ## Quickstart
 
 ```sh
-virtgpu-container up                                  # first boot ~2 minutes (Fedora CoreOS + Ignition)
-export DOCKER_HOST="$(virtgpu-container socket)"      # the API socket URL, see "Connecting" below
+virtgpu-container up
+export DOCKER_HOST="$(virtgpu-container socket)"
 docker run --rm -p 8080:8080 -v /mnt/models:/models:ro \
   localhost/llama-cpp-virtgpu -m /models/model.gguf
-curl http://127.0.0.1:8080/health             # published ports appear on the Mac's loopback
-virtgpu-container down                                # clean guest power-off
+curl http://127.0.0.1:8080/health
+virtgpu-container down
 ```
+
+The first `up` takes about 2 minutes (Fedora CoreOS boots and configures itself).
+`virtgpu-container socket` prints the URL of the API socket (see "Connecting your CLI" below).
+Published ports appear on the Mac's loopback, and `down` powers the guest off cleanly.
 
 - A ready-made chat server (Gemma 3 4B, web UI + OpenAI-compatible API): [examples/](../examples/README.md).
 - Large models (e.g. Gemma 3 27B Q8_0, 28.7 GB): keep them in a directory on the Mac and share it,
   rather than downloading them into the VM with `-hf`. They survive `virtgpu-container reset`, use no
-  VM disk, and other tools on the Mac can use the same files:
+  VM disk, and other tools on the Mac can use the same files. The shared directory is read-only
+  at `/mnt/gguf` in the VM:
 
   ```sh
   hf download ggml-org/gemma-3-27b-it-GGUF gemma-3-27b-it-Q8_0.gguf --local-dir ~/gguf
-  virtgpu-container up --share ~/gguf            # read-only at /mnt/gguf in the VM
+  virtgpu-container up --share ~/gguf
   docker run --rm -p 8080:8080 -v /mnt/gguf:/models:ro \
     localhost/llama-cpp-virtgpu -m /models/gemma-3-27b-it-Q8_0.gguf -ngl 99 -c 8192
   ```
@@ -93,17 +98,25 @@ virtgpu-container down                                # clean guest power-off
 
 `virtgpu-container socket` prints the Docker-compatible API socket of the VM, a unix socket under the kit's
 state directory (`~/Library/Application Support/virtgpu-container/run/podman.sock` for a normal user).
-Use it as you prefer:
+Use it as you prefer.
+
+For one shell:
 
 ```sh
-# per shell
 export DOCKER_HOST="$(virtgpu-container socket)"
+```
 
-# as a docker context (persistent, switch with `docker context use`)
+As a docker context, which persists (`docker context use desktop-linux` switches back to Docker
+Desktop):
+
+```sh
 docker context create virtgpu-container --docker "host=$(virtgpu-container socket)"
-docker context use virtgpu-container            # back to Docker Desktop: docker context use desktop-linux
+docker context use virtgpu-container
+```
 
-# podman
+With podman:
+
+```sh
 podman system connection add virtgpu-container "$(virtgpu-container socket)"
 podman system connection default virtgpu-container
 ```
@@ -135,6 +148,18 @@ Security fixes reach you as releases of virtgpu-container: every component is pi
   `virtgpu-container update-vm` does the same on a running VM. Not yet exercised on hardware: the
   first Fedora CoreOS release after this one will be.
 - **The guest image** (llama.cpp): rebuilt for every release and loaded by `up`.
+
+## Uninstall
+
+```sh
+virtgpu-container down
+brew uninstall virtgpu-container
+brew untap ogukei/virtgpu-container
+rm -rf ~/Library/Application\ Support/virtgpu-container
+```
+
+The last command removes the state directory: the VM disk (up to 60 GiB) with its images and
+volumes, the logs, the ssh key, and anything you put in its `models/`.
 
 ## State directory
 

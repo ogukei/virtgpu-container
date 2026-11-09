@@ -1,37 +1,33 @@
 # virtgpu-container
 
-Run llama.cpp in a Linux container on an Apple Silicon Mac, on the Mac's GPU.
+Run llama.cpp (GGML) in containers on macOS at near-native GPU speed.
 
-Containers on macOS run inside a Linux VM, where Metal is not available. virtgpu-container starts
-a small VM whose containers do get the GPU: llama.cpp's GGML-VirtGPU backend forwards the
-computation from the container to Metal on the Mac. In `llama-bench`, prompt processing runs at
-1.00 times and generation at 0.97 times the speed of llama.cpp running natively on Metal. The VM
-offers a Docker-compatible API socket, so `docker`, `docker compose` and `podman` work as clients,
-alongside Docker Desktop if you use it.
-
-Status: pre-release (0.0.x). Commands and the layout of the state directory may still change.
+A container on a Mac normally cannot use the GPU, so llama.cpp falls back to the CPU. With
+virtgpu-container it runs on the GPU and generates at 0.97x its native speed. virtgpu-container
+runs its own small VM, and you use it with the `docker` and `podman` CLIs you already have.
 
 ## Requirements
 
 - An Apple Silicon Mac with macOS 26 or later.
 - [Homebrew](https://brew.sh), and a `docker` or `podman` command (the one from Docker Desktop
   is fine).
-- Memory: the VM takes 4 GiB, and the model sits next to it in the Mac's memory, on the GPU
-  side. A 16 GB Mac runs a 4B model (2.5 GB); see [docs/memory.md](docs/memory.md).
+- Memory: 4 GiB for the VM, plus the model, which the Mac holds as GPU memory rather than inside
+  the VM. A 16 GB Mac is enough for Gemma 3 4B (a 2.5 GB file); see
+  [docs/memory.md](docs/memory.md).
 
 ## Quickstart
 
 ```sh
 brew tap ogukei/virtgpu-container https://github.com/ogukei/virtgpu-container
 brew install ogukei/virtgpu-container/virtgpu-container
-
-virtgpu-container up                               # the first boot takes about 2 minutes
-export DOCKER_HOST="$(virtgpu-container socket)"   # point docker at the VM
+virtgpu-container up
 ```
 
-List the GPU from inside a container:
+The first `up` takes about 2 minutes. Point `docker` at the VM and list the GPU from inside a
+container:
 
 ```sh
+export DOCKER_HOST="$(virtgpu-container socket)"
 docker run --rm localhost/llama-cpp-virtgpu --list-devices
 ```
 
@@ -40,40 +36,50 @@ Available devices:
   [virtgpu] MTL0: Apple <chip> (<total> MiB, <free> MiB free)
 ```
 
-`virtgpu-container down` stops the VM.
+`DOCKER_HOST` applies to this shell only; for podman or a docker context see
+[Connecting your CLI](docs/README.md#connecting-your-cli). `virtgpu-container down` stops the VM.
 
 ## Examples
 
-A chat server, `llama-server` with Gemma 3 4B: a web UI and an OpenAI-compatible API.
+A chat server, `llama-server` with Gemma 3 4B: a web UI and an OpenAI-compatible API. With the VM
+up:
 
 ```sh
+export DOCKER_HOST="$(virtgpu-container socket)"
 git clone https://github.com/ogukei/virtgpu-container
 cd virtgpu-container/examples/llama-chat
-docker compose up -d          # the first start downloads the model (2.5 GB)
-open http://127.0.0.1:8080
+docker compose up -d
+docker compose logs -f
 ```
+
+The first start downloads the model (2.5 GB). When the log says "listening on
+http://0.0.0.0:8080", open http://127.0.0.1:8080. `docker compose down` stops the server; the
+model stays in a volume.
 
 More, including larger models: [examples/](examples/README.md).
 
 ## How it works
 
 - llama.cpp runs in a container inside a VM: Fedora CoreOS on krunkit and libkrun.
-- In the container, llama.cpp's GGML-VirtGPU backend sends each GGML operation over virtio-gpu
-  to the host. There, virglrenderer's API Remoting hands it to llama.cpp's Metal backend, which
-  is loaded into the VM's host process.
+- In the container, llama.cpp's
+  [GGML-VirtGPU backend](https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/VirtGPU.md)
+  sends each GGML operation over virtio-gpu to the host. There, virglrenderer's API Remoting (a
+  branch not merged upstream yet) hands it to llama.cpp's Metal backend, which is loaded into the
+  VM's host process.
 - The model's weights and KV cache are Metal buffers in the Mac's unified memory, not in the
   VM's RAM.
 - podman in the VM serves the Docker-compatible API. Ports published with `-p` appear on the
   Mac's `127.0.0.1`.
-- Every component is pinned in [VERSIONS](VERSIONS) and built in CI. A release is the bundle for
-  the Mac, the guest image, and a Homebrew formula with their checksums.
+- Every component is pinned by version or hash in [VERSIONS](VERSIONS), and each release is
+  assembled in CI.
 
 ## Security
 
-Every process the kit starts (the VM, its network proxy, the port forwarder) and the CLI itself
-run under deny-default macOS sandbox profiles. They write only inside the kit's state directory,
-read nothing in your home directory except the directories you share, and only the network proxy
-may reach the network. From inside the VM, the Mac's own addresses are blocked.
+Every process virtgpu-container starts (the VM, its network proxy, the port forwarder) and the
+CLI itself run under deny-default macOS sandbox profiles. They write only inside the state
+directory, read nothing else in your home directory except the directories you share, and only
+the network proxy may reach the network. Containers can reach the Internet and your LAN, but not
+the Mac's own addresses, which a firewall inside the VM blocks.
 
 This limits what a mistake or a misbehaving container can do to the Mac. It is not a boundary
 for workloads you do not trust: GPU forwarding lets the guest call into a library that runs on
@@ -84,17 +90,10 @@ each other on the GPU. Run only models and images you trust. Details:
 ## Documentation
 
 - [docs/README.md](docs/README.md): connecting `docker` and `podman`, sharing models, ports, VM
-  size, updates, the state directory, the sandbox.
+  size, updates, uninstalling, the state directory, the sandbox.
 - [docs/memory.md](docs/memory.md): how much memory a model needs, the 64 GiB limit, what
   Activity Monitor shows.
 - [examples/](examples/README.md): ready-made compose files.
-
-## Development
-
-`cargo test`, `cargo clippy --all-targets -- -D warnings` and the same with
-`--target aarch64-apple-darwin` (checks the macOS-only code without linking). The bundle and the
-guest image are built by `.github/workflows/build.yml` when a tag is pushed;
-`.github/workflows/pins.yml` proposes updates of the versions pinned in `VERSIONS`.
 
 ## License
 

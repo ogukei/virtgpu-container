@@ -62,10 +62,8 @@ jobs:
             const TITLE = { update: 'Update upstream pins', review: 'Update upstream pins that need a review' };
             const { data: main } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
             for (const kind of ['update', 'review']) {
-              // the scan's copies sit at their repository paths (VERSIONS, rust-toolchain.toml,
-              // examples/llama-chat/compose.yaml)
-              const changed = fs.readdirSync(`${PINS}/${kind}`, { recursive: true })
-                .filter(f => fs.statSync(`${PINS}/${kind}/${f}`).isFile())
+              // the scan's copies are the repository's root files (VERSIONS, rust-toolchain.toml)
+              const changed = fs.readdirSync(`${PINS}/${kind}`)
                 .filter(f => !fs.readFileSync(`${PINS}/${kind}/${f}`).equals(fs.readFileSync(f)));
               if (changed.length === 0) { core.info(`${kind}: nothing due`); continue; }
               const branch = `pins/${kind}`;
