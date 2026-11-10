@@ -38,7 +38,14 @@ jobs:
           "$WORK/venv/bin/pip" install --quiet meson pyyaml   # virglrenderer's gallium meson imports yaml
           echo "$WORK/venv/bin" >> "$GITHUB_PATH"
           "$WORK/venv/bin/meson" --version; "$WORK/venv/bin/python3" -c 'import yaml, sys; print("pyyaml", yaml.__version__, sys.executable)'
-          echo "cargo $(cargo --version) | cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"
+          echo "cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"
+
+      # rustup's auto-install at the first cargo call once left the toolchain without cargo
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install
+          cargo --version
+          cargo clippy --version
 
       # restore/save are split so that partial progress is cached even when a later step fails
       - name: Restore build caches
