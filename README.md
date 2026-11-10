@@ -39,12 +39,6 @@ It prints `Available devices:` followed by the Mac's GPU, for example
 `DOCKER_HOST` applies to this shell only; for podman or a docker context see
 [Connecting your CLI](docs/usage.md#connecting-your-cli).
 
-Stop the VM with:
-
-```sh
-virtgpu-container down
-```
-
 ## Examples
 
 A chat server, `llama-server` with Gemma 3 4B: a web UI and an OpenAI-compatible API. It needs
@@ -72,6 +66,15 @@ docker compose down
 The model stays in a volume.
 
 More, including larger models: [examples/](examples/README.md).
+
+## Stopping
+
+```sh
+virtgpu-container down
+```
+
+The VM's disk stays, with its images, volumes and downloaded models, and the next `up` uses it
+again. To remove everything, see [Uninstall](docs/usage.md#uninstall).
 
 ## How it works
 
