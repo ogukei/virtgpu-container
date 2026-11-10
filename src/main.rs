@@ -20,12 +20,16 @@ Starts a Fedora CoreOS VM under krunkit with the GGML APIR backend on the host s
 your own docker / podman CLI a Docker-compatible API socket. Everything the kit writes goes
 under one state directory.
 
-  virtgpu-container up [--share DIR[:NAME]] [--unshare NAME]   start the VM (DIR appears read-only at /mnt/NAME)
+  virtgpu-container up                       start the VM
   virtgpu-container down                     stop the VM (clean guest power-off)
   virtgpu-container status                   processes, published ports, shares, pins
   virtgpu-container socket                   print the API URL (plain string), e.g.
                                                export DOCKER_HOST=\"$(virtgpu-container socket)\"
                                                docker context create virtgpu-container --docker \"host=$(virtgpu-container socket)\"
+
+  virtgpu-container share add DIR[:w]        let the VM use DIR, at the same path (read-only unless :w)
+  virtgpu-container share rm DIR             stop sharing DIR
+  virtgpu-container share ls                 list the shared directories
 
   virtgpu-container update-vm                update the VM's OS to the version this release ships (up does it too)
   virtgpu-container reset                    wipe the VM disk (Ignition runs again on the next up)
@@ -75,7 +79,7 @@ fn run() -> Result<ExitCode> {
     }
     if !matches!(
         cmd,
-        "up" | "down" | "status" | "update-vm" | "reset" | "ssh" | "logs"
+        "up" | "down" | "status" | "share" | "update-vm" | "reset" | "ssh" | "logs"
     ) {
         bail!("unknown command: {cmd} (try: virtgpu-container help)");
     }
@@ -89,6 +93,7 @@ fn run() -> Result<ExitCode> {
         "update-vm" => cli::machine::update_vm(&kit)?,
         "reset" => cli::machine::reset(&kit)?,
         "status" => cli::info::status(&kit),
+        "share" => cli::machine::share(&kit, rest)?,
         "logs" => cli::info::logs(&kit, rest)?,
         "ssh" => {
             let code = cli::machine::ssh_cmd(&kit, rest)?;

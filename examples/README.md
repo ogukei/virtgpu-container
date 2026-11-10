@@ -32,7 +32,7 @@ docker run --rm -v llama-chat_llama-cache:/cache --entrypoint du localhost/llama
 
 Another model from Hugging Face: `LLAMA_HF_REPO=<repo>[:<quant>] docker compose up -d`, e.g.
 `LLAMA_HF_REPO=ggml-org/gemma-3-27b-it-GGUF:Q8_0` (28.7 GB, a 64 GB Mac; the download takes about
-15 minutes). For models of that size, prefer a directory on the Mac shared with `--share` (see the
+15 minutes). For models of that size, prefer a directory on the Mac shared with `share add` (see the
 comment in compose.yaml and "Models" in docs/usage.md): they then survive
 `virtgpu-container reset` and use no VM disk.
 

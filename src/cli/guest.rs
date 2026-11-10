@@ -66,16 +66,58 @@ pub fn block_host_ips(kit: &Kit) {
     }
 }
 
+/// `s` as one word of a POSIX shell command line.
+fn sh_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+/// Runs in the guest as root. Fedora CoreOS's root is a read-only composefs image, so a mount
+/// point such as /Users/... cannot be created on it. ostree's `root.transient-ro` puts a tmpfs
+/// layer over the root that stays read-only for everybody, except in a mount namespace that
+/// lifts the flag for itself; the setting is read in the initramfs, hence the reboot.
+/// Prints "staged" when the setting was just added and the VM has to restart.
+/// The copy in /etc replaces the file in /usr/lib as a whole and is not refreshed afterwards;
+/// CI stops the build when Fedora CoreOS changes its file (ci/check-fcos-root-config.sh).
+const TRANSIENT_ROOT: &str = r#"findmnt -no OPTIONS / | grep -q upperdir= && exit 0
+conf=/etc/ostree/prepare-root.conf
+grep -qs '^transient-ro *= *true' "$conf" || {
+  { cat /usr/lib/ostree/prepare-root.conf && printf '\n[root]\ntransient-ro = true\n'; } > "$conf.tmp" && mv "$conf.tmp" "$conf"
+} || exit 1
+out=$(rpm-ostree initramfs-etc --track="$conf" 2>&1) || exit 1
+case "$out" in *"No changes"*) exit 1 ;; esac
+echo staged"#;
+
+/// Runs in the guest as root: $1 = directory, $2 = virtio-fs tag, $3 = ro | rw. The directory
+/// is created in the root's tmpfs layer, from a private mount namespace (see TRANSIENT_ROOT).
+const MOUNT_SHARE: &str = r#"mountpoint -q "$1" && exit 0
+[ -d "$1" ] || unshare -m sh -c 'mount -o remount,rw,bind / && mkdir -p "$1"' sh "$1" || exit 1
+mount -t virtiofs -o "$3",context=system_u:object_r:nfs_t:s0 "$2" "$1""#;
+
+/// Make sure the guest can create mount points for the shares. True when the VM has to restart
+/// for that.
+pub fn stage_transient_root(kit: &Kit) -> bool {
+    let out = ssh::run_capture(kit, &format!("sudo sh -c {}", sh_quote(TRANSIENT_ROOT)));
+    if !out.ok {
+        warn("guest: could not prepare the root for shared directories");
+    }
+    out.ok && out.stdout.contains("staged")
+}
+
+/// Mount each share at the path it has on the Mac, so that a `-v` or a compose file written for
+/// the Mac works unchanged.
 pub fn mount_shares(kit: &Kit) {
-    for s in shares::read(kit) {
-        let n = &s.name;
+    for (i, s) in shares::active(kit).iter().enumerate() {
         let remote = format!(
-            "sudo mkdir -p /var/mnt/{n} && {{ mountpoint -q /var/mnt/{n} || sudo mount -t virtiofs -o ro,context=\"system_u:object_r:nfs_t:s0\" share-{n} /var/mnt/{n}; }}"
+            "sudo sh -c {} sh {} {} {}",
+            sh_quote(MOUNT_SHARE),
+            sh_quote(&s.dir),
+            shares::tag(i),
+            s.mode()
         );
         if ssh::run(kit, &[], &remote) {
-            log(format!("guest: /mnt/{n} <- {} (read-only)", s.dir));
+            log(format!("share: {} ({})", s.dir, s.label()));
         } else {
-            warn(format!("guest: could not mount share {n}"));
+            warn(format!("guest: could not mount the share {}", s.dir));
         }
     }
 }
@@ -141,6 +183,12 @@ pub fn autoload_image(kit: &Kit) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sh_quote_keeps_one_word() {
+        assert_eq!(sh_quote("/Users/me/My Models"), "'/Users/me/My Models'");
+        assert_eq!(sh_quote("/Users/me/it's"), "'/Users/me/it'\\''s'");
+    }
 
     #[test]
     fn nft_rules() {

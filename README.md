@@ -95,9 +95,10 @@ again. To remove everything, see [Uninstall](docs/usage.md#uninstall).
 
 Every process virtgpu-container starts (the VM, its network proxy, the port forwarder) and the
 CLI itself run under deny-default macOS sandbox profiles. They write only inside the state
-directory, read nothing else in your home directory except the directories you share, and only
-the network proxy may reach the network. Containers can reach the Internet and your LAN, but not
-the Mac's own addresses, which a firewall inside the VM blocks.
+directory and the directories you share as writable, read nothing else in your home directory
+except the directories you share, and only the network proxy may reach the network. Containers
+can reach the Internet and your LAN, but not the Mac's own addresses, which a firewall inside the
+VM blocks.
 
 This limits what a mistake or a misbehaving container can do to the Mac. It is not a boundary
 for workloads you do not trust: GPU forwarding lets the guest call into a library that runs on

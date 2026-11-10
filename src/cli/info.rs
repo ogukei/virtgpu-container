@@ -4,7 +4,7 @@ use std::fs;
 
 use hyper::Method;
 
-use crate::cli::notice;
+use crate::cli::{machine, notice};
 use crate::kit::paths::Kit;
 use crate::kit::units::{self, Unit};
 use crate::kit::{http, pins, shares};
@@ -60,8 +60,18 @@ pub fn status(kit: &Kit) {
     if kit.gv_api_sock().exists() {
         println!("ports  : {}", published_ports(kit).unwrap_or_default());
     }
-    for s in shares::read(kit) {
-        println!("share  : /mnt/{} <- {} (ro)", s.name, s.dir);
+    // while the VM runs, what it was started with; otherwise what the next `up` will share
+    let running = units::alive(kit, Unit::Krunkit).is_some();
+    let shown = if running {
+        shares::active(kit)
+    } else {
+        shares::configured(kit)
+    };
+    for s in shown {
+        println!("share  : {} ({})", s.dir, s.label());
+    }
+    if machine::shares_pending(kit) {
+        println!("share  : `share ls` differs; virtgpu-container down, then up to apply");
     }
     println!(
         "pins   : llama.cpp {}  virgl {}  libkrun {}  krunkit {}  FCOS {}",

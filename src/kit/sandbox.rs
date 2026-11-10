@@ -238,10 +238,11 @@ fn krunkit_command(kit: &Kit, first_boot: bool) -> Result<Command> {
         "virtio-vsock,port=22,socketURL={},connect",
         kit.ssh_vsock().display()
     ));
-    for s in crate::kit::shares::read(kit) {
+    for (i, s) in crate::kit::shares::active(kit).iter().enumerate() {
         c.arg("--device").arg(format!(
-            "virtio-fs,sharedDir={},mountTag=share-{}",
-            s.dir, s.name
+            "virtio-fs,sharedDir={},mountTag={}",
+            s.dir,
+            crate::kit::shares::tag(i)
         ));
     }
     c.arg("--restful-uri")

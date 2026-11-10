@@ -100,6 +100,8 @@ jobs:
           podman --version; gpg --version | head -1; uname -m
       - name: Verify Fedora CoreOS pin
         run: bash .github/workflows/ci/fetch-fcos.sh
+      - name: Fedora CoreOS still has the root configuration that shares rely on
+        run: bash .github/workflows/ci/check-fcos-root-config.sh
       - name: Build guest image (OCI archive)
         run: bash .github/workflows/ci/build-guest-image.sh
       - name: List the sources of the Fedora packages in the guest image

@@ -16,9 +16,9 @@
 # The GPU (/dev/dri) is given to every container by the VM's podman, so no `devices:` here.
 # Other port: LLAMA_PORT=<port> docker compose up -d (default 8080)
 # Other model: LLAMA_HF_REPO=<hf repo>[:<quant>] docker compose up -d
-# Large models (e.g. Gemma 3 27B Q8_0, 28.7 GB): keep the .gguf on the Mac, `virtgpu-container up
-#   --share ~/gguf`, replace `-hf <repo>` with `-m /gguf/<file>.gguf` and add the volume
-#   "/mnt/gguf:/gguf:ro" (a VM path, not a Mac path). See examples/README.md.
+# Large models (e.g. Gemma 3 27B Q8_0, 28.7 GB): keep the .gguf on the Mac, `virtgpu-container
+#   share add ~/gguf`, replace `-hf <repo>` with `-m /gguf/<file>.gguf` and add the volume
+#   "~/gguf:/gguf:ro". See examples/README.md.
 services:
   llama:
     image: ${VIRTGPU_CONTAINER_IMAGE:-localhost/llama-cpp-virtgpu}

@@ -1,6 +1,6 @@
 //! Seatbelt profiles: profiles/<base>.sb + the per-unit fragment + lines computed per run (the
-//! directory entries on the way to the state and bundle directories, read-only shares for
-//! krunkit), written to machine/profiles — a directory the sandboxed processes cannot write.
+//! directory entries on the way to the state and bundle directories, the shares for krunkit),
+//! written to machine/profiles — a directory the sandboxed processes cannot write.
 
 use std::fs;
 use std::path::PathBuf;
@@ -77,10 +77,14 @@ fn unit_text(kit: &Kit, unit: Unit) -> Result<String> {
         }
     }
     if unit == Unit::Krunkit {
-        text.push_str("\n;; ---- read-only shares\n");
-        for s in shares::read(kit) {
+        // The last matching rule wins. A read-only share gets an explicit deny, so that it stays
+        // read-only even inside a directory that the rules above let the process write
+        // (/private/var/folders): the `ro` mount in the guest is not an enforcement.
+        text.push_str("\n;; ---- shares (read-only unless the user asked for :w)\n");
+        for s in shares::active(kit) {
+            let write = if s.writable { "allow" } else { "deny" };
             text.push_str(&format!(
-                "(allow file-read* file-read-metadata (subpath \"{}\"))\n",
+                "(allow file-read* file-read-metadata (subpath \"{0}\"))\n({write} file-write* (subpath \"{0}\"))\n",
                 s.dir
             ));
         }

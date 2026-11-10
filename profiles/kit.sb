@@ -10,7 +10,8 @@
 ;;           CLI: kit processes cannot write them, and cannot read secrets/.
 ;;   MODELS  the models directory (read only, shared read-only with the VM)
 ;; The CLI appends to this file at start time: the directory entries on the way to STATE and
-;; BUNDLE (names only), the per-process fragment, and read-only shares for krunkit.
+;; BUNDLE (names only), the per-process fragment, and the shares for krunkit (read-only unless
+;; the user asked for a writable one).
 ;;
 ;; Derivation: log stream --predicate 'eventMessage CONTAINS "virtgpu-container-kit"' --style compact
 ;; mach-lookup / iokit-open are enumerated; add names from the violation log, never a wildcard.

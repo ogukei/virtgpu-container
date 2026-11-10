@@ -101,7 +101,10 @@ impl Kit {
         self.machine().join("known_hosts")
     }
     pub fn shares_file(&self) -> PathBuf {
-        self.machine().join("shares")
+        self.machine().join("shared-dirs")
+    }
+    pub fn active_shares_file(&self) -> PathBuf {
+        self.machine().join("shared-dirs.active")
     }
     pub fn firstboot_mark(&self) -> PathBuf {
         self.machine().join(".ignition-pending")

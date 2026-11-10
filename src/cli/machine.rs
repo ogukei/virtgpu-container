@@ -17,7 +17,8 @@ use crate::kit::units::{self, Unit};
 use crate::kit::{pins, shares, ssh};
 use crate::ui::{Context, Result, bail, log, sanitize, warn};
 
-const UP_USAGE: &str = "usage: virtgpu-container up [--share DIR[:NAME]] [--unshare NAME]";
+const UP_USAGE: &str = "usage: virtgpu-container up";
+const SHARE_USAGE: &str = "usage: virtgpu-container share add DIR[:w] | share rm DIR | share ls";
 
 fn require_bundle(kit: &Kit) -> Result<()> {
     for b in ["krunkit", "gvproxy"] {
@@ -186,40 +187,50 @@ fn require_disk_free(kit: &Kit) -> Result<()> {
     Ok(())
 }
 
-/// virtio-fs devices are fixed at VM start: shares cannot change while the VM runs.
-fn shares_changeable(kit: &Kit) -> Result<()> {
-    if units::alive(kit, Unit::Krunkit).is_some() {
-        bail!(
-            "the VM is running; shares change at start: virtgpu-container down, then up --share / --unshare"
-        );
+const RESTART_TO_APPLY: &str = "virtgpu-container down, then up to apply";
+
+/// The running VM was started with other shares than the user has configured since. virtio-fs
+/// devices and krunkit's profile are fixed at start.
+pub fn shares_pending(kit: &Kit) -> bool {
+    units::alive(kit, Unit::Krunkit).is_some() && shares::configured(kit) != shares::active(kit)
+}
+
+/// `share add DIR[:w]` / `share rm DIR` / `share ls`.
+pub fn share(kit: &Kit, args: &[String]) -> Result<()> {
+    let (sub, arg) = (args.first().map(String::as_str), args.get(1));
+    match (sub, arg, args.len()) {
+        (Some("add"), Some(spec), 2) => {
+            let s = shares::add(kit, spec)?;
+            log(format!("share: {} ({})", s.dir, s.label()));
+            if shares_pending(kit) {
+                log(format!("the VM is running: {RESTART_TO_APPLY}"));
+            }
+        }
+        (Some("rm"), Some(dir), 2) => {
+            shares::remove(kit, dir)?;
+            log(format!("share: removed {dir}"));
+            if shares_pending(kit) {
+                log(format!("the VM is running: {RESTART_TO_APPLY}"));
+            }
+        }
+        (Some("ls"), None, 1) => {
+            for s in shares::configured(kit) {
+                println!("{} ({})", s.dir, s.label());
+            }
+        }
+        _ => bail!("{SHARE_USAGE}"),
     }
     Ok(())
 }
 
 pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--share" => {
-                shares_changeable(kit)?;
-                shares::add(kit, it.next().ctx("--share needs DIR[:NAME]")?)?;
-            }
-            "--unshare" => {
-                shares_changeable(kit)?;
-                shares::remove(kit, it.next().ctx("--unshare needs NAME")?)?;
-            }
-            "-h" | "--help" => {
-                println!("{UP_USAGE}");
-                return Ok(());
-            }
-            other => match other.strip_prefix("--share=") {
-                Some(spec) => {
-                    shares_changeable(kit)?;
-                    shares::add(kit, spec)?;
-                }
-                None => bail!("up: unknown option {other}"),
-            },
+    match args.first().map(String::as_str) {
+        None => {}
+        Some("-h" | "--help") => {
+            println!("{UP_USAGE}");
+            return Ok(());
         }
+        Some(other) => bail!("up: unknown option {other}"),
     }
     require_bundle(kit)?;
     pins::check_overrides()?;
@@ -229,6 +240,11 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     let gvproxy = units::alive(kit, Unit::Gvproxy).is_some();
     if krunkit && gvproxy {
         log("already running");
+        if shares_pending(kit) {
+            log(format!(
+                "the shares changed since it started: {RESTART_TO_APPLY}"
+            ));
+        }
         return Ok(());
     }
     if krunkit || gvproxy {
@@ -236,6 +252,7 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
         down(kit);
     }
     let _lock = up_lock(kit)?;
+    let shared = shares::activate(kit)?;
     rotate_logs(kit);
     remove_run_files(kit);
     if !kit.fcos_raw().is_file() {
@@ -251,6 +268,11 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     }
     if let vmos::Outcome::Staged = vmos::sync(kit) {
         log("restarting the VM into the updated OS");
+        down(kit);
+        start_vm(kit, false)?;
+    }
+    if !shared.is_empty() && guest::stage_transient_root(kit) {
+        log("restarting the VM so that it can mount the shared directories");
         down(kit);
         start_vm(kit, false)?;
     }

@@ -121,23 +121,41 @@ needed: the VM's podman is configured with `devices = ["/dev/dri"]`.
 
 A ready-made chat server with a web UI is in [examples/](../examples/README.md).
 
+## Sharing directories
+
+`share add` lets the VM use a directory of the Mac. The directory appears in the VM at the same
+path as on the Mac, so a `-v` option or a compose file written for the Mac works unchanged.
+
+```sh
+virtgpu-container share add ~/gguf
+virtgpu-container share add ~/work/comfy:w
+virtgpu-container up
+```
+
+- A share is read-only unless its path ends in `:w`. Adding a directory again changes its mode.
+- Shares are remembered until `virtgpu-container share rm` removes them. `share ls` and `status`
+  list them, and `up` prints each one as it mounts it.
+- A running VM keeps the shares it started with. A change made while it runs takes effect
+  after `down` and `up`; `share add`, `share rm`, `status` and `up` say so.
+- Only what you share exists in the VM. Mounting any other Mac path into a container fails with
+  "no such file or directory".
+- The first `up` with a share restarts the VM once. The VM's root is read-only, and the restart
+  adds a layer in memory over it where the mount points are created.
+- Some directories are refused: the home directory itself and the directories above it,
+  anything that overlaps the state directory or the installation, directories whose top-level
+  name belongs to the VM's own system (`/usr`, `/opt`, ...), and a share that overlaps another.
+
+A writable share lets containers change files on the Mac. Share a directory made for the
+purpose, such as a workspace or a cache, rather than one whose files the Mac runs.
+
+`models/` in the state directory is always shared read-only, at `/mnt/models`.
+
 ## Models
 
 A model reaches a container in one of two ways: from a directory on the Mac that you share with
 the VM, or by letting the container download it.
 
-### Sharing a directory
-
-```sh
-virtgpu-container down
-virtgpu-container up --share ~/my-models
-```
-
-The directory appears read-only in the VM at `/mnt/my-models`. The VM's root is immutable, so Mac
-paths are not mirrored: use the `/mnt/...` path in `-v`. Shares change only when the VM starts,
-which is why `down` comes first, and a share stays until `up --unshare my-models` removes it.
-
-`models/` in the state directory is always shared, at `/mnt/models`.
+### From a shared directory
 
 Shared models stay on the Mac's disk: they use no VM disk, survive `virtgpu-container reset`,
 and other tools on the Mac can use the same files. Prefer this for large models, for example
@@ -145,8 +163,9 @@ Gemma 3 27B Q8_0 (28.7 GB):
 
 ```sh
 hf download ggml-org/gemma-3-27b-it-GGUF gemma-3-27b-it-Q8_0.gguf --local-dir ~/gguf
-virtgpu-container up --share ~/gguf
-docker run --rm -p 8080:8080 -v /mnt/gguf:/models:ro \
+virtgpu-container share add ~/gguf
+virtgpu-container up
+docker run --rm -p 8080:8080 -v ~/gguf:/models:ro \
   localhost/llama-cpp-virtgpu -m /models/gemma-3-27b-it-Q8_0.gguf -ngl 99 -c 8192
 ```
 
@@ -154,7 +173,7 @@ docker run --rm -p 8080:8080 -v /mnt/gguf:/models:ro \
 
 `llama-server -hf <repo>` downloads a model itself. Keep its cache in a volume so that it
 outlives the container, as the [chat example](../examples/README.md) does. Models downloaded
-this way live on the VM disk.
+this way live on the VM disk, unless the cache is a writable share.
 
 ## Ports and network
 
@@ -244,7 +263,8 @@ volumes, the logs, the ssh key, and anything you put in its `models/`.
 Every process virtgpu-container starts (krunkit, gvproxy, the port forwarder) runs under
 `sandbox-exec` with `profiles/kit.sb`, a deny-default profile:
 
-- writes only under `run/`, `log/`, `disk/` and `tmp/` of the state directory;
+- writes only under `run/`, `log/`, `disk/` and `tmp/` of the state directory, and krunkit
+  alone in the directories shared with `:w`;
 - no access to `secrets/`;
 - reads only the bundle, the state directory and the shared directories.
 
