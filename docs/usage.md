@@ -62,7 +62,8 @@ curl http://127.0.0.1:8080/health
 virtgpu-container down
 ```
 
-The first `up` takes about 2 minutes (Fedora CoreOS boots and configures itself).
+The first `up` takes a few minutes (it expands the Fedora CoreOS image into the VM's disk, boots
+it and configures it).
 `virtgpu-container socket` prints the URL of the API socket (see "Connecting your CLI" below).
 Published ports appear on the Mac's loopback, and `down` powers the guest off cleanly.
 
