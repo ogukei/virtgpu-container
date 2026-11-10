@@ -24,8 +24,9 @@ brew install ogukei/virtgpu-container/virtgpu-container
 virtgpu-container up
 ```
 
-The first `up` takes a few minutes: it creates the VM's disk and boots it. Point `docker` at the
-VM and list the GPU from inside a container:
+The first `up` takes a few minutes: it creates the VM's disk and boots it.
+
+Point `docker` at the VM and list the GPU from inside a container:
 
 ```sh
 export DOCKER_HOST="$(virtgpu-container socket)"
@@ -36,7 +37,9 @@ It prints `Available devices:` followed by the Mac's GPU, for example
 `[virtgpu] MTL0: Apple M4 Pro (53084 MiB, 53083 MiB free)`.
 
 `DOCKER_HOST` applies to this shell only; for podman or a docker context see
-[Connecting your CLI](docs/usage.md#connecting-your-cli). Stop the VM with:
+[Connecting your CLI](docs/usage.md#connecting-your-cli).
+
+Stop the VM with:
 
 ```sh
 virtgpu-container down
@@ -45,7 +48,9 @@ virtgpu-container down
 ## Examples
 
 A chat server, `llama-server` with Gemma 3 4B: a web UI and an OpenAI-compatible API. It needs
-Docker Compose. With the VM up:
+Docker Compose.
+
+With the VM up:
 
 ```sh
 export DOCKER_HOST="$(virtgpu-container socket)"
@@ -56,7 +61,9 @@ docker compose logs -f
 ```
 
 The first start downloads the model (2.5 GB). When the log says "listening on
-http://0.0.0.0:8080", open http://127.0.0.1:8080. Stop the server with:
+http://0.0.0.0:8080", open http://127.0.0.1:8080.
+
+Stop the server with:
 
 ```sh
 docker compose down
