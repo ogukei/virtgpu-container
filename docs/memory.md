@@ -28,13 +28,16 @@ window through which the guest reaches GPU memory is placed after the VM's RAM, 
 fit below 64 GiB. krunkit keeps them there by capping the window.
 
 macOS 15 and later can give a VM a 40-bit address space (1 TiB) on hardware that supports it,
-which the base M1 does not, and libkrun uses it when the guest needs more than 64 GiB. The
-krunkit in this kit is patched to size the window by what the Mac supports instead of the fixed
-cap (`.github/workflows/ci/patches/krunkit/`):
+which the base M1 does not, and libkrun uses it when the guest needs more than 64 GiB.
+virtgpu-container's krunkit is patched to size the window by what the Mac supports instead of
+the fixed cap (`.github/workflows/ci/patches/krunkit/`):
 
 - On a Mac with a 40-bit address space, the window is as large as the Mac's physical memory. The
   GPU side is then limited by Metal alone, and the VM's RAM may also exceed 60 GiB.
-- On other Macs the 64 GiB limit applies as before: a larger VM leaves less for the GPU.
+- The base M1 keeps the 36-bit address space and so the limit, but with at most 16 GB of memory
+  it cannot reach it.
+
+So on the Macs virtgpu-container runs on, the limit does not constrain anything in practice.
 
 Models larger than 64 GB are untested.
 

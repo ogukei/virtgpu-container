@@ -170,7 +170,7 @@ Three variables set the size of the VM at `virtgpu-container up`. They are not s
 
 | variable | default | |
 |----------|---------|---|
-| `VIRTGPU_CONTAINER_MEMORY_MIB` | 4096 | VM memory. The model does not live here. More keeps more page cache resident after a container stops and, where the 64 GiB limit applies, leaves less for the GPU ([memory.md](memory.md)). |
+| `VIRTGPU_CONTAINER_MEMORY_MIB` | 4096 | VM memory. The model does not live here. More keeps more page cache resident after a container stops ([memory.md](memory.md)). |
 | `VIRTGPU_CONTAINER_CPUS` | 4 | VM CPUs. |
 | `VIRTGPU_CONTAINER_DISK_GIB` | 60 | VM disk size. Used only when the disk is created: the first `up`, or the first after `reset`. |
 
