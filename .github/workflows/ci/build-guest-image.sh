@@ -12,6 +12,8 @@ podman build \
   --build-arg LLAMA_CPP_COMMIT="$LLAMA_CPP_COMMIT" \
   --build-arg JOBS="$JOBS" \
   --build-arg VENUS_HW_H_SHA256="$VENUS_HW_H_SHA256" \
+  --build-arg LLAMA_UI_VERSION="$LLAMA_UI_VERSION" \
+  --build-arg LLAMA_UI_SHA256="$LLAMA_UI_SHA256" \
   --build-arg RELEASE_TAG="${GITHUB_REF_NAME:-dev}" \
   --tag "$GUEST_IMAGE_TAG" \
   "$ROOT/guest"

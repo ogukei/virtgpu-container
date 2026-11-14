@@ -97,8 +97,9 @@ Fedora packages libdrm, libcurl and libgomp, and llama.cpp (MIT, see above; comm
 LLAMA_CPP_COMMIT, built with the GGML-VirtGPU frontend, unmodified). The llama.cpp binaries
 also contain the libraries llama.cpp vendors: cpp-httplib (MIT), nlohmann/json (MIT), stb_image
 and miniaudio (public domain or MIT at the recipient's option; the notices are in the headers in
-llama.cpp's vendor/), subprocess.h (Unlicense), the llama-server web UI built from llama.cpp's
-tools/ui (its bundled JavaScript packages are listed in tools/ui/package.json at that commit),
+llama.cpp's vendor/), subprocess.h (Unlicense), the llama-server web UI (the archive the llama.cpp
+project builds from its tools/ui and publishes for that commit, LLAMA_UI_VERSION, embedded as
+downloaded; its bundled JavaScript packages are listed in tools/ui/package.json at that commit),
 and the GGML-VirtGPU frontend's venus_hw.h header from virglrenderer (MIT, Copyright 2020
 Chromium). The image carries the texts of llama.cpp, cpp-httplib, nlohmann/json and venus_hw.h
 and a NOTICE under /opt/llama.cpp/share/licenses/. Each Fedora package is distributed under its

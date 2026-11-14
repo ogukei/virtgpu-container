@@ -13,6 +13,13 @@ LLAMA_CPP_COMMIT="b1b770d90d94cad9e9ea5b993bdbc383a522fb28"
 # ci/build-ggml.sh verifies it against this value.
 VENUS_HW_H_URL="https://gitlab.freedesktop.org/virgl/virglrenderer/-/raw/virglrenderer-1.2.0/src/venus_hw.h"
 VENUS_HW_H_SHA256="7bc1a8195294d681f4081719e7c4dfea396765e82b5583a2471fad9705aab64e"
+# llama-server's web UI is not compiled here: the llama.cpp build downloads the archive the
+# llama.cpp project built (dist.tar.gz in the Hugging Face bucket ggml-org/llama-ui, under the
+# nightly build number of the commit) and embeds it. Upstream checks it against a hash from the
+# same bucket, and falls back to the latest archive or to no UI at all; guest/Containerfile
+# verifies the version the build asked for and the archive it got against these two.
+LLAMA_UI_VERSION="b12359"
+LLAMA_UI_SHA256="273d1d4e410715f4832579c97868e128d80946c1bde86d682ab06b4b8440933b"
 
 # ---- virglrenderer with the APIR (API Remoting) component, macOS flavour for krunkit -------
 # Upstream MR (not merged yet): https://gitlab.freedesktop.org/virgl/virglrenderer/-/merge_requests/1590
