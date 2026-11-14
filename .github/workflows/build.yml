@@ -1,5 +1,10 @@
 name: build
 
+# A v* tag builds, checks and publishes (the Release, and the formula on main). Started by hand on
+# main, the same jobs run without publishing anything: a way to see that main builds, which also
+# leaves the build caches where the next tag finds them (a tag's own cache is not readable from
+# another tag). Started by hand on any other branch, every job is skipped: what the runs write to
+# GHCR is read by the next release, so it only ever comes from main.
 on:
   workflow_dispatch:
   push:
@@ -17,8 +22,106 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # The dev container image (.devcontainer/: the Rust toolchain and shellcheck) is kept on GHCR
+  # under a tag made from what defines it, and built only when that tag is missing. This is the one
+  # job that can write packages, and the only project code it runs is the Dockerfile, inside the
+  # image build, away from the runner's credentials.
+  devcontainer-image:
+    name: dev container image
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    concurrency:
+      group: devcontainer-image       # runs of different refs must not push and delete at the same time
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image name, tag and build arguments
+        id: image
+        run: bash .github/workflows/ci/devcontainer-env.sh
+      # before the login, so that no install script runs while the registry credentials exist
+      - name: devcontainer CLI
+        run: npm install -g "@devcontainers/cli@$DEVCONTAINERS_CLI_VERSION"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # A single image manifest has "layers"; an index (what a push with attestations leaves) has
+      # "manifests" and counts as missing, because the clean-up below would break it.
+      - name: Look for the image
+        id: cached
+        env:
+          REF: ${{ steps.image.outputs.name }}:${{ steps.image.outputs.tag }}
+        run: |
+          if docker manifest inspect "$REF" 2>/dev/null | jq -e 'has("layers")' >/dev/null; then
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
+      # The previous image (the moving tag "latest") is the layer cache.
+      - name: Build and push the image
+        if: steps.cached.outputs.hit != 'true'
+        env:
+          REF: ${{ steps.image.outputs.name }}:${{ steps.image.outputs.tag }}
+          LATEST: ${{ steps.image.outputs.name }}:latest
+          BUILDX_NO_DEFAULT_ATTESTATIONS: "1"     # one manifest per push, not an index with an attestation
+        run: |
+          devcontainer build --workspace-folder . --image-name "$REF" --image-name "$LATEST" --cache-from "$LATEST"
+          docker push "$REF"
+          docker push "$LATEST"
+          docker manifest inspect "$REF" | jq -e 'has("layers")'
+      # every run, so that what an earlier run left behind goes too; both tags name the newest version
+      - name: Keep only the newest image
+        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55  # v5.0.0
+        with:
+          package-name: ${{ github.event.repository.name }}-devcontainer
+          package-type: container
+          min-versions-to-keep: 1
+
+  # rustfmt, clippy for Linux and for aarch64-apple-darwin, the unit tests and shellcheck, in the dev
+  # container: the same script and the same image as on a developer's machine. It runs third-party
+  # code (build scripts of the crates), so it only reads.
+  check:
+    name: checks (dev container)
+    needs: devcontainer-image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image name, tag and build arguments
+        id: image
+        run: bash .github/workflows/ci/devcontainer-env.sh
+      # pinned here: devcontainers/ci would otherwise install the latest one
+      - name: devcontainer CLI
+        run: npm install -g "@devcontainers/cli@$DEVCONTAINERS_CLI_VERSION"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # Given the image name and tag, the action builds the dev container with that image as its
+      # cache, so nothing is compiled here; if the image cannot be read it builds it, slower.
+      - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca  # v0.3.1900000450
+        with:
+          imageName: ${{ steps.image.outputs.name }}
+          imageTag: ${{ steps.image.outputs.tag }}
+          push: never
+          runCmd: bash .github/workflows/ci/check.sh
+
   host-macos:
     name: host (macos-26, arm64)
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -95,6 +198,7 @@ jobs:
 
   guest-image:
     name: guest image + FCOS (ubuntu-24.04-arm)
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     steps:
@@ -125,7 +229,7 @@ jobs:
 
   release:
     name: GitHub Release
-    needs: [host-macos, guest-image]
+    needs: [check, host-macos, guest-image]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
