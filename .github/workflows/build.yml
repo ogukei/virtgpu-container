@@ -159,7 +159,12 @@ jobs:
           cargo --version
           cargo clippy --version
 
-      # restore/save are split so that partial progress is cached even when a later step fails
+      # The cache holds the checkouts and build directories of the four components below, and the
+      # steps build on top of what it restores. So it is restored only under the exact key: the same
+      # pins, build scripts and workflow, which means the tree is what a build from nothing of these
+      # very inputs left behind. Anything else builds from nothing. (A fallback to the newest cache
+      # once put the previous pin's ggml libraries into a bundle.) The Xcode of the runner image is
+      # not in the key.
       - name: Restore build caches
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
@@ -169,10 +174,7 @@ jobs:
             ~/.cargo/git
             .work/src
             .work/build
-          key: work-dt26-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-${{ github.run_id }}
-          restore-keys: |
-            work-dt26-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-
-            work-dt26-${{ runner.os }}-
+          key: host-${{ runner.os }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
 
       - name: ggml (host backend)
         run: bash .github/workflows/ci/build-ggml.sh
@@ -194,8 +196,9 @@ jobs:
           path: .work/out/
           if-no-files-found: error
 
+      # only a complete build, and only when there was nothing to restore
       - name: Save build caches
-        if: always()
+        if: success() && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: |
@@ -203,7 +206,7 @@ jobs:
             ~/.cargo/git
             .work/src
             .work/build
-          key: work-dt26-${{ runner.os }}-${{ hashFiles('VERSIONS') }}-${{ github.run_id }}
+          key: host-${{ runner.os }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
 
   guest-image:
     name: guest image + FCOS (ubuntu-24.04-arm)
