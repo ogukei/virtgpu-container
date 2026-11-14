@@ -3,7 +3,7 @@
 # ones into one of two copies of VERSIONS, which pins.yml commits and turns into two PRs:
 #   update  minor / patch updates (patch only for 0.x), published at least COOLDOWN_DAYS ago, hashes
 #           recomputed: safe to merge as they are
-#   review  everything else that the scan can write (majors, llama.cpp master, virglrenderer, the next
+#   review  everything else that the scan can write (majors, llama.cpp releases, virglrenderer, the next
 #           Fedora, Rust): each needs a decision and a test on hardware
 # What the scan cannot write (a patch that no longer applies, an upstream MR that changed state) is
 # listed for the issue. Rust crates and GitHub Actions are Dependabot's (.github/dependabot.yml).
@@ -17,7 +17,7 @@ source "$(dirname "$0")/common.sh"
 
 COOLDOWN_DAYS="${COOLDOWN_DAYS:-7}"
 URGENT="${URGENT:-}"
-KNOWN="fcos gvproxy libkrun krunkit moltenvk libepoxy"
+KNOWN="fcos gvproxy libkrun krunkit llama moltenvk libepoxy"
 for c in $URGENT; do
   [[ " $KNOWN " == *" $c "* ]] || die "URGENT: unknown component '$c' (one of: $KNOWN)"
 done
@@ -143,6 +143,31 @@ krunkit() {
   note "$kind" "krunkit $KRUNKIT_TAG -> $tag (patches apply; EDK2 firmware re-hashed)"
 }
 
+# ---- llama.cpp (release tags) --------------------------------------------------------------------
+# Always for review, minor and patch releases too: upstream's version numbers promise the public C
+# API, not the GGML-VirtGPU path between guest and host, and only hardware can test that path.
+# A release tag names one nightly build (nightly-tag.txt of the release); the web UI archive of
+# that build is the one the llama.cpp build embeds in the guest image, so it moves with the tag.
+llama() {
+  local tag t commit ui f sum
+  read -r tag t < <(latest_release ggml-org/llama.cpp) && [[ -n "$tag" ]] || return 1
+  [[ "$tag" == "$LLAMA_CPP_TAG" ]] && return 0
+  if ! old_enough llama "$t"; then
+    log "llama.cpp: $tag is $(age_days "$t") days old; waiting"; return 0
+  fi
+  commit="$(gh api "repos/ggml-org/llama.cpp/commits/$tag" --jq .sha)" && [[ -n "$commit" ]] || return 1
+  ui="$(gh release download "$tag" --repo ggml-org/llama.cpp --pattern nightly-tag.txt --output - | tr -d '[:space:]')" \
+    && [[ "$ui" =~ ^b[0-9]+$ ]] || return 1
+  f="$PINS/llama-ui.tar.gz"
+  curl -fsSL -o "$f" "https://huggingface.co/buckets/ggml-org/llama-ui/resolve/$ui/dist.tar.gz?download=true" || return 1
+  sum="$(sha256 "$f")" || return 1
+  set_pin review LLAMA_CPP_TAG "$tag"
+  set_pin review LLAMA_CPP_COMMIT "$commit"
+  set_pin review LLAMA_UI_VERSION "$ui"
+  set_pin review LLAMA_UI_SHA256 "$sum"
+  note review "llama.cpp $LLAMA_CPP_TAG -> $tag (${commit:0:8}; web UI $ui re-hashed; host and guest move together: test on hardware)"
+}
+
 # ---- Homebrew build inputs: CI installs whatever homebrew-core ships, so follow it (no wait:
 #      homebrew-core's own review is the gate) --------------------------------------------------
 brew_formula() { # <formula> <VAR> <label>
@@ -157,12 +182,7 @@ brew_formula() { # <formula> <VAR> <label>
 
 # ---- always review: what moves without releases, or changes the toolchain --------------------------
 review_pins() {
-  local head date mr fedora_next rust
-  read -r head date < <(gh api repos/ggml-org/llama.cpp/commits/master --jq '"\(.sha) \(.commit.committer.date)"') && [[ -n "$head" ]] || return 1
-  if [[ "$head" != "$LLAMA_CPP_COMMIT" ]]; then
-    set_pin review LLAMA_CPP_COMMIT "$head"
-    note review "llama.cpp ${LLAMA_CPP_COMMIT:0:8} -> ${head:0:8} (master, $date; host and guest move together: test on hardware)"
-  fi
+  local head mr fedora_next rust
   head="$(curl -fsSL "https://gitlab.freedesktop.org/api/v4/projects/kpouget%2Fvirglrenderer/repository/branches/$VIRGL_BRANCH" | jq -r '.commit.id // empty')"
   if [[ -n "$head" && "$head" != "$VIRGL_COMMIT" ]]; then
     set_pin review VIRGL_COMMIT "$head"
@@ -183,7 +203,7 @@ review_pins() {
   fi
 }
 
-for c in fcos gvproxy libkrun krunkit; do
+for c in fcos gvproxy libkrun krunkit llama; do
   "$c" || warn "$c: lookup failed"
 done
 brew_formula molten-vk MOLTENVK_VERSION MoltenVK || warn "molten-vk: lookup failed"

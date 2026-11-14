@@ -6,8 +6,10 @@
 # ggmlremoting_functions.yaml and is not guaranteed stable across commits.
 
 # ---- llama.cpp (host backend + native llama-bench, and guest frontend) ----------------------
-# a commit on ggml-org/llama.cpp master; the pins workflow proposes each newer head (pins/review)
+# a release of ggml-org/llama.cpp: its tag, and the commit the tag named when it was pinned (the
+# commit is what gets built). The pins workflow proposes each newer release (pins/review).
 LLAMA_CPP_REPO="https://github.com/ggml-org/llama.cpp.git"
+LLAMA_CPP_TAG="v1.0.0"
 LLAMA_CPP_COMMIT="b1b770d90d94cad9e9ea5b993bdbc383a522fb28"
 # ggml/src/ggml-virtgpu/CMakeLists.txt downloads this header at configure time without a hash;
 # ci/build-ggml.sh verifies it against this value.

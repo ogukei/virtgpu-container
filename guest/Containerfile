@@ -37,6 +37,7 @@ RUN git clone --filter=blob:none "${LLAMA_CPP_REPO}" src \
 # archive for the version the build derived from the commit was verified and unpacked, and the hash
 # says it is the archive that was pinned.
 # CPU backend stays enabled as a fallback so the binary still runs (slowly) if the host side is down.
+# LLAMA_BUILD_IS_DEV=OFF is upstream's setting for a build from a release tag: the version is "1.0.0", not "1.0.0-dev".
 RUN cmake -S src -B build -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \
       -DGGML_NATIVE=OFF \
@@ -46,6 +47,7 @@ RUN cmake -S src -B build -G Ninja \
       -DLLAMA_BUILD_EXAMPLES=OFF \
       -DLLAMA_BUILD_TOOLS=ON \
       -DLLAMA_BUILD_SERVER=ON \
+      -DLLAMA_BUILD_IS_DEV=OFF \
  && cmake --build build --parallel "${JOBS}" \
  && if [ -n "${VENUS_HW_H_SHA256}" ]; then \
       h="$(sha256sum "$(find src/ggml/src/ggml-virtgpu build -name venus_hw.h | head -1)" | cut -d' ' -f1)"; \

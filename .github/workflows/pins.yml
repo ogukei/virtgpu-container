@@ -2,7 +2,7 @@ name: pins
 
 # Every Monday, look up the upstream release of every pin in VERSIONS: minor / patch updates at
 # least 7 days old go into one PR (pins/update), everything else the scan can write (majors,
-# llama.cpp master, virglrenderer, the next Fedora, Rust) into a second PR (pins/review), and what
+# llama.cpp releases, virglrenderer, the next Fedora, Rust) into a second PR (pins/review), and what
 # it cannot write into one issue. Nothing is built here, and no workflow runs on those PRs:
 # build.yml runs only when the owner tags a release (or starts it by hand). Crates and Actions:
 # Dependabot.
@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       urgent:
-        description: "Take these without the 7-day wait (space-separated: fcos gvproxy libkrun krunkit moltenvk libepoxy)"
+        description: "Take these without the 7-day wait (space-separated: fcos gvproxy libkrun krunkit llama moltenvk libepoxy)"
         required: false
         default: ""
 
@@ -102,7 +102,7 @@ jobs:
               update: { title: 'Update upstream pins',
                 intro: `Pins scan of ${DATE} (minor / patch updates published at least 7 days ago${urgent}):` },
               review: { title: 'Update upstream pins that need a review',
-                intro: `Pins scan of ${DATE}. Majors, llama.cpp master, virglrenderer, the next Fedora, Rust: each needs a decision and a test on hardware before it ships:` },
+                intro: `Pins scan of ${DATE}. Majors, llama.cpp releases, virglrenderer, the next Fedora, Rust: each needs a decision and a test on hardware before it ships:` },
             };
             for (const [kind, { title, intro }] of Object.entries(PR)) {
               const head = `pins/${kind}`;
