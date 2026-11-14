@@ -143,15 +143,17 @@ jobs:
           "$WORK/venv/bin/meson" --version; "$WORK/venv/bin/python3" -c 'import yaml, sys; print("pyyaml", yaml.__version__, sys.executable)'
           echo "cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"
 
-      # The runner image carries a partially installed copy of this toolchain, and rustup does not
-      # repair it reliably: its auto-install at the first cargo call once left it without cargo, and
-      # `rustup toolchain install` on the same image passed once and then failed with "detected
-      # conflict: 'bin/cargo-clippy'". So the copy is removed first and the toolchain installed from
-      # nothing.
+      # The runner image has one toolchain, `stable`. rust-toolchain.toml names a release by number,
+      # which is another toolchain to rustup, and rustup installs it by itself at the first rustup or
+      # cargo command. That auto-install is not reliable here: at the first cargo call it once left
+      # the toolchain without cargo, and when the first command was `rustup toolchain install`, that
+      # command found a copy it called partially installed and failed to repair it ("detected
+      # conflict: 'bin/cargo-clippy'") on an image where the same step had passed before. So
+      # whatever the auto-install made is removed, and the toolchain is installed from nothing.
       - name: Rust toolchain
         run: |
           source ./VERSIONS
-          rustup toolchain list     # what the image came with, for the log
+          rustup toolchain list     # for the log; as the first rustup command, this is where the auto-install happens
           rustup toolchain uninstall "$RUST_TOOLCHAIN"
           rustup toolchain install
           cargo --version
