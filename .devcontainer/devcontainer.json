@@ -1,0 +1,23 @@
+// Started by .devcontainer/bootstrap.sh, which passes the versions from VERSIONS as the build
+// arguments below (no defaults: a build without them stops).
+{
+  "name": "virtgpu-container",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "args": {
+      "RUST_TOOLCHAIN": "${localEnv:RUST_TOOLCHAIN}",
+      "RUSTUP_VERSION": "${localEnv:RUSTUP_VERSION}",
+      "RUSTUP_SHA256_ARM64": "${localEnv:RUSTUP_SHA256_ARM64}"
+    }
+  },
+  "workspaceFolder": "/workspace",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+  // Build output and cargo's downloads stay in named volumes: many small files are slow on a
+  // mounted workspace, and Linux build output does not belong in the checkout.
+  "mounts": [
+    "source=virtgpu-container-dev-target,target=/workspace/target,type=volume",
+    "source=virtgpu-container-dev-cargo-registry,target=/home/dev/.cargo/registry,type=volume",
+    "source=virtgpu-container-dev-cargo-git,target=/home/dev/.cargo/git,type=volume"
+  ],
+  "remoteUser": "dev"
+}

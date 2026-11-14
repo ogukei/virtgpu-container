@@ -17,7 +17,8 @@ EMPTY_INIT="$BUILD/empty-init"; : > "$EMPTY_INIT"
 export KRUN_INIT_BINARY_PATH="$EMPTY_INIT"
 # krun-display generates bindings with bindgen (runtime libclang); point it at Xcode's toolchain
 if [[ -z "${LIBCLANG_PATH:-}" ]]; then
-  export LIBCLANG_PATH="$(dirname "$(xcrun --find clang)")/../lib"
+  clang="$(xcrun --find clang)"   # a statement of its own, so that a failing xcrun stops the script
+  export LIBCLANG_PATH="${clang%/*}/../lib"
 fi
 ( cd "$LIBKRUN_SRC" && cargo build --release --features efi,gpu )
 

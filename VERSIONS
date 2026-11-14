@@ -37,6 +37,15 @@ LIBEPOXY_VERSION="1.5.10"
 # ---- Rust toolchain for the virtgpu-container CLI (rust-toolchain.toml must name the same version) ----
 RUST_TOOLCHAIN="1.99.1"
 
+# ---- dev container (.devcontainer/): where .github/workflows/ci/check.sh runs; nothing here ships ----
+# rustup-init for aarch64-unknown-linux-gnu, checked against the hash published next to it
+# (static.rust-lang.org/rustup/archive/<version>/aarch64-unknown-linux-gnu/rustup-init.sha256)
+RUSTUP_VERSION="1.29.3"
+RUSTUP_SHA256_ARM64="9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282"
+# @devcontainers/cli on npm, and the Node major that runs it (both outside the container)
+DEVCONTAINERS_CLI_VERSION="0.90.0"
+NODE_MAJOR="24"
+
 # ---- deployment target: every Mach-O in the bundle must run on this macOS (CI checks minos) --
 MACOS_MIN="26.0"
 

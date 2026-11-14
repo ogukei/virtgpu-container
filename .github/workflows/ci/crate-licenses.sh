@@ -8,7 +8,7 @@
 source "$(dirname "$0")/common.sh"
 [[ $# -ge 3 ]] || die "usage: crate-licenses.sh <crate dir> <title> <out file> [cargo flags...]"
 DIR="$1"; TITLE="$2"; OUTFILE="$3"; shift 3
-cd "$DIR"
+cd "$DIR" || die "cannot enter $DIR"
 RULE="-----------------------------------------------------------------------------------------------"
 
 # "name version<TAB>source directory" for every crate that came from a registry or a git source
