@@ -131,14 +131,16 @@ pub fn summary(kit: &Kit) -> String {
     sanitize(&out).replace('\n', " ")
 }
 
-fn manifest_tag(kit: &Kit) -> Option<String> {
+/// The identity of the guest image this bundle was released with (its manifest names it).
+fn manifest_guest_image(kit: &Kit) -> Option<String> {
     let text = std::fs::read_to_string(kit.bundle.join("manifest.json")).ok()?;
     let v: serde_json::Value = serde_json::from_str(&text).ok()?;
-    v.get("tag")?.as_str().map(str::to_owned)
+    v.get("guest_image")?.as_str().map(str::to_owned)
 }
 
-/// Load the release's guest image into the VM over the management ssh (the same rootless podman
-/// that the API socket serves), unless the VM already has this release's build of it. No
+/// Load the bundle's guest image into the VM over the management ssh (the same rootless podman
+/// that the API socket serves), unless the VM already has that image: the image carries its
+/// identity as a label, and a release that did not change the image names the same one. No
 /// third-party CLI is involved: the archive is piped into `podman load` as its stdin. The image
 /// also gets the tag `latest`, so that it can be named without the llama.cpp commit.
 pub fn autoload_image(kit: &Kit) {
@@ -147,11 +149,11 @@ pub fn autoload_image(kit: &Kit) {
     if !archive.is_file() {
         return;
     }
-    let want = manifest_tag(kit).unwrap_or_default();
+    let want = manifest_guest_image(kit).unwrap_or_default();
     let have = ssh::run_capture(
         kit,
         &format!(
-            "podman image inspect --format '{{{{index .Config.Labels \"org.virtgpu-container.release\"}}}}' {tag}"
+            "podman image inspect --format '{{{{index .Config.Labels \"org.virtgpu-container.guest-image\"}}}}' {tag}"
         ),
     );
     let have = have.stdout.trim();

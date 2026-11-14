@@ -57,6 +57,18 @@ checkout_ref() {
   log "$(basename "$dir") @ $(git -C "$dir" rev-parse --short HEAD) ($(git -C "$dir" log -1 --format=%cd --date=short))"
 }
 
+# The guest image's identity: the pinned llama.cpp commit, then a hash of everything the image is
+# built from (the Containerfile, the script that builds it, the pins it is given). The image
+# carries it as a label and the bundle's manifest names it; `up` loads the image into the VM when
+# the two differ. The image is rebuilt when this changes, not for every release.
+guest_image_id() {
+  local hash
+  hash="$( { cat "$ROOT/guest/Containerfile" "$ROOT/.github/workflows/ci/build-guest-image.sh"
+             echo "$GUEST_BASE_IMAGE $LLAMA_CPP_REPO $LLAMA_CPP_COMMIT $VENUS_HW_H_SHA256 $LLAMA_UI_VERSION $LLAMA_UI_SHA256"
+           } | shasum -a 256 )"
+  echo "${LLAMA_CPP_COMMIT:0:8}-${hash:0:12}"
+}
+
 # The version of a Homebrew formula as installed (MoltenVK and libepoxy: not pinned, recorded).
 brew_version() {
   local got

@@ -220,7 +220,9 @@ Security fixes reach you as releases of virtgpu-container: every component is pi
   example) leaves the VM on its current OS and is retried on the next `up`.
   `virtgpu-container update-vm` does the same on a running VM. Not yet exercised on hardware: the
   first Fedora CoreOS release after this one will be.
-- **The guest image** (llama.cpp): rebuilt for every release and loaded by `up`.
+- **The guest image** (llama.cpp): built again when llama.cpp or the way it is built changes, with
+  the Fedora packages of that day. A release that did not change it ships the same image, and `up`
+  loads the image into the VM only when it differs from the one already there.
 
 ## Troubleshooting
 

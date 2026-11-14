@@ -88,8 +88,9 @@ again. To remove everything, see [Uninstall](docs/usage.md#uninstall).
   VM's RAM.
 - podman in the VM serves the Docker-compatible API. Ports published with `-p` appear on the
   Mac's `127.0.0.1`.
-- Every component is pinned by version or hash in [VERSIONS](VERSIONS), and each release is
-  assembled in CI.
+- What is built is pinned by commit or hash in [VERSIONS](VERSIONS), and each release is
+  assembled in CI. Three things are taken as they are on the day of the build: the Fedora packages
+  in the guest image, and MoltenVK and libepoxy from Homebrew.
 
 ## Security
 

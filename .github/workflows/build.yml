@@ -219,11 +219,22 @@ jobs:
             .work/build
           key: host-${{ steps.runner.outputs.image }}-${{ steps.brew.outputs.libs }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
 
+  # The guest image has an identity made from what it is built from (guest_image_id in
+  # ci/common.sh). It is built when no image of that identity is on GHCR, and otherwise taken from
+  # there: a release that did not change the image ships the same one without building it. GHCR is
+  # only this workflow's store; the release still carries the image as an asset. This job runs the
+  # image build and the image, so it only reads; guest-image-push writes.
   guest-image:
     name: guest image + FCOS (ubuntu-24.04-arm)
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      ref: ${{ steps.guest.outputs.ref }}
+      hit: ${{ steps.cached.outputs.hit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -236,7 +247,30 @@ jobs:
         run: bash .github/workflows/ci/fetch-fcos.sh
       - name: Fedora CoreOS still has the root configuration that shares rely on
         run: bash .github/workflows/ci/check-fcos-root-config.sh
-      - name: Build guest image (OCI archive)
+      - name: Guest image identity
+        id: guest
+        run: |
+          id="$(bash .github/workflows/ci/guest-image-id.sh)"
+          echo "guest image $id"
+          echo "ref=ghcr.io/${GITHUB_REPOSITORY,,}-guest-image:$id" >> "$GITHUB_OUTPUT"
+      # Tagged with the name the build would give it, so that the next step finds it and does not
+      # build. If it cannot be pulled, for whatever reason, the next step builds.
+      - name: Look for the image on GHCR
+        id: cached
+        env:
+          REF: ${{ steps.guest.outputs.ref }}
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+        run: |
+          source ./VERSIONS
+          echo "$TOKEN" | podman login ghcr.io --username "$ACTOR" --password-stdin
+          if podman pull --quiet "$REF"; then
+            podman tag "$REF" "$GUEST_IMAGE_TAG"
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Guest image (built unless found), checked and exported as an OCI archive
         run: bash .github/workflows/ci/build-guest-image.sh
       - name: List the sources of the Fedora packages in the guest image
         run: bash .github/workflows/ci/list-guest-sources.sh
@@ -249,6 +283,48 @@ jobs:
             .work/out/guest-image-*-sources.txt
             .work/out/fcos.json
           if-no-files-found: error
+
+  # Keeps the image that guest-image has just built on GHCR, for the runs after this one. It loads
+  # the archive and pushes it and runs nothing from it, so it is the job that may write packages.
+  guest-image-push:
+    name: guest image to GHCR
+    needs: guest-image
+    if: needs.guest-image.outputs.hit == 'false'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    concurrency:
+      group: guest-image-push         # runs of different refs must not push and delete at the same time
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: guest-image-arm64
+          path: dist
+      - name: Push the image
+        env:
+          REF: ${{ needs.guest-image.outputs.ref }}
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+        run: |
+          command -v podman || (sudo apt-get update && sudo apt-get install -y podman)
+          source ./VERSIONS
+          podman load --quiet --input dist/guest-image-*.oci.tar
+          podman tag "$GUEST_IMAGE_TAG" "$REF"
+          echo "$TOKEN" | podman login ghcr.io --username "$ACTOR" --password-stdin
+          podman push "$REF"
+      # the image of the current identity is the only one a later run can use
+      - name: Keep only the newest image
+        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55  # v5.0.0
+        with:
+          package-name: ${{ github.event.repository.name }}-guest-image
+          package-type: container
+          min-versions-to-keep: 1
 
   # Publishing is two writes that cannot be made as one: the assets go into a Release, then the
   # formula that names them goes onto main. Each has a job of its own, so that when only the second

@@ -18,8 +18,6 @@ ARG VENUS_HW_H_SHA256
 # nightly build number and embeds it; version and sha256 of that archive
 ARG LLAMA_UI_VERSION
 ARG LLAMA_UI_SHA256
-# release tag stamped into the image so `virtgpu-container up` can tell a newer build with the same commit tag
-ARG RELEASE_TAG=dev
 
 RUN : "${LLAMA_CPP_REPO:?}" "${LLAMA_CPP_COMMIT:?}" "${VENUS_HW_H_SHA256:?}" "${LLAMA_UI_VERSION:?}" "${LLAMA_UI_SHA256:?}" \
  && dnf install -y --setopt=install_weak_deps=False \
@@ -83,10 +81,13 @@ RUN L=/opt/llama.cpp/dist/share/licenses && install -d "$L" \
 
 # ---------------------------------------------------------------------------------------------
 FROM ${GUEST_BASE_IMAGE}
-ARG RELEASE_TAG=dev
-LABEL org.virtgpu-container.release=${RELEASE_TAG}
+# The image's identity (guest_image_id in ci/common.sh): `virtgpu-container up` loads the image
+# into the VM when this differs from the one its bundle names.
+ARG GUEST_IMAGE_ID
+LABEL org.virtgpu-container.guest-image=${GUEST_IMAGE_ID}
 USER 0
-RUN dnf install -y --setopt=install_weak_deps=False libdrm libcurl libgomp \
+RUN : "${GUEST_IMAGE_ID:?}" \
+ && dnf install -y --setopt=install_weak_deps=False libdrm libcurl libgomp \
  && dnf clean all
 COPY --from=build /opt/llama.cpp/dist /opt/llama.cpp
 COPY --from=build /opt/llama.cpp/COMMIT /opt/llama.cpp/COMMIT
