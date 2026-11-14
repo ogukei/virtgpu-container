@@ -241,6 +241,10 @@ jobs:
             .work/out/fcos.json
           if-no-files-found: error
 
+  # Publishing is two writes that cannot be made as one: the assets go into a Release, then the
+  # formula that names them goes onto main. Each has a job of its own, so that when only the second
+  # fails, "Re-run failed jobs" runs the second alone. This job does not replace the assets of a
+  # Release that exists: it fails, and what was published stays what it was.
   release:
     name: GitHub Release
     needs: [check, host-macos, guest-image]
@@ -248,7 +252,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write        # the Release and the formula commit
+      contents: write        # the Release
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -256,7 +260,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           path: src
-          persist-credentials: false   # the formula is committed through the API, not git
+          persist-credentials: false
       - name: Render the Homebrew formula
         run: |
           mkdir -p src/.work/out
@@ -271,15 +275,31 @@ jobs:
           ls -lR dist
           gh release create "${GITHUB_REF_NAME}" --prerelease --title "${GITHUB_REF_NAME}" --notes "Automated build of ${GITHUB_SHA}" \
             dist/bundle-macos-arm64/* dist/guest-image-arm64/* src/.work/out/virtgpu-container.rb
-      # through the API rather than `git push`: GitHub signs commits it creates, so main can require
-      # signed commits. expectedHeadOid turns a concurrent change to main into a failed step
-      # (STALE_DATA) instead of a race; re-running the job is the retry.
+
+  # The formula is the one attached to the Release, so what lands on main is what was published
+  # with the assets it names. Committed through the API rather than `git push`: GitHub signs
+  # commits it creates, so main can require signed commits. expectedHeadOid turns a concurrent
+  # change to main into a failed step (STALE_DATA) instead of a race; re-running this job is the
+  # retry.
+  formula:
+    name: Homebrew formula on main
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write        # the formula commit
+    steps:
+      - name: Formula from the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release download "${GITHUB_REF_NAME}" --pattern virtgpu-container.rb
       - name: Publish the formula on main (the repository doubles as the Homebrew tap)
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         with:
           script: |
             const { data: main } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
-            const formula = require('fs').readFileSync('src/.work/out/virtgpu-container.rb').toString('base64');
+            const formula = require('fs').readFileSync('virtgpu-container.rb').toString('base64');
             await github.graphql(`mutation($input: CreateCommitOnBranchInput!) {
               createCommitOnBranch(input: $input) { commit { oid } } }`, { input: {
                 branch: { repositoryNameWithOwner: process.env.GITHUB_REPOSITORY, branchName: 'main' },
