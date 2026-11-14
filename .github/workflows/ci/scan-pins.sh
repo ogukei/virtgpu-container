@@ -17,7 +17,7 @@ source "$(dirname "$0")/common.sh"
 
 COOLDOWN_DAYS="${COOLDOWN_DAYS:-7}"
 URGENT="${URGENT:-}"
-KNOWN="fcos gvproxy libkrun krunkit llama moltenvk libepoxy rustup devcontainer"
+KNOWN="fcos gvproxy libkrun krunkit llama rustup devcontainer"
 for c in $URGENT; do
   [[ " $KNOWN " == *" $c "* ]] || die "URGENT: unknown component '$c' (one of: $KNOWN)"
 done
@@ -180,26 +180,6 @@ llama() {
   note review "llama.cpp $LLAMA_CPP_TAG -> $tag (${commit:0:8}; web UI $ui re-hashed; host and guest move together: test on hardware)"
 }
 
-# ---- Homebrew build inputs: the build installs the pinned bottle whatever Homebrew has now; this
-#      proposes the current one (no wait: homebrew-core's review is the gate). A bottle rebuilt
-#      under the same version changes the hash alone.
-brew_formula() { # <formula> <version VAR> <bottle sha256 VAR> <label>
-  local json want sum have="${!2}" have_sum="${!3}" kind
-  json="$(curl -fsSL "https://formulae.brew.sh/api/formula/$1.json")" || return 1
-  want="$(jq -r '.versions.stable // empty' <<< "$json")"
-  sum="$(jq -r --arg tag "$BREW_BOTTLE_TAG" '.bottle.stable.files[$tag].sha256 // empty' <<< "$json")"
-  [[ -n "$want" && -n "$sum" ]] || return 1
-  [[ "$want" == "$have" && "$sum" == "$have_sum" ]] && return 0
-  kind="$(kind_of "$have" "$want")"
-  set_pin "$kind" "$2" "$want"
-  set_pin "$kind" "$3" "$sum"
-  if [[ "$want" == "$have" ]]; then
-    note "$kind" "$4 $have: Homebrew rebuilt the bottle (same version, new hash)"
-  else
-    note "$kind" "$4 $have -> $want (Homebrew)"
-  fi
-}
-
 # ---- dev container tools (.devcontainer/; nothing here ships) --------------------------------------
 # rustup-init for aarch64-unknown-linux-gnu. The hash is the one published next to the installer
 # (what .devcontainer/Dockerfile checks it against); that file's date is when the version came out.
@@ -263,8 +243,6 @@ review_pins() {
 for c in fcos gvproxy libkrun krunkit llama; do
   "$c" || warn "$c: lookup failed"
 done
-brew_formula molten-vk MOLTENVK_VERSION MOLTENVK_BOTTLE_SHA256 MoltenVK || warn "molten-vk: lookup failed"
-brew_formula libepoxy LIBEPOXY_VERSION LIBEPOXY_BOTTLE_SHA256 libepoxy || warn "libepoxy: lookup failed"
 rustup_init || warn "rustup-init: lookup failed"
 devcontainer_cli || warn "devcontainer CLI: lookup failed"
 review_pins || warn "review scan incomplete"

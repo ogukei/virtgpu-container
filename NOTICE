@@ -69,9 +69,9 @@ gvproxy (gvisor-tap-vsock)                         Apache-2.0  licenses/gvproxy.
 
 MoltenVK                                           Apache-2.0  licenses/MoltenVK.txt
   lib/libMoltenVK.dylib
-  https://github.com/KhronosGroup/MoltenVK  (version MOLTENVK_VERSION). The Homebrew bottle of
-  the molten-vk formula, its install name rewritten to @rpath and re-signed; the code is
-  otherwise unmodified. MoltenVK statically links, at the revisions in its ExternalRevisions/:
+  https://github.com/KhronosGroup/MoltenVK  (the version Homebrew had when the bundle was built;
+  manifest.json in the bundle names it). The Homebrew bottle of the molten-vk formula, its install
+  name rewritten to @rpath and re-signed; the code is otherwise unmodified. MoltenVK statically links, at the revisions in its ExternalRevisions/:
     SPIRV-Cross, SPIRV-Tools      Apache-2.0           (the text in licenses/MoltenVK.txt)
     SPIRV-Headers                 MIT and others       licenses/SPIRV-Headers.txt
     Vulkan-Headers                Apache-2.0 OR MIT    licenses/Vulkan-Headers.txt
@@ -79,9 +79,9 @@ MoltenVK                                           Apache-2.0  licenses/MoltenVK
 
 libepoxy                                           MIT      licenses/libepoxy.txt
   lib/libepoxy.0.dylib
-  https://github.com/anholt/libepoxy  (version LIBEPOXY_VERSION). The Homebrew bottle of the
-  libepoxy formula, its install name rewritten to @rpath and re-signed; the code is otherwise
-  unmodified. Copyright (c) 2013-2014 Intel Corporation.
+  https://github.com/anholt/libepoxy  (the version Homebrew had when the bundle was built;
+  manifest.json in the bundle names it). The Homebrew bottle of the libepoxy formula, its install
+  name rewritten to @rpath and re-signed; the code is otherwise unmodified. Copyright (c) 2013-2014 Intel Corporation.
 
 Rust crates in bin/virtgpu-container                           licenses/rust-crates.txt
   The CLI statically links the crates resolved from Cargo.lock; that file lists each crate,

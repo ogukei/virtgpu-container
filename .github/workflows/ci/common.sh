@@ -57,11 +57,10 @@ checkout_ref() {
   log "$(basename "$dir") @ $(git -C "$dir" rev-parse --short HEAD) ($(git -C "$dir" log -1 --format=%cd --date=short))"
 }
 
-# Homebrew formulas used as build inputs (never at runtime). Verifies the installed version.
-brew_input() { # <formula> <expected-version>
-  local f="$1" want="$2" got
-  got="$(brew list --versions "$f" 2>/dev/null | awk '{print $2}' | head -1 || true)"
-  [[ -n "$got" ]] || die "brew formula $f is not installed (workflow should 'brew install $f')"
-  [[ "$got" == "$want"* ]] || die "brew $f is $got, VERSIONS pins $want"
-  log "build input: $f $got"
+# The version of a Homebrew formula as installed (MoltenVK and libepoxy: not pinned, recorded).
+brew_version() {
+  local got
+  got="$(brew list --versions "$1" | awk '{print $2}')"
+  [[ -n "$got" ]] || die "the Homebrew formula $1 is not installed (build.yml installs it)"
+  echo "$got"
 }

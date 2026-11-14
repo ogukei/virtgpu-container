@@ -24,6 +24,9 @@ cp -L "$STAGING/lib/libkrun-efi.1.dylib" "$BUNDLE/lib/"
 # ggml: copy symlinks as symlinks (one file per library, not three copies)
 cp -R "$STAGING"/lib/libggml-virtgpu-backend*.dylib "$STAGING"/lib/libggml-metal*.dylib "$STAGING"/lib/libggml-base*.dylib "$BUNDLE/lib/"
 # Homebrew build inputs, bundled and re-signed (never loaded from /opt/homebrew at runtime)
+# not pinned: what Homebrew had when CI installed them; the manifest below records the versions
+moltenvk_version="$(brew_version molten-vk)"
+libepoxy_version="$(brew_version libepoxy)"
 cp -L "$BREW_PREFIX/opt/molten-vk/lib/libMoltenVK.dylib" "$BUNDLE/lib/"
 cp -L "$BREW_PREFIX/opt/libepoxy/lib/libepoxy.0.dylib" "$BUNDLE/lib/"
 # profiles
@@ -108,7 +111,7 @@ codesign --verify --strict "$BUNDLE/bin/krunkit"
   echo "  \"sign_identity\": \"$SIGN_IDENTITY\","
   echo '  "versions": {'
   echo "    \"llama_cpp\": \"$LLAMA_CPP_COMMIT\", \"virgl\": \"$VIRGL_COMMIT\", \"libkrun\": \"$LIBKRUN_TAG\", \"krunkit\": \"$KRUNKIT_TAG\","
-  echo "    \"moltenvk\": \"$MOLTENVK_VERSION\", \"libepoxy\": \"$LIBEPOXY_VERSION\", \"gvproxy\": \"$GVPROXY_VERSION\", \"fcos\": \"$FCOS_RELEASE\""
+  echo "    \"moltenvk\": \"$moltenvk_version\", \"libepoxy\": \"$libepoxy_version\", \"gvproxy\": \"$GVPROXY_VERSION\", \"fcos\": \"$FCOS_RELEASE\""
   echo '  },'
   echo '  "licenses": {"llama.cpp":"MIT","virglrenderer":"MIT","libkrun":"Apache-2.0","krunkit":"Apache-2.0","gvproxy":"Apache-2.0","MoltenVK":"Apache-2.0","libepoxy":"MIT","EDK2":"BSD-2-Clause-Patent"},'
   echo '  "files": {'

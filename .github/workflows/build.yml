@@ -130,8 +130,16 @@ jobs:
         with:
           persist-credentials: false   # .github/workflows/ci/*.sh build third-party code; no token in .git/config
 
+      # MoltenVK and libepoxy are not pinned: these are the bottles Homebrew has today. Their
+      # libraries go into the bundle as they are, so the build cache below is keyed by them and the
+      # bundle's manifest records the versions.
       - name: Build inputs from Homebrew (never used at runtime)
-        run: bash .github/workflows/ci/brew-inputs.sh
+        id: brew
+        run: |
+          brew install molten-vk libepoxy
+          brew list --versions molten-vk libepoxy
+          libs="$(cat "$(brew --prefix molten-vk)/lib/libMoltenVK.dylib" "$(brew --prefix libepoxy)/lib/libepoxy.0.dylib" | shasum -a 256)"
+          echo "libs=${libs:0:16}" >> "$GITHUB_OUTPUT"
 
       - name: Python venv for meson (keeps the runner's Python untouched)
         run: |
@@ -162,7 +170,8 @@ jobs:
       # pins, build scripts and workflow, which means the tree is what a build from nothing of these
       # very inputs left behind. Anything else builds from nothing. (A fallback to the newest cache
       # once put the previous pin's ggml libraries into a bundle.) The runner image's version is in
-      # the key as well: Xcode and the other tools on it change under the same runner name.
+      # the key as well, and so are the two Homebrew libraries: Xcode, the other tools on the runner
+      # and those libraries change without a change in the repository.
       - name: Runner image
         id: runner
         run: echo "image=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
@@ -175,7 +184,7 @@ jobs:
             ~/.cargo/git
             .work/src
             .work/build
-          key: host-${{ steps.runner.outputs.image }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
+          key: host-${{ steps.runner.outputs.image }}-${{ steps.brew.outputs.libs }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
 
       - name: ggml (host backend)
         run: bash .github/workflows/ci/build-ggml.sh
@@ -208,7 +217,7 @@ jobs:
             ~/.cargo/git
             .work/src
             .work/build
-          key: host-${{ steps.runner.outputs.image }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
+          key: host-${{ steps.runner.outputs.image }}-${{ steps.brew.outputs.libs }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
 
   guest-image:
     name: guest image + FCOS (ubuntu-24.04-arm)

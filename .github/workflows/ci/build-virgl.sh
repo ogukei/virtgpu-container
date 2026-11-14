@@ -5,8 +5,10 @@
 # into the bundle later and re-signed; nothing is loaded from /opt/homebrew at runtime.
 source "$(dirname "$0")/common.sh"
 require_macos
-brew_input libepoxy "$LIBEPOXY_VERSION"
-brew_input molten-vk "$MOLTENVK_VERSION"
+# statements of their own, so that a missing formula stops the script here
+libepoxy_version="$(brew_version libepoxy)"
+moltenvk_version="$(brew_version molten-vk)"
+log "build inputs from Homebrew: libepoxy $libepoxy_version, molten-vk $moltenvk_version"
 command -v meson >/dev/null || die "meson missing (workflow creates .work/venv with meson + pyyaml)"
 
 VIRGL_SRC="$SRC/virglrenderer"; VIRGL_BUILD="$BUILD/virglrenderer"
