@@ -1,5 +1,5 @@
-//! `share add DIR[:w]` / `share rm DIR` / `share ls`: Mac directories that the VM may use, at the
-//! same path inside the VM. Read-only unless the spec ends in `:w`.
+//! `share add DIR[:w]` / `share rm DIR` / `share ls`: Mac directories that the VM may use, at
+//! /mnt/share followed by the Mac path. Read-only unless the spec ends in `:w`.
 //!
 //! The CLI never looks at a shared directory: its own sandbox profile lets it see nothing under
 //! /Users, not even that a path exists. A share is handled as the text of its path. Whether the
@@ -36,6 +36,15 @@ impl Share {
         } else {
             "read-only"
         }
+    }
+    /// Where the VM has the directory. Fedora CoreOS's root is read-only, so the Mac path itself
+    /// cannot be created there; /mnt is on the VM's writable disk. Making the root writable in
+    /// a layer (ostree's `root.transient-ro`) was tried: it changes the SELinux label of /, and
+    /// rootless podman's network helper then fails to start for every container.
+    /// The shares get a directory of their own, so that no Mac path can meet another mount of
+    /// the VM (/mnt/models).
+    pub fn guest_path(&self) -> String {
+        format!("/mnt/share{}", self.dir)
     }
 }
 

@@ -123,8 +123,9 @@ A ready-made chat server with a web UI is in [examples/](../examples/README.md).
 
 ## Sharing directories
 
-`share add` lets the VM use a directory of the Mac. The directory appears in the VM at the same
-path as on the Mac, so a `-v` option or a compose file written for the Mac works unchanged.
+`share add` lets the VM use a directory of the Mac. The directory appears in the VM under
+`/mnt/share`, at its Mac path: `/Users/me/gguf` is `/mnt/share/Users/me/gguf` there. Use that
+path in `-v` options and compose files.
 
 ```sh
 virtgpu-container share add ~/gguf
@@ -134,16 +135,15 @@ virtgpu-container up
 
 - A share is read-only unless its path ends in `:w`. Adding a directory again changes its mode.
 - Shares are remembered until `virtgpu-container share rm` removes them. `share ls` and `status`
-  list them, and `up` prints each one as it mounts it.
+  list them, and `up` prints each one with its path in the VM as it mounts it.
 - A running VM keeps the shares it started with. A change made while it runs takes effect
   after `down` and `up`; `share add`, `share rm`, `status` and `up` say so.
-- Only what you share exists in the VM. Mounting any other Mac path into a container fails with
-  "no such file or directory".
+- Only what you share exists in the VM, and only under `/mnt/share`: the VM's root is read-only, so
+  a Mac path cannot exist there as it is. Mounting a Mac path into a container without the
+  `/mnt/share` in front fails with "no such file or directory".
 - Give the directory's real, absolute path. Symlinks in it are not resolved, and a path through
   a symlink (such as `/tmp/...`, which is `/private/tmp/...`) stays inaccessible to the VM.
 - The directory has to exist when the VM starts. `up` warns when it cannot mount a share.
-- The first `up` with a share restarts the VM once. The VM's root is read-only, and the restart
-  adds a layer in memory over it where the mount points are created.
 - Refused are only the home directory itself and the directories above it, anything that
   overlaps the state directory or the installation, and a share that overlaps another.
 
@@ -167,7 +167,7 @@ Gemma 3 27B Q8_0 (28.7 GB):
 hf download ggml-org/gemma-3-27b-it-GGUF gemma-3-27b-it-Q8_0.gguf --local-dir ~/gguf
 virtgpu-container share add ~/gguf
 virtgpu-container up
-docker run --rm -p 8080:8080 -v ~/gguf:/models:ro \
+docker run --rm -p 8080:8080 -v /mnt/share$HOME/gguf:/models:ro \
   localhost/llama-cpp-virtgpu -m /models/gemma-3-27b-it-Q8_0.gguf -ngl 99 -c 8192
 ```
 

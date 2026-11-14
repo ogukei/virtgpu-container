@@ -27,7 +27,7 @@ under one state directory.
                                                export DOCKER_HOST=\"$(virtgpu-container socket)\"
                                                docker context create virtgpu-container --docker \"host=$(virtgpu-container socket)\"
 
-  virtgpu-container share add DIR[:w]        let the VM use DIR, at the same path (read-only unless :w)
+  virtgpu-container share add DIR[:w]        let the VM use DIR, under /mnt/share (read-only unless :w)
   virtgpu-container share rm DIR             stop sharing DIR
   virtgpu-container share ls                 list the shared directories
 

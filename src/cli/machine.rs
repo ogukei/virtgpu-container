@@ -201,7 +201,12 @@ pub fn share(kit: &Kit, args: &[String]) -> Result<()> {
     match (sub, arg, args.len()) {
         (Some("add"), Some(spec), 2) => {
             let s = shares::add(kit, spec)?;
-            log(format!("share: {} ({})", s.dir, s.label()));
+            log(format!(
+                "share: {} at {} in the VM ({})",
+                s.dir,
+                s.guest_path(),
+                s.label()
+            ));
             if shares_pending(kit) {
                 log(format!("the VM is running: {RESTART_TO_APPLY}"));
             }
@@ -252,7 +257,7 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
         down(kit);
     }
     let _lock = up_lock(kit)?;
-    let shared = shares::activate(kit)?;
+    shares::activate(kit)?;
     rotate_logs(kit);
     remove_run_files(kit);
     if !kit.fcos_raw().is_file() {
@@ -268,11 +273,6 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     }
     if let vmos::Outcome::Staged = vmos::sync(kit) {
         log("restarting the VM into the updated OS");
-        down(kit);
-        start_vm(kit, false)?;
-    }
-    if !shared.is_empty() && guest::stage_transient_root(kit) {
-        log("restarting the VM so that it can mount the shared directories");
         down(kit);
         start_vm(kit, false)?;
     }
