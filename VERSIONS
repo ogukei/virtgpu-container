@@ -51,7 +51,8 @@ RUST_TOOLCHAIN="1.99.1"
 # (static.rust-lang.org/rustup/archive/<version>/aarch64-unknown-linux-gnu/rustup-init.sha256)
 RUSTUP_VERSION="1.29.3"
 RUSTUP_SHA256_ARM64="9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282"
-# @devcontainers/cli on npm, and the Node major that runs it (both outside the container)
+# @devcontainers/cli on npm, and the Node major that runs it (both outside the container). The pins
+# workflow follows rustup-init and the CLI; the Node major is moved by hand, when the LTS changes.
 DEVCONTAINERS_CLI_VERSION="0.90.0"
 NODE_MAJOR="24"
 

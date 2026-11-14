@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       urgent:
-        description: "Take these without the 7-day wait (space-separated: fcos gvproxy libkrun krunkit llama moltenvk libepoxy)"
+        description: "Take these without the 7-day wait (space-separated: fcos gvproxy libkrun krunkit llama moltenvk libepoxy rustup devcontainer)"
         required: false
         default: ""
 

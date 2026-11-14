@@ -17,7 +17,7 @@ source "$(dirname "$0")/common.sh"
 
 COOLDOWN_DAYS="${COOLDOWN_DAYS:-7}"
 URGENT="${URGENT:-}"
-KNOWN="fcos gvproxy libkrun krunkit llama moltenvk libepoxy"
+KNOWN="fcos gvproxy libkrun krunkit llama moltenvk libepoxy rustup devcontainer"
 for c in $URGENT; do
   [[ " $KNOWN " == *" $c "* ]] || die "URGENT: unknown component '$c' (one of: $KNOWN)"
 done
@@ -180,6 +180,43 @@ brew_formula() { # <formula> <VAR> <label>
   note "$kind" "$3 $have -> $want (Homebrew)"
 }
 
+# ---- dev container tools (.devcontainer/; nothing here ships) --------------------------------------
+# rustup-init for aarch64-unknown-linux-gnu. The hash is the one published next to the installer
+# (what .devcontainer/Dockerfile checks it against); that file's date is when the version came out.
+rustup_init() {
+  local ver url t sum kind
+  ver="$(curl -fsSL https://static.rust-lang.org/rustup/release-stable.toml | sed -n "s/^version = '\(.*\)'$/\1/p")"
+  [[ -n "$ver" ]] || return 1
+  [[ "$ver" == "$RUSTUP_VERSION" ]] && return 0
+  url="https://static.rust-lang.org/rustup/archive/$ver/aarch64-unknown-linux-gnu/rustup-init.sha256"
+  t="$(date -u -d "$(curl -fsSI "$url" | tr -d '\r' | sed -n 's/^[Ll]ast-[Mm]odified: //p')" +%s)" || return 1
+  if ! old_enough rustup "$t"; then
+    log "rustup-init: $ver is $(age_days "$t") days old; waiting"; return 0
+  fi
+  sum="$(curl -fsSL "$url" | cut -d' ' -f1)"
+  [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || return 1
+  kind="$(kind_of "$RUSTUP_VERSION" "$ver")"
+  set_pin "$kind" RUSTUP_VERSION "$ver"
+  set_pin "$kind" RUSTUP_SHA256_ARM64 "$sum"
+  note "$kind" "rustup-init $RUSTUP_VERSION -> $ver (dev container)"
+}
+
+# @devcontainers/cli on npm
+devcontainer_cli() {
+  local meta ver t kind
+  meta="$(curl -fsSL https://registry.npmjs.org/@devcontainers/cli)" || return 1
+  ver="$(jq -r '."dist-tags".latest // empty' <<< "$meta")"
+  [[ -n "$ver" ]] || return 1
+  [[ "$ver" == "$DEVCONTAINERS_CLI_VERSION" ]] && return 0
+  t="$(jq -r --arg v "$ver" '.time[$v] | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601' <<< "$meta")" || return 1
+  if ! old_enough devcontainer "$t"; then
+    log "devcontainer CLI: $ver is $(age_days "$t") days old; waiting"; return 0
+  fi
+  kind="$(kind_of "$DEVCONTAINERS_CLI_VERSION" "$ver")"
+  set_pin "$kind" DEVCONTAINERS_CLI_VERSION "$ver"
+  note "$kind" "devcontainer CLI $DEVCONTAINERS_CLI_VERSION -> $ver (dev container)"
+}
+
 # ---- always review: what moves without releases, or changes the toolchain --------------------------
 review_pins() {
   local head mr fedora_next rust
@@ -208,6 +245,8 @@ for c in fcos gvproxy libkrun krunkit llama; do
 done
 brew_formula molten-vk MOLTENVK_VERSION MoltenVK || warn "molten-vk: lookup failed"
 brew_formula libepoxy LIBEPOXY_VERSION libepoxy || warn "libepoxy: lookup failed"
+rustup_init || warn "rustup-init: lookup failed"
+devcontainer_cli || warn "devcontainer CLI: lookup failed"
 review_pins || warn "review scan incomplete"
 
 log "update: $(wc -l < "$PINS/update.md") item(s), review: $(wc -l < "$PINS/review.md") item(s), manual: $(wc -l < "$PINS/manual.md") item(s)"
