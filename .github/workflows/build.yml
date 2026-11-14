@@ -23,9 +23,10 @@ env:
 
 jobs:
   # The dev container image (.devcontainer/: the Rust toolchain and shellcheck) is kept on GHCR
-  # under a tag made from what defines it, and built only when that tag is missing. This is the one
-  # job that can write packages, and the only project code it runs is the Dockerfile, inside the
-  # image build, away from the runner's credentials.
+  # under a tag made from what defines it, the current Debian base image included, and built only
+  # when that tag is missing: from nothing, with no layer taken from an earlier image. This is the
+  # one job that can write packages, and the only project code it runs is the Dockerfile, inside
+  # the image build, away from the runner's credentials.
   devcontainer-image:
     name: dev container image
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
@@ -37,6 +38,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      name: ${{ steps.image.outputs.name }}
+      tag: ${{ steps.image.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -64,19 +68,16 @@ jobs:
           else
             echo "hit=false" >> "$GITHUB_OUTPUT"
           fi
-      # The previous image (the moving tag "latest") is the layer cache.
       - name: Build and push the image
         if: steps.cached.outputs.hit != 'true'
         env:
           REF: ${{ steps.image.outputs.name }}:${{ steps.image.outputs.tag }}
-          LATEST: ${{ steps.image.outputs.name }}:latest
           BUILDX_NO_DEFAULT_ATTESTATIONS: "1"     # one manifest per push, not an index with an attestation
         run: |
-          devcontainer build --workspace-folder . --image-name "$REF" --image-name "$LATEST" --cache-from "$LATEST"
+          devcontainer build --workspace-folder . --image-name "$REF"
           docker push "$REF"
-          docker push "$LATEST"
           docker manifest inspect "$REF" | jq -e 'has("layers")'
-      # every run, so that what an earlier run left behind goes too; both tags name the newest version
+      # every run, so that what an earlier run left behind goes too
       - name: Keep only the newest image
         uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55  # v5.0.0
         with:
@@ -99,8 +100,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Image name, tag and build arguments
-        id: image
+      - name: Build arguments
         run: bash .github/workflows/ci/devcontainer-env.sh
       # pinned here: devcontainers/ci would otherwise install the latest one
       - name: devcontainer CLI
@@ -111,11 +111,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       # Given the image name and tag, the action builds the dev container with that image as its
-      # cache, so nothing is compiled here; if the image cannot be read it builds it, slower.
+      # cache, so nothing is compiled here; if the image cannot be read it builds it, slower. The
+      # tag is the image job's: computed again here, it could differ if Debian published in between.
       - uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca  # v0.3.1900000450
         with:
-          imageName: ${{ steps.image.outputs.name }}
-          imageTag: ${{ steps.image.outputs.tag }}
+          imageName: ${{ needs.devcontainer-image.outputs.name }}
+          imageTag: ${{ needs.devcontainer-image.outputs.tag }}
           push: never
           runCmd: bash .github/workflows/ci/check.sh
 
@@ -160,8 +161,11 @@ jobs:
       # steps build on top of what it restores. So it is restored only under the exact key: the same
       # pins, build scripts and workflow, which means the tree is what a build from nothing of these
       # very inputs left behind. Anything else builds from nothing. (A fallback to the newest cache
-      # once put the previous pin's ggml libraries into a bundle.) The Xcode of the runner image is
-      # not in the key.
+      # once put the previous pin's ggml libraries into a bundle.) The runner image's version is in
+      # the key as well: Xcode and the other tools on it change under the same runner name.
+      - name: Runner image
+        id: runner
+        run: echo "image=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
       - name: Restore build caches
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
@@ -171,7 +175,7 @@ jobs:
             ~/.cargo/git
             .work/src
             .work/build
-          key: host-${{ runner.os }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
+          key: host-${{ steps.runner.outputs.image }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
 
       - name: ggml (host backend)
         run: bash .github/workflows/ci/build-ggml.sh
@@ -193,9 +197,10 @@ jobs:
           path: .work/out/
           if-no-files-found: error
 
-      # only a complete build, and only when there was nothing to restore
+      # Only a complete build, only when there was nothing to restore, and only on main: a cache
+      # saved by a tag's run is readable by that tag alone.
       - name: Save build caches
-        if: success() && steps.cache.outputs.cache-hit != 'true'
+        if: success() && steps.cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: |
@@ -203,7 +208,7 @@ jobs:
             ~/.cargo/git
             .work/src
             .work/build
-          key: host-${{ runner.os }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
+          key: host-${{ steps.runner.outputs.image }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
 
   guest-image:
     name: guest image + FCOS (ubuntu-24.04-arm)

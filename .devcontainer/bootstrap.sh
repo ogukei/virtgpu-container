@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build and start the dev container, with the versions pinned in VERSIONS. Safe to run again: it
-# reuses what is already there. Arguments go to `devcontainer up`, for example after a change to
-# the Dockerfile:
-#   .devcontainer/bootstrap.sh --remove-existing-container
+# Build and start the dev container, with the versions pinned in VERSIONS. Every run builds the
+# image from nothing and replaces the container, so afterwards the environment is what the files
+# say, whatever was there before (about half a minute). cargo's downloads and the build output are
+# in named volumes and stay. Extra arguments go to `devcontainer up`.
 #
 # Needs Docker. Outside the container it installs only Node and the devcontainer CLI (Node through
 # NodeSource on a Debian-like system that has none; elsewhere install Node yourself); the Rust
@@ -41,5 +41,5 @@ fi
 # the build arguments of .devcontainer/Dockerfile (devcontainer.json reads them from the environment)
 export RUST_TOOLCHAIN RUSTUP_VERSION RUSTUP_SHA256_ARM64
 log "devcontainer up (Rust $RUST_TOOLCHAIN)"
-devcontainer up --workspace-folder "$ROOT" "$@"
+devcontainer up --workspace-folder "$ROOT" --remove-existing-container --build-no-cache "$@"
 log "run the checks with: devcontainer exec --workspace-folder $ROOT -- bash .github/workflows/ci/check.sh"
