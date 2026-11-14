@@ -239,6 +239,12 @@ fn krunkit_command(kit: &Kit, first_boot: bool) -> Result<Command> {
         kit.ssh_vsock().display()
     ));
     for (i, s) in crate::kit::shares::active(kit).iter().enumerate() {
+        // This process runs under krunkit's profile, which was given the shares, so it is the
+        // first that can look at them: the CLI's profile sees nothing under /Users.
+        if !std::path::Path::new(&s.dir).is_dir() {
+            eprintln!("share: {} is not a directory here; not attached", s.dir);
+            continue;
+        }
         c.arg("--device").arg(format!(
             "virtio-fs,sharedDir={},mountTag={}",
             s.dir,

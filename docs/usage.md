@@ -139,11 +139,13 @@ virtgpu-container up
   after `down` and `up`; `share add`, `share rm`, `status` and `up` say so.
 - Only what you share exists in the VM. Mounting any other Mac path into a container fails with
   "no such file or directory".
+- Give the directory's real, absolute path. Symlinks in it are not resolved, and a path through
+  a symlink (such as `/tmp/...`, which is `/private/tmp/...`) stays inaccessible to the VM.
+- The directory has to exist when the VM starts. `up` warns when it cannot mount a share.
 - The first `up` with a share restarts the VM once. The VM's root is read-only, and the restart
   adds a layer in memory over it where the mount points are created.
-- Some directories are refused: the home directory itself and the directories above it,
-  anything that overlaps the state directory or the installation, directories whose top-level
-  name belongs to the VM's own system (`/usr`, `/opt`, ...), and a share that overlaps another.
+- Refused are only the home directory itself and the directories above it, anything that
+  overlaps the state directory or the installation, and a share that overlaps another.
 
 A writable share lets containers change files on the Mac. Share a directory made for the
 purpose, such as a workspace or a cache, rather than one whose files the Mac runs.

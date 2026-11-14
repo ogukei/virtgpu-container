@@ -1,6 +1,12 @@
 //! `share add DIR[:w]` / `share rm DIR` / `share ls`: Mac directories that the VM may use, at the
 //! same path inside the VM. Read-only unless the spec ends in `:w`.
 //!
+//! The CLI never looks at a shared directory: its own sandbox profile lets it see nothing under
+//! /Users, not even that a path exists. A share is handled as the text of its path. Whether the
+//! directory exists is found out by krunkit's launcher, whose profile is given the directory
+//! (kit::sandbox), and symlinks are not resolved: Seatbelt matches real paths, so a share named
+//! through a symlink simply stays inaccessible.
+//!
 //! Two CLI-owned files of "<ro|rw> <dir>" lines:
 //!   machine/shared-dirs         what the user asked for (`share add` / `share rm`)
 //!   machine/shared-dirs.active  what the VM was started with: written once by `up`, then read
@@ -9,8 +15,7 @@
 //!                               file while the VM starts or runs cannot make them disagree.
 
 use std::fs;
-use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Component, Path};
 
 use crate::kit::paths::Kit;
 use crate::ui::{Context, Result, bail, warn};
@@ -39,19 +44,32 @@ pub fn tag(index: usize) -> String {
     format!("share{index}")
 }
 
-/// Top-level directories of the guest's own system: a share at such a path would hide part of
-/// the VM's system, or could not be mounted on its read-only parts.
-const GUEST_ROOTS: [&str; 18] = [
-    "bin", "boot", "dev", "home", "lib", "lib64", "media", "mnt", "opt", "ostree", "proc", "root",
-    "run", "sbin", "srv", "sys", "sysroot", "usr",
-];
-
-/// Absolute and free of characters that would break a krunkit device spec, a Seatbelt string or
-/// a line of the files above.
+/// Free of characters that would break a krunkit device spec, a Seatbelt string or a line of
+/// the files above.
 fn valid_chars(dir: &str) -> bool {
     dir.starts_with('/')
         && !dir.contains(['"', ',', ':', '\\'])
         && !dir.chars().any(char::is_control)
+}
+
+/// `dir` without repeated or trailing slashes and without "." parts. None when it is not
+/// absolute or has a ".." part, which could only be resolved by looking at the file system.
+fn normalize(dir: &str) -> Option<String> {
+    let mut out = String::new();
+    for c in Path::new(dir).components() {
+        match c {
+            Component::RootDir => {}
+            Component::Normal(part) => {
+                out.push('/');
+                out.push_str(part.to_str()?);
+            }
+            _ => return None,
+        }
+    }
+    if !dir.starts_with('/') {
+        return None;
+    }
+    Some(if out.is_empty() { "/".to_owned() } else { out })
 }
 
 fn parse(text: &str) -> Vec<Share> {
@@ -63,7 +81,7 @@ fn parse(text: &str) -> Vec<Share> {
                 "ro" => false,
                 _ => return None,
             };
-            valid_chars(dir).then(|| Share {
+            (valid_chars(dir) && normalize(dir).as_deref() == Some(dir)).then(|| Share {
                 dir: dir.to_owned(),
                 writable,
             })
@@ -97,64 +115,43 @@ pub fn active(kit: &Kit) -> Vec<Share> {
     read(&kit.active_shares_file())
 }
 
-fn file_id(p: &Path) -> Option<(u64, u64)> {
-    fs::metadata(p).ok().map(|m| (m.dev(), m.ino()))
-}
-
-/// `outer` is `inner` or one of the directories above it. Compared by device and inode, not by
-/// name, so that another spelling of the same directory (a different case on a case-insensitive
-/// volume, the /System/Volumes/Data form, a symlink) is still the same directory.
-fn contains(outer: &Path, inner: &Path) -> Result<bool> {
-    let id = file_id(outer).ctx(format!("share: cannot inspect {}", outer.display()))?;
-    Ok(inner.ancestors().any(|a| file_id(a) == Some(id)))
-}
-
-fn overlap(a: &Path, b: &Path) -> Result<bool> {
-    Ok(contains(a, b)? || contains(b, a)?)
+/// One path is the other, or is inside it (by path text).
+fn overlap(a: &Path, b: &Path) -> bool {
+    a.starts_with(b) || b.starts_with(a)
 }
 
 /// Why `dir` may not be shared, if it may not.
-fn refusal(dir: &Path, home: &Path, state: &Path, bundle: &Path) -> Result<Option<&'static str>> {
-    if contains(dir, home)? {
-        return Ok(Some(
-            "the home directory and the directories above it cannot be shared",
-        ));
+fn refusal(dir: &Path, home: &Path, state: &Path, bundle: &Path) -> Option<&'static str> {
+    if home.starts_with(dir) {
+        return Some("the home directory and the directories above it cannot be shared");
     }
-    if overlap(dir, state)? {
-        return Ok(Some("it overlaps virtgpu-container's state directory"));
+    if overlap(dir, state) {
+        return Some("it overlaps virtgpu-container's state directory");
     }
-    if overlap(dir, bundle)? {
-        return Ok(Some("it overlaps virtgpu-container's installation"));
+    if overlap(dir, bundle) {
+        return Some("it overlaps virtgpu-container's installation");
     }
-    let top = dir.components().nth(1).and_then(|c| c.as_os_str().to_str());
-    if top.is_some_and(|t| GUEST_ROOTS.contains(&t)) {
-        return Ok(Some(
-            "a directory of that name belongs to the VM's own system",
-        ));
-    }
-    Ok(None)
+    None
 }
 
 /// Every reason not to share `dir` next to `others`: the checks of `share add`, made again by
-/// `up` because the directories, the home or the state directory may have changed since.
+/// `up` because the home or the state directory may have changed since.
 fn check(kit: &Kit, dir: &str, others: &[Share]) -> Result<()> {
     if !valid_chars(dir) {
         bail!("share: the directory path must not contain \" , : \\ or control characters: {dir}");
-    }
-    if !Path::new(dir).is_dir() {
-        bail!("share: not a directory: {dir}");
     }
     let home = std::env::var("HOME").unwrap_or_default();
     if home.is_empty() {
         bail!("share: HOME is not set");
     }
-    if let Some(why) = refusal(Path::new(dir), Path::new(&home), &kit.state, &kit.bundle)? {
+    if let Some(why) = refusal(Path::new(dir), Path::new(&home), &kit.state, &kit.bundle) {
         bail!("share: {dir}: {why}");
     }
-    for other in others {
-        if overlap(Path::new(&other.dir), Path::new(dir))? {
-            bail!("share: {dir} overlaps {}, which is shared", other.dir);
-        }
+    if let Some(other) = others
+        .iter()
+        .find(|o| overlap(Path::new(&o.dir), Path::new(dir)))
+    {
+        bail!("share: {dir} overlaps {}, which is shared", other.dir);
     }
     Ok(())
 }
@@ -165,48 +162,35 @@ pub fn add(kit: &Kit, spec: &str) -> Result<Share> {
         Some(d) => (d, true),
         None => (spec, false),
     };
-    if !dir.starts_with('/') {
-        bail!("share: give an absolute path: {dir}"); // the CLI runs from /
-    }
-    let dir = fs::canonicalize(dir)
-        .ctx(format!("share: not a directory: {dir}"))?
-        .to_str()
-        .ctx("share: path is not valid UTF-8")?
-        .to_owned();
+    let dir = normalize(dir).ctx(format!(
+        "share: give an absolute path without \"..\": {dir}" // the CLI runs from /
+    ))?;
     let share = Share { dir, writable };
     let all = configured(kit);
     if all.contains(&share) {
         return Ok(share);
     }
     let mut shares: Vec<Share> = all.into_iter().filter(|s| s.dir != share.dir).collect();
-    // a configured directory that has disappeared cannot be compared, and `up` skips it anyway
-    let present: Vec<Share> = shares
-        .iter()
-        .filter(|s| Path::new(&s.dir).is_dir())
-        .cloned()
-        .collect();
-    check(kit, &share.dir, &present)?;
+    check(kit, &share.dir, &shares)?;
     shares.push(share.clone());
     write(&kit.shares_file(), &shares)?;
     Ok(share)
 }
 
-/// `share rm DIR`. DIR is matched as given and as its canonical path, so that a directory that
-/// no longer exists can still be removed.
+/// `share rm DIR`.
 pub fn remove(kit: &Kit, dir: &str) -> Result<()> {
-    let canonical = fs::canonicalize(dir).ok();
-    let is = |s: &Share| s.dir == dir || canonical.as_deref() == Some(Path::new(&s.dir));
+    let dir = normalize(dir).unwrap_or_else(|| dir.to_owned());
     let all = configured(kit);
-    if !all.iter().any(is) {
+    if !all.iter().any(|s| s.dir == dir) {
         bail!("share: not shared: {dir}");
     }
-    let kept: Vec<Share> = all.into_iter().filter(|s| !is(s)).collect();
+    let kept: Vec<Share> = all.into_iter().filter(|s| s.dir != dir).collect();
     write(&kit.shares_file(), &kept)
 }
 
-/// At `up`: the configured shares that still pass every check become the active list. One that
-/// does not (the directory is gone, a volume is not mounted, the state directory moved) is
-/// skipped with a warning instead of stopping the VM from starting.
+/// At `up`: the configured shares that still pass the checks become the active list. One that
+/// does not (the state directory or the home moved) is skipped with a warning instead of
+/// stopping the VM from starting.
 pub fn activate(kit: &Kit) -> Result<Vec<Share>> {
     let mut shares: Vec<Share> = Vec::new();
     for s in configured(kit) {
@@ -222,36 +206,31 @@ pub fn activate(kit: &Kit) -> Result<Vec<Share>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
-    /// A scratch tree: <tmp>/home/{work, Library/state}, <tmp>/bundle, <tmp>/alias -> home.
-    struct Tree(PathBuf);
-    impl Tree {
-        fn new(name: &str) -> Tree {
-            let root =
-                std::env::temp_dir().join(format!("vg-shares-{}-{name}", std::process::id()));
-            let _ = fs::remove_dir_all(&root);
-            for d in ["home/work", "home/Library/state", "bundle"] {
-                fs::create_dir_all(root.join(d)).unwrap_or_default();
-            }
-            let _ = std::os::unix::fs::symlink(root.join("home"), root.join("alias"));
-            Tree(root)
-        }
-        fn refused(&self, dir: &str) -> bool {
-            let p = |d: &str| self.0.join(d);
-            refusal(&p(dir), &p("home"), &p("home/Library/state"), &p("bundle"))
-                .is_ok_and(|r| r.is_some())
-        }
+    fn refused(dir: &str) -> bool {
+        refusal(
+            Path::new(dir),
+            Path::new("/Users/me"),
+            Path::new("/Users/me/Library/Application Support/virtgpu-container"),
+            Path::new("/opt/homebrew/Cellar/virtgpu-container/1.0/libexec"),
+        )
+        .is_some()
     }
-    impl Drop for Tree {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
+
+    #[test]
+    fn normalize_cleans_a_path_without_looking_at_it() {
+        assert_eq!(
+            normalize("/Users//me/./work/").as_deref(),
+            Some("/Users/me/work")
+        );
+        assert_eq!(normalize("/").as_deref(), Some("/"));
+        assert_eq!(normalize("/Users/me/../you"), None);
+        assert_eq!(normalize("work"), None);
     }
 
     #[test]
     fn parse_keeps_valid_lines_only() {
-        let shares = parse("ro /a\nrw /b c\nrx /d\nmodels /e\nro relative\nro /f:g\n");
+        let shares = parse("ro /a\nrw /b c\nrx /d\nmodels /e\nro relative\nro /f:g\nro /h/\n");
         assert_eq!(
             shares
                 .iter()
@@ -263,35 +242,27 @@ mod tests {
 
     #[test]
     fn refuses_home_and_what_is_above_it() {
-        let t = Tree::new("home");
-        assert!(t.refused("home"));
-        assert!(t.refused("")); // the directory above the home
-        assert!(!t.refused("home/work"));
-    }
-
-    #[test]
-    fn refuses_another_spelling_of_the_home() {
-        let t = Tree::new("alias");
-        assert!(t.refused("alias"));
+        assert!(refused("/Users/me"));
+        assert!(refused("/Users"));
+        assert!(refused("/"));
+        assert!(!refused("/Users/me/work"));
+        assert!(!refused("/Volumes/data/models"));
     }
 
     #[test]
     fn refuses_what_overlaps_the_kit() {
-        let t = Tree::new("kit");
-        assert!(t.refused("home/Library")); // contains the state directory
-        assert!(t.refused("home/Library/state"));
-        assert!(t.refused("bundle"));
+        assert!(refused("/Users/me/Library"));
+        assert!(refused(
+            "/Users/me/Library/Application Support/virtgpu-container/models"
+        ));
+        assert!(!refused("/Users/me/Library/Caches"));
+        assert!(refused("/opt/homebrew"));
     }
 
     #[test]
-    fn refuses_names_of_the_guest_system() {
-        // /usr exists wherever the tests run; the other three only have to be inspectable
-        let here = std::env::temp_dir();
-        assert_eq!(
-            refusal(Path::new("/usr"), &here, &here, &here)
-                .ok()
-                .flatten(),
-            Some("a directory of that name belongs to the VM's own system")
-        );
+    fn shares_what_the_user_names_elsewhere() {
+        assert!(!refused("/opt/data"));
+        assert!(!refused("/usr/local/share/models"));
+        assert!(!refused("/private/tmp/work"));
     }
 }
