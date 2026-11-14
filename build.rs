@@ -18,16 +18,14 @@ const STRINGS: &[&str] = &[
     "GUEST_IMAGE_NAME",
     "GUEST_IMAGE_TAG",
 ];
-const NUMBERS: &[&str] = &["MACHINE_CPUS", "MACHINE_MEMORY_MIB", "MACHINE_DISK_GIB"];
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=VERSIONS");
     println!("cargo:rerun-if-env-changed=VIRTGPU_CONTAINER_VERSION");
 
-    let names: Vec<&str> = STRINGS.iter().chain(NUMBERS.iter()).copied().collect();
     let script = format!(
         "set -eu; source \"$1\"; printf '%s\\0' {}",
-        names
+        STRINGS
             .iter()
             .map(|n| format!("\"${n}\""))
             .collect::<Vec<_>>()
@@ -51,19 +49,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let values: Vec<&str> = text.split('\0').collect();
 
     let mut code = String::new();
-    for (i, name) in names.iter().enumerate() {
+    for (i, name) in STRINGS.iter().enumerate() {
         let value = values.get(i).copied().unwrap_or_default();
         if value.is_empty() {
             return Err(format!("VERSIONS: {name} is empty").into());
         }
-        if NUMBERS.contains(name) {
-            let n: u64 = value
-                .parse()
-                .map_err(|_| format!("VERSIONS: {name} is not a number: {value}"))?;
-            writeln!(code, "pub const {name}: u64 = {n};")?;
-        } else {
-            writeln!(code, "pub const {name}: &str = {value:?};")?;
-        }
+        writeln!(code, "pub const {name}: &str = {value:?};")?;
     }
     let version = std::env::var("VIRTGPU_CONTAINER_VERSION").unwrap_or_else(|_| "dev".to_owned());
     writeln!(code, "pub const VERSION: &str = {version:?};")?;

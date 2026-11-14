@@ -1,9 +1,15 @@
-//! Pins from VERSIONS, embedded at build time (build.rs). VM sizing can be overridden at run time
-//! with VIRTGPU_CONTAINER_CPUS / VIRTGPU_CONTAINER_MEMORY_MIB / VIRTGPU_CONTAINER_DISK_GIB.
+//! Pins from VERSIONS, embedded at build time (build.rs), and the VM's default size, which can be
+//! overridden at run time with VIRTGPU_CONTAINER_CPUS / VIRTGPU_CONTAINER_MEMORY_MIB /
+//! VIRTGPU_CONTAINER_DISK_GIB.
 
 use crate::ui::{Context, Result};
 
 include!(concat!(env!("OUT_DIR"), "/pins.rs"));
+
+// docs/usage.md lists the same defaults
+const MACHINE_CPUS: u64 = 4;
+const MACHINE_MEMORY_MIB: u64 = 4096;
+const MACHINE_DISK_GIB: u64 = 60;
 
 /// The override if set (an error when it is not a number), else the pinned default.
 fn env_or(name: &str, default: u64) -> Result<u64> {

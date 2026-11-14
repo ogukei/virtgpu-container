@@ -2,24 +2,27 @@
 # Inside the VM, llama.cpp sees a "ggml-virtgpu" device; every GGML op is forwarded over
 # virtio-gpu to the host, where libggml-virtgpu-backend -> libggml-metal runs it on the Apple GPU.
 #
-# Built by .github/workflows/ci/build-guest-image.sh (passes the pins from ../VERSIONS).
-ARG GUEST_BASE_IMAGE=quay.io/fedora/fedora:44
+# Built by .github/workflows/ci/build-guest-image.sh, which passes the pins from ../VERSIONS. The
+# pins have no defaults here: a build that was not given them stops (an empty FROM, then the first
+# step) instead of building some other llama.cpp with the checks skipped.
+ARG GUEST_BASE_IMAGE
 FROM ${GUEST_BASE_IMAGE} AS build
 USER 0
 
-ARG LLAMA_CPP_REPO=https://github.com/ggml-org/llama.cpp.git
-ARG LLAMA_CPP_COMMIT=master
+ARG LLAMA_CPP_REPO
+ARG LLAMA_CPP_COMMIT
 ARG JOBS=4
-# sha256 of venus_hw.h that the configure step downloads (no URL_HASH upstream); pinned in VERSIONS
-ARG VENUS_HW_H_SHA256=
+# sha256 of venus_hw.h that the configure step downloads (no URL_HASH upstream)
+ARG VENUS_HW_H_SHA256
 # llama-server's web UI: the build downloads the llama.cpp project's prebuilt archive for the commit's
-# nightly build number and embeds it; version and sha256 of that archive are pinned in VERSIONS
-ARG LLAMA_UI_VERSION=
-ARG LLAMA_UI_SHA256=
+# nightly build number and embeds it; version and sha256 of that archive
+ARG LLAMA_UI_VERSION
+ARG LLAMA_UI_SHA256
 # release tag stamped into the image so `virtgpu-container up` can tell a newer build with the same commit tag
 ARG RELEASE_TAG=dev
 
-RUN dnf install -y --setopt=install_weak_deps=False \
+RUN : "${LLAMA_CPP_REPO:?}" "${LLAMA_CPP_COMMIT:?}" "${VENUS_HW_H_SHA256:?}" "${LLAMA_UI_VERSION:?}" "${LLAMA_UI_SHA256:?}" \
+ && dnf install -y --setopt=install_weak_deps=False \
       git cmake ninja-build gcc gcc-c++ pkgconf-pkg-config \
       libcurl-devel libdrm-devel python3 \
  && dnf clean all
@@ -49,16 +52,12 @@ RUN cmake -S src -B build -G Ninja \
       -DLLAMA_BUILD_SERVER=ON \
       -DLLAMA_BUILD_IS_DEV=OFF \
  && cmake --build build --parallel "${JOBS}" \
- && if [ -n "${VENUS_HW_H_SHA256}" ]; then \
-      h="$(sha256sum "$(find src/ggml/src/ggml-virtgpu build -name venus_hw.h | head -1)" | cut -d' ' -f1)"; \
-      [ "$h" = "${VENUS_HW_H_SHA256}" ] || { echo "venus_hw.h sha256 $h != ${VENUS_HW_H_SHA256}"; exit 1; }; \
-    fi \
- && if [ -n "${LLAMA_UI_SHA256}" ]; then \
-      s="$(cat build/tools/ui/.ui-stamp 2>/dev/null || true)"; \
-      [ "$s" = "ggml-org/llama-ui|${LLAMA_UI_VERSION}" ] || { echo "web UI: the build embedded '$s', not ggml-org/llama-ui|${LLAMA_UI_VERSION}"; exit 1; }; \
-      h="$(sha256sum build/tools/ui/dist.tar.gz | cut -d' ' -f1)"; \
-      [ "$h" = "${LLAMA_UI_SHA256}" ] || { echo "web UI archive sha256 $h != ${LLAMA_UI_SHA256}"; exit 1; }; \
-    fi \
+ && h="$(sha256sum "$(find src/ggml/src/ggml-virtgpu build -name venus_hw.h | head -1)" | cut -d' ' -f1)" \
+ && { [ "$h" = "${VENUS_HW_H_SHA256}" ] || { echo "venus_hw.h sha256 $h != ${VENUS_HW_H_SHA256}"; exit 1; }; } \
+ && s="$(cat build/tools/ui/.ui-stamp 2>/dev/null || true)" \
+ && { [ "$s" = "ggml-org/llama-ui|${LLAMA_UI_VERSION}" ] || { echo "web UI: the build embedded '$s', not ggml-org/llama-ui|${LLAMA_UI_VERSION}"; exit 1; }; } \
+ && h="$(sha256sum build/tools/ui/dist.tar.gz | cut -d' ' -f1)" \
+ && { [ "$h" = "${LLAMA_UI_SHA256}" ] || { echo "web UI archive sha256 $h != ${LLAMA_UI_SHA256}"; exit 1; }; } \
  && cmake --install build --prefix /opt/llama.cpp/dist
 
 # License texts for what the binaries contain (cmake --install does not install them): llama.cpp,
