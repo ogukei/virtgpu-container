@@ -1,6 +1,6 @@
 # GitHub Actions are pinned by commit SHA in .github/workflows/*.yml; Dependabot moves the SHA
-# and the version comment together. Rust crates: Cargo.lock. Pins in VERSIONS are handled by the
-# pins workflow.
+# and the version comment together. Rust crates: Cargo.lock. The Python tools of the host build:
+# .github/workflows/ci/requirements.txt. Pins in VERSIONS are handled by the pins workflow.
 # One PR per ecosystem per run: every update (major, minor, patch) goes into the ecosystem's group,
 # and security updates into a group of their own. No workflow runs on these PRs (build.yml runs on
 # tags and manual dispatch only); review and merge them by hand (a major may need code changes),
@@ -32,5 +32,20 @@ updates:
       crates:
         patterns: ["*"]
       crates-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # meson and PyYAML, the Python tools of the host job's virglrenderer build
+  - package-ecosystem: pip
+    directory: /.github/workflows/ci
+    schedule:
+      interval: cron
+      cronjob: "0 3 1,15 * *"
+    cooldown:
+      default-days: 7
+    groups:
+      python:
+        patterns: ["*"]
+      python-security:
         applies-to: security-updates
         patterns: ["*"]

@@ -8,7 +8,7 @@ command -v cargo >/dev/null || die "cargo missing"
 [[ -f "$STAGING/lib/pkgconfig/virglrenderer.pc" ]] || die "run .github/workflows/ci/build-virgl.sh first"
 
 LIBKRUN_SRC="$SRC/libkrun"
-checkout_ref "$LIBKRUN_SRC" "$LIBKRUN_REPO" "$LIBKRUN_TAG" "$LIBKRUN_TAG"
+checkout_ref "$LIBKRUN_SRC" "$LIBKRUN_REPO" "$LIBKRUN_TAG" "$LIBKRUN_COMMIT"
 FULL_VERSION="$(sed -n 's/^FULL_VERSION=//p' "$LIBKRUN_SRC/Makefile" | head -1)"
 [[ -n "$FULL_VERSION" ]] || die "could not read FULL_VERSION from libkrun Makefile"
 
@@ -20,7 +20,7 @@ if [[ -z "${LIBCLANG_PATH:-}" ]]; then
   clang="$(xcrun --find clang)"   # a statement of its own, so that a failing xcrun stops the script
   export LIBCLANG_PATH="${clang%/*}/../lib"
 fi
-( cd "$LIBKRUN_SRC" && cargo build --release --features efi,gpu )
+( cd "$LIBKRUN_SRC" && cargo build --release --locked --features efi,gpu )
 
 SRC_DYLIB="$LIBKRUN_SRC/target/release/libkrun.dylib"
 [[ -e "$SRC_DYLIB" ]] || die "libkrun.dylib not produced"

@@ -62,6 +62,15 @@ latest_release() {
   gh api "repos/$1/releases/latest" --jq '"\(.tag_name) \(.published_at | fromdateiso8601)"'
 }
 sha256() { [[ -s "$1" ]] && sha256sum "$1" | cut -d' ' -f1; }
+# tag_commit OWNER/REPO TAG -> the commit the tag names now
+tag_commit() { gh api "repos/$1/commits/$2" --jq .sha; }
+# moved LABEL OWNER/REPO TAG COMMIT: for a tag that is already pinned, say so when upstream has made
+# it name another commit. The build is not affected (it checks out COMMIT), but someone should look.
+moved() {
+  local now
+  now="$(tag_commit "$2" "$3")" && [[ -n "$now" ]] || return 1
+  [[ "$now" == "$4" ]] || manual "$1: upstream moved the tag $3 from ${4:0:8} to ${now:0:8}; the pin still builds ${4:0:8}"
+}
 
 # ---- Fedora CoreOS (stable stream; the OCI image of the same release for in-place updates) ----
 fcos() {
@@ -93,7 +102,7 @@ fcos() {
 gvproxy() {
   local tag t f sum kind
   read -r tag t < <(latest_release containers/gvisor-tap-vsock) && [[ -n "$tag" ]] || return 1
-  [[ "$tag" == "$GVPROXY_VERSION" ]] && return 0
+  if [[ "$tag" == "$GVPROXY_VERSION" ]]; then moved gvproxy containers/gvisor-tap-vsock "$tag" "$GVPROXY_COMMIT"; return; fi
   if ! old_enough gvproxy "$t"; then
     log "gvproxy: $tag is $(age_days "$t") days old; waiting"; return 0
   fi
@@ -103,6 +112,7 @@ gvproxy() {
   kind="$(kind_of "$GVPROXY_VERSION" "$tag")"
   set_pin "$kind" GVPROXY_VERSION "$tag"
   set_pin "$kind" GVPROXY_DARWIN_SHA256 "$sum"
+  set_pin "$kind" GVPROXY_COMMIT "$(tag_commit containers/gvisor-tap-vsock "$tag")"
   note "$kind" "gvproxy $GVPROXY_VERSION -> $tag"
 }
 
@@ -110,12 +120,13 @@ gvproxy() {
 libkrun() {
   local tag t kind
   read -r tag t < <(latest_release containers/libkrun) && [[ -n "$tag" ]] || return 1
-  [[ "$tag" == "$LIBKRUN_TAG" ]] && return 0
+  if [[ "$tag" == "$LIBKRUN_TAG" ]]; then moved libkrun containers/libkrun "$tag" "$LIBKRUN_COMMIT"; return; fi
   if ! old_enough libkrun "$t"; then
     log "libkrun: $tag is $(age_days "$t") days old; waiting"; return 0
   fi
   kind="$(kind_of "$LIBKRUN_TAG" "$tag")"
   set_pin "$kind" LIBKRUN_TAG "$tag"
+  set_pin "$kind" LIBKRUN_COMMIT "$(tag_commit containers/libkrun "$tag")"
   note "$kind" "libkrun $LIBKRUN_TAG -> $tag"
 }
 
@@ -123,7 +134,7 @@ libkrun() {
 krunkit() {
   local tag t dir fd p sum kind
   read -r tag t < <(latest_release containers/krunkit) && [[ -n "$tag" ]] || return 1
-  [[ "$tag" == "$KRUNKIT_TAG" ]] && return 0
+  if [[ "$tag" == "$KRUNKIT_TAG" ]]; then moved krunkit containers/krunkit "$tag" "$KRUNKIT_COMMIT"; return; fi
   if ! old_enough krunkit "$t"; then
     log "krunkit: $tag is $(age_days "$t") days old; waiting"; return 0
   fi
@@ -139,6 +150,7 @@ krunkit() {
   sum="$(sha256 "$fd")" || { manual "krunkit $KRUNKIT_TAG -> $tag: edk2/KRUN_EFI.silent.fd is gone"; return 0; }
   kind="$(kind_of "$KRUNKIT_TAG" "$tag")"
   set_pin "$kind" KRUNKIT_TAG "$tag"
+  set_pin "$kind" KRUNKIT_COMMIT "$(git -C "$dir" rev-parse HEAD)"   # the clone above is of that tag
   set_pin "$kind" EDK2_FD_SHA256 "$sum"
   note "$kind" "krunkit $KRUNKIT_TAG -> $tag (patches apply; EDK2 firmware re-hashed)"
 }
@@ -151,11 +163,11 @@ krunkit() {
 llama() {
   local tag t commit ui f sum
   read -r tag t < <(latest_release ggml-org/llama.cpp) && [[ -n "$tag" ]] || return 1
-  [[ "$tag" == "$LLAMA_CPP_TAG" ]] && return 0
+  if [[ "$tag" == "$LLAMA_CPP_TAG" ]]; then moved llama.cpp ggml-org/llama.cpp "$tag" "$LLAMA_CPP_COMMIT"; return; fi
   if ! old_enough llama "$t"; then
     log "llama.cpp: $tag is $(age_days "$t") days old; waiting"; return 0
   fi
-  commit="$(gh api "repos/ggml-org/llama.cpp/commits/$tag" --jq .sha)" && [[ -n "$commit" ]] || return 1
+  commit="$(tag_commit ggml-org/llama.cpp "$tag")" && [[ -n "$commit" ]] || return 1
   ui="$(gh release download "$tag" --repo ggml-org/llama.cpp --pattern nightly-tag.txt --output - | tr -d '[:space:]')" \
     && [[ "$ui" =~ ^b[0-9]+$ ]] || return 1
   f="$PINS/llama-ui.tar.gz"
@@ -168,16 +180,24 @@ llama() {
   note review "llama.cpp $LLAMA_CPP_TAG -> $tag (${commit:0:8}; web UI $ui re-hashed; host and guest move together: test on hardware)"
 }
 
-# ---- Homebrew build inputs: CI installs whatever homebrew-core ships, so follow it (no wait:
-#      homebrew-core's own review is the gate) --------------------------------------------------
-brew_formula() { # <formula> <VAR> <label>
-  local want have="${!2}" kind
-  want="$(curl -fsSL "https://formulae.brew.sh/api/formula/$1.json" | jq -r '.versions.stable // empty')"
-  [[ -n "$want" ]] || return 1
-  [[ "$want" == "$have" ]] && return 0
+# ---- Homebrew build inputs: the build installs the pinned bottle whatever Homebrew has now; this
+#      proposes the current one (no wait: homebrew-core's review is the gate). A bottle rebuilt
+#      under the same version changes the hash alone.
+brew_formula() { # <formula> <version VAR> <bottle sha256 VAR> <label>
+  local json want sum have="${!2}" have_sum="${!3}" kind
+  json="$(curl -fsSL "https://formulae.brew.sh/api/formula/$1.json")" || return 1
+  want="$(jq -r '.versions.stable // empty' <<< "$json")"
+  sum="$(jq -r --arg tag "$BREW_BOTTLE_TAG" '.bottle.stable.files[$tag].sha256 // empty' <<< "$json")"
+  [[ -n "$want" && -n "$sum" ]] || return 1
+  [[ "$want" == "$have" && "$sum" == "$have_sum" ]] && return 0
   kind="$(kind_of "$have" "$want")"
   set_pin "$kind" "$2" "$want"
-  note "$kind" "$3 $have -> $want (Homebrew)"
+  set_pin "$kind" "$3" "$sum"
+  if [[ "$want" == "$have" ]]; then
+    note "$kind" "$4 $have: Homebrew rebuilt the bottle (same version, new hash)"
+  else
+    note "$kind" "$4 $have -> $want (Homebrew)"
+  fi
 }
 
 # ---- dev container tools (.devcontainer/; nothing here ships) --------------------------------------
@@ -243,8 +263,8 @@ review_pins() {
 for c in fcos gvproxy libkrun krunkit llama; do
   "$c" || warn "$c: lookup failed"
 done
-brew_formula molten-vk MOLTENVK_VERSION MoltenVK || warn "molten-vk: lookup failed"
-brew_formula libepoxy LIBEPOXY_VERSION libepoxy || warn "libepoxy: lookup failed"
+brew_formula molten-vk MOLTENVK_VERSION MOLTENVK_BOTTLE_SHA256 MoltenVK || warn "molten-vk: lookup failed"
+brew_formula libepoxy LIBEPOXY_VERSION LIBEPOXY_BOTTLE_SHA256 libepoxy || warn "libepoxy: lookup failed"
 rustup_init || warn "rustup-init: lookup failed"
 devcontainer_cli || warn "devcontainer CLI: lookup failed"
 review_pins || warn "review scan incomplete"

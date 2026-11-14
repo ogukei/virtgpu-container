@@ -15,7 +15,7 @@ log "gvproxy $GVPROXY_VERSION fetched"
 # directory, so the license files vendored at the tag are those of the modules in the binary;
 # the Go standard library (BSD-3-Clause) is taken at the Go version the module declares.
 GVPROXY_SRC="$SRC/gvisor-tap-vsock"
-checkout_ref "$GVPROXY_SRC" "$GVPROXY_REPO" "$GVPROXY_VERSION" "$GVPROXY_VERSION"
+checkout_ref "$GVPROXY_SRC" "$GVPROXY_REPO" "$GVPROXY_VERSION" "$GVPROXY_COMMIT"
 GO_VERSION="$(sed -n 's/^go \([0-9.]*\)$/\1/p' "$GVPROXY_SRC/go.mod" | head -1)"
 [[ -n "$GO_VERSION" ]] || die "no go directive in $GVPROXY_SRC/go.mod"
 [[ -f "$GVPROXY_SRC/vendor/modules.txt" ]] || die "no vendor/ directory in gvisor-tap-vsock $GVPROXY_VERSION"

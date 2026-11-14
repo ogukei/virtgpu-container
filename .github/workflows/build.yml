@@ -130,15 +130,12 @@ jobs:
           persist-credentials: false   # .github/workflows/ci/*.sh build third-party code; no token in .git/config
 
       - name: Build inputs from Homebrew (never used at runtime)
-        run: |
-          brew install molten-vk libepoxy
-          brew list --versions molten-vk libepoxy
+        run: bash .github/workflows/ci/brew-inputs.sh
 
       - name: Python venv for meson (keeps the runner's Python untouched)
         run: |
           python3 -m venv "$WORK/venv"
-          "$WORK/venv/bin/pip" install --quiet --upgrade pip
-          "$WORK/venv/bin/pip" install --quiet meson pyyaml   # virglrenderer's gallium meson imports yaml
+          "$WORK/venv/bin/pip" install --quiet --disable-pip-version-check -r .github/workflows/ci/requirements.txt
           echo "$WORK/venv/bin" >> "$GITHUB_PATH"
           "$WORK/venv/bin/meson" --version; "$WORK/venv/bin/python3" -c 'import yaml, sys; print("pyyaml", yaml.__version__, sys.executable)'
           echo "cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"

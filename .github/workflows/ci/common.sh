@@ -44,19 +44,16 @@ sha256_check() {
   fi
 }
 
-# Clone-or-update a repo to an exact ref. Usage: checkout_ref <dir> <repo> <ref-or-branch> [<commit>]
+# Clone-or-update a repo and check out one commit. The ref (a tag or a branch) only says what to
+# fetch; what is built is the commit. Usage: checkout_ref <dir> <repo> <tag-or-branch> <commit>
 checkout_ref() {
-  local dir="$1" repo="$2" ref="$3" commit="${4:-}"
+  local dir="$1" repo="$2" ref="$3" commit="${4:?checkout_ref: no commit for $2}"
   if [[ ! -d "$dir/.git" ]]; then
     log "cloning $repo -> $dir"
     git clone --filter=blob:none "$repo" "$dir"
   fi
   git -C "$dir" fetch --quiet origin "$ref"
-  if [[ -n "$commit" ]]; then
-    git -C "$dir" checkout --quiet --detach "$commit"
-  else
-    git -C "$dir" checkout --quiet --detach FETCH_HEAD
-  fi
+  git -C "$dir" checkout --quiet --detach "$commit"
   log "$(basename "$dir") @ $(git -C "$dir" rev-parse --short HEAD) ($(git -C "$dir" log -1 --format=%cd --date=short))"
 }
 

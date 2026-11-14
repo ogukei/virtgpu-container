@@ -7,7 +7,7 @@ require_macos
 KRUNKIT_SRC="$SRC/krunkit"
 # the cached checkout carries the previous run's patches: drop them before moving to the tag
 [[ -d "$KRUNKIT_SRC/.git" ]] && git -C "$KRUNKIT_SRC" reset --quiet --hard
-checkout_ref "$KRUNKIT_SRC" "$KRUNKIT_REPO" "$KRUNKIT_TAG" "$KRUNKIT_TAG"
+checkout_ref "$KRUNKIT_SRC" "$KRUNKIT_REPO" "$KRUNKIT_TAG" "$KRUNKIT_COMMIT"
 # .github/workflows/ci/patches/krunkit: changes not (yet) upstream; see each patch's message
 for p in "$ROOT"/.github/workflows/ci/patches/krunkit/*.patch; do
   git -C "$KRUNKIT_SRC" apply "$p" || die "patch does not apply: $p"
@@ -16,7 +16,7 @@ done
 
 # build.rs adds "$PREFIX/lib" to the link search path; the recorded dependency becomes the
 # install name of libkrun.dylib, i.e. @rpath/libkrun-efi.1.dylib.
-( cd "$KRUNKIT_SRC" && PREFIX="$STAGING" cargo build --release )
+( cd "$KRUNKIT_SRC" && PREFIX="$STAGING" cargo build --release --locked )
 BIN="$KRUNKIT_SRC/target/release/krunkit"
 [[ -x "$BIN" ]] || die "krunkit binary not produced"
 install -d "$STAGING/bin" "$STAGING/share/krunkit"

@@ -30,18 +30,29 @@ VIRGL_BRANCH="main-macos"
 VIRGL_COMMIT="40a802c0c629496cea05e8eb4d4aceff9a1fa58f"   # branch head, 2026-02-03
 
 # ---- libkrun (EFI variant) and krunkit ----------------------------------------------------
+# Each is a release tag and the commit that tag named when it was pinned. The commit is what gets
+# built: a tag can be moved upstream, a commit cannot.
 LIBKRUN_REPO="https://github.com/containers/libkrun.git"
 LIBKRUN_TAG="v1.19.8"          # balloon Replace mode: reported free pages go back to the host on macOS; 2026-11-06
+LIBKRUN_COMMIT="c4d283c233bc0ae1993c289ec2a1b4da2242f1f8"
 KRUNKIT_REPO="https://github.com/containers/krunkit.git"
 KRUNKIT_TAG="v1.3.2"           # 2026-07-03; carries edk2/KRUN_EFI.silent.fd since ee24161; + ci/patches/krunkit
+KRUNKIT_COMMIT="a096d4aa3dc70fc1b577eaef4829b19abf9fa7ad"
 # EDK2 firmware blob shipped in the krunkit repo (origin: libkrun v1.19.0 edk2/Sources.txt,
 # slp/edk2 13e8adac, BSD-2-Clause-Patent). Empty = record on first build, then pin.
 EDK2_FD_SHA256="9ba725c245f634c86d9cc0850ddcb60b7efe05c6abb53f7ebabf9cd0b070d3de"   # observed in CI 2026-11-03 (krunkit v1.3.2)
 
 # ---- build inputs taken from Homebrew bottles in CI (bundled and re-signed, never loaded
 #      from /opt/homebrew at runtime). Versions as published by formulae.brew.sh 2026-11-03.
+# Each with the SHA-256 of its bottle for the runner's macOS, as formulae.brew.sh publishes it.
+# ci/brew-inputs.sh downloads exactly that bottle from Homebrew's storage (which is addressed by
+# hash) and installs it from the file, so a newer bottle in Homebrew changes nothing here until
+# the pin moves.
+BREW_BOTTLE_TAG="arm64_tahoe"   # the bottles of the macos-26 runner
 MOLTENVK_VERSION="1.4.2"
+MOLTENVK_BOTTLE_SHA256="5a83a9421fb588695613464a75ea469443f9aef72db475c3b2ae64dccc97c98a"
 LIBEPOXY_VERSION="1.5.10"
+LIBEPOXY_BOTTLE_SHA256="b6b93f3e18a09a60f0a2e7b6f91eef274d0a34840d5141446535f6ef949377b4"
 
 # ---- Rust toolchain for the virtgpu-container CLI (rust-toolchain.toml must name the same version) ----
 RUST_TOOLCHAIN="1.99.1"
@@ -62,6 +73,7 @@ MACOS_MIN="26.0"
 # ---- gvproxy (official release binary, re-signed at bundle time) ---------------------------
 GVPROXY_VERSION="v0.9.0"
 GVPROXY_REPO="https://github.com/containers/gvisor-tap-vsock.git"   # for the vendored dependency licenses only
+GVPROXY_COMMIT="6dbb5d4fa0033356c72a201346f8350594229868"           # what the tag named when it was pinned
 GVPROXY_DARWIN_URL="https://github.com/containers/gvisor-tap-vsock/releases/download/${GVPROXY_VERSION}/gvproxy-darwin"
 GVPROXY_DARWIN_SHA256="e2a6825ba789fe588828b418c09aaf16525dec6d8cb2d16c94e72535dd4606be"
 
