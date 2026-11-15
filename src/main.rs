@@ -22,7 +22,7 @@ under one state directory.
 
   virtgpu-container up                       start the VM
   virtgpu-container down                     stop the VM (clean guest power-off)
-  virtgpu-container status                   processes, published ports, shares, pins
+  virtgpu-container status                   processes, published ports, shares, allowed ports, pins
   virtgpu-container socket                   print the API URL (plain string), e.g.
                                                export DOCKER_HOST=\"$(virtgpu-container socket)\"
                                                docker context create virtgpu-container --docker \"host=$(virtgpu-container socket)\"
@@ -33,6 +33,11 @@ under one state directory.
   virtgpu-container share add DIR[:w]        let the VM use DIR, under /mnt/share (read-only unless :w)
   virtgpu-container share rm DIR             stop sharing DIR
   virtgpu-container share ls                 list the shared directories
+
+  virtgpu-container network port allow PORT  let other machines reach the published port PORT
+                                             (it listens on all of the Mac's addresses, not only 127.0.0.1)
+  virtgpu-container network port deny PORT   back to 127.0.0.1 only
+  virtgpu-container network port ls          list the allowed ports
 
   virtgpu-container update-vm                update the VM's OS to the version this release ships (up does it too)
   virtgpu-container reset                    wipe the VM disk (Ignition runs again on the next up)
@@ -86,7 +91,7 @@ fn run() -> Result<ExitCode> {
     }
     if !matches!(
         cmd,
-        "up" | "down" | "status" | "share" | "update-vm" | "reset" | "ssh" | "logs"
+        "up" | "down" | "status" | "share" | "network" | "update-vm" | "reset" | "ssh" | "logs"
     ) {
         bail!("unknown command: {cmd} (try: virtgpu-container help)");
     }
@@ -101,6 +106,7 @@ fn run() -> Result<ExitCode> {
         "reset" => cli::machine::reset(&kit)?,
         "status" => cli::info::status(&kit),
         "share" => cli::machine::share(&kit, rest)?,
+        "network" => cli::network::network(&kit, rest)?,
         "logs" => cli::info::logs(&kit, rest)?,
         "ssh" => {
             let code = cli::machine::ssh_cmd(&kit, rest)?;

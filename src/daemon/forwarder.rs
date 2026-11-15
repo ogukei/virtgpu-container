@@ -1,9 +1,12 @@
-//! port-forwarder <podman.sock> <gvproxy.sock> <vm-ip>
+//! port-forwarder <podman.sock> <gvproxy.sock> <vm-ip> <allowed-ports file>
 //!
 //! Make `docker run -p HOST:GUEST` reach the Mac. The guest's podman knows nothing about the
 //! host, so this watches the Docker-compatible events stream on the VM's API socket and asks
 //! gvproxy (host-side unix API, no token needed) to expose / unexpose 127.0.0.1:HOST ->
-//! VM_IP:HOST. Published ports are only ever bound on the loopback address.
+//! VM_IP:HOST. A port listed in the allowed-ports file (`network port allow`) is bound on all of
+//! the Mac's addresses instead. The address is chosen here, from that file alone: what the
+//! container asked for (`-p 0.0.0.0:...`) plays no part, since podman reports 0.0.0.0 for a
+//! port published without an address as well.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,10 +15,13 @@ use std::time::Duration;
 use http_body_util::BodyExt;
 use hyper::Method;
 use serde_json::{Value, json};
-use tokio::signal::unix::{SignalKind, signal};
+use tokio::signal::unix::{Signal, SignalKind, signal};
 
-use crate::kit::http;
+use crate::kit::{http, network};
 use crate::ui::{Context, Result, bail};
+
+const LOOPBACK: &str = "127.0.0.1";
+const ALL_ADDRESSES: &str = "0.0.0.0";
 
 fn say(msg: impl std::fmt::Display) {
     eprintln!("virtgpu-container forwarder: {msg}");
@@ -25,11 +31,13 @@ fn short(id: &str) -> &str {
     id.get(..12).unwrap_or(id)
 }
 
-/// Ports the guest may take on the Mac's loopback: not the privileged ones.
-fn port_allowed(p: &str) -> bool {
-    !p.is_empty()
-        && p.bytes().all(|b| b.is_ascii_digit())
-        && p.parse::<u32>().is_ok_and(|n| (1024..=65535).contains(&n))
+/// The Mac address that the forward of `port` listens on.
+fn listen_host(allowed: &[u16], port: u16) -> &'static str {
+    if allowed.contains(&port) {
+        ALL_ADDRESSES
+    } else {
+        LOOPBACK
+    }
 }
 
 /// (protocol, host port) pairs a container publishes, from `NetworkSettings.Ports`.
@@ -80,12 +88,22 @@ fn take_events(buf: &mut Vec<u8>) -> Result<Vec<Value>> {
     Ok(events)
 }
 
+/// A forward that gvproxy holds.
+struct Forward {
+    /// the container that publishes the port
+    owner: String,
+    /// the Mac address it listens on
+    host: &'static str,
+}
+
 struct Forwarder {
     podman: PathBuf,
     gvproxy: PathBuf,
     vm_ip: String,
-    /// "proto:port" -> container id
-    exposed: HashMap<String, String>,
+    /// the file of `network port allow`
+    allowed: PathBuf,
+    /// (protocol, host port) -> its forward
+    exposed: HashMap<(String, u16), Forward>,
 }
 
 impl Forwarder {
@@ -118,58 +136,111 @@ impl Forwarder {
         Ok(())
     }
 
+    /// Ask gvproxy for the forward of `key` on `host`, and record it.
+    async fn expose_on(&mut self, id: &str, key: &(String, u16), host: &'static str) -> Result<()> {
+        let (proto, port) = (&key.0, key.1);
+        let req = json!({
+            "local": format!("{host}:{port}"),
+            "remote": format!("{}:{port}", self.vm_ip),
+            "protocol": proto,
+        });
+        self.gvproxy_post("expose", req).await?;
+        say(format!(
+            "published {host}:{port}/{proto} -> {} (container {})",
+            self.vm_ip,
+            short(id)
+        ));
+        let owner = id.to_owned();
+        self.exposed.insert(key.clone(), Forward { owner, host });
+        Ok(())
+    }
+
     async fn expose(&mut self, id: &str, ports: Vec<(String, String)>) {
+        let allowed = network::read(&self.allowed);
         for (proto, port) in ports {
-            if !port_allowed(&port) {
+            let Some(port) = network::host_port(&port) else {
                 say(format!(
                     "refusing to publish host port {port} for container {} (ports below 1024 are not forwarded)",
                     short(id)
                 ));
                 continue;
-            }
-            let key = format!("{proto}:{port}");
+            };
+            let key = (proto, port);
             if self.exposed.contains_key(&key) {
                 continue;
             }
-            let req = json!({
-                "local": format!("127.0.0.1:{port}"),
-                "remote": format!("{}:{port}", self.vm_ip),
-                "protocol": proto,
-            });
-            match self.gvproxy_post("expose", req).await {
-                Ok(()) => {
-                    self.exposed.insert(key, id.to_owned());
-                    say(format!(
-                        "published 127.0.0.1:{port}/{proto} -> {} (container {})",
-                        self.vm_ip,
-                        short(id)
-                    ));
-                }
-                Err(e) => say(format!("expose {key} for {}: {e}", short(id))),
+            let host = listen_host(&allowed, port);
+            if let Err(e) = self.expose_on(id, &key, host).await {
+                say(format!(
+                    "expose {host}:{port}/{} for {}: {e}",
+                    key.0,
+                    short(id)
+                ));
             }
         }
     }
 
+    /// Take the forward of `key` away from gvproxy. It stays recorded when gvproxy fails to.
+    async fn unexpose(&mut self, key: &(String, u16)) -> Result<()> {
+        let Some(forward) = self.exposed.get(key) else {
+            return Ok(());
+        };
+        let (proto, port, host) = (&key.0, key.1, forward.host);
+        let req = json!({"local": format!("{host}:{port}"), "protocol": proto});
+        self.gvproxy_post("unexpose", req).await?;
+        say(format!(
+            "unpublished {host}:{port}/{proto} (container {})",
+            short(&forward.owner)
+        ));
+        self.exposed.remove(key);
+        Ok(())
+    }
+
     async fn unexpose_container(&mut self, id: &str) {
-        let keys: Vec<String> = self
+        let keys: Vec<(String, u16)> = self
             .exposed
             .iter()
-            .filter(|(_, owner)| owner.as_str() == id)
-            .map(|(k, _)| k.clone())
+            .filter(|(_, forward)| forward.owner == id)
+            .map(|(key, _)| key.clone())
             .collect();
         for key in keys {
-            let Some((proto, port)) = key.split_once(':') else {
-                continue;
-            };
-            let req = json!({"local": format!("127.0.0.1:{port}"), "protocol": proto});
-            if let Err(e) = self.gvproxy_post("unexpose", req).await {
-                say(format!("unexpose {key}: {e}"));
+            if let Err(e) = self.unexpose(&key).await {
+                // the container is gone: its port is free for the next one either way
+                say(format!("unexpose {}/{}: {e}", key.1, key.0));
+                self.exposed.remove(&key);
             }
-            say(format!(
-                "unpublished 127.0.0.1:{port}/{proto} (container {})",
-                short(id)
-            ));
-            self.exposed.remove(&key);
+        }
+    }
+
+    /// The allowed ports changed: move the forwards that listen on the address they no longer
+    /// should. gvproxy closes the listener only; connections that are open stay until they end.
+    ///
+    /// A move that fails must not leave a port open that should be closed, nor take away a
+    /// port that worked. A forward that gvproxy does not give up stays recorded where it is,
+    /// and the next change tries again. A port that cannot be opened on all addresses (another
+    /// program has it there) goes back to 127.0.0.1.
+    async fn rebind(&mut self) {
+        let allowed = network::read(&self.allowed);
+        let moved: Vec<((String, u16), String)> = self
+            .exposed
+            .iter()
+            .filter(|(key, forward)| forward.host != listen_host(&allowed, key.1))
+            .map(|(key, forward)| (key.clone(), forward.owner.clone()))
+            .collect();
+        for (key, owner) in moved {
+            let (host, port, proto) = (listen_host(&allowed, key.1), key.1, &key.0);
+            if let Err(e) = self.unexpose(&key).await {
+                say(format!("moving {port}/{proto} to {host}: {e}"));
+                continue;
+            }
+            if let Err(e) = self.expose_on(&owner, &key, host).await {
+                say(format!("moving {port}/{proto} to {host}: {e}"));
+                if host == ALL_ADDRESSES
+                    && let Err(e) = self.expose_on(&owner, &key, LOOPBACK).await
+                {
+                    say(format!("expose {LOOPBACK}:{port}/{proto}: {e}"));
+                }
+            }
         }
     }
 
@@ -195,8 +266,8 @@ impl Forwarder {
         let gone: Vec<String> = self
             .exposed
             .values()
+            .map(|forward| forward.owner.clone())
             .filter(|owner| !ids.contains(owner))
-            .cloned()
             .collect();
         for id in gone {
             self.unexpose_container(&id).await;
@@ -229,8 +300,8 @@ impl Forwarder {
         }
     }
 
-    /// Follow the events stream until it ends.
-    async fn watch(&mut self) -> Result<()> {
+    /// Follow the events stream until it ends, and the allowed ports as `hup` reports changes.
+    async fn watch(&mut self, hup: &mut Signal) -> Result<()> {
         let filters = http::query_escape(
             r#"{"type":["container"],"event":["start","die","stop","kill","remove"]}"#,
         );
@@ -240,7 +311,18 @@ impl Forwarder {
         }
         let mut body = resp.into_body();
         let mut buf: Vec<u8> = Vec::new();
-        while let Some(frame) = body.frame().await {
+        loop {
+            // Only waiting is raced: SIGHUP never interrupts a forward that is being made.
+            let frame = tokio::select! {
+                frame = body.frame() => frame,
+                _ = hup.recv() => {
+                    self.rebind().await;
+                    continue;
+                }
+            };
+            let Some(frame) = frame else {
+                bail!("events stream ended");
+            };
             let frame = frame.ctx("events stream")?;
             let Some(data) = frame.data_ref() else {
                 continue;
@@ -250,30 +332,32 @@ impl Forwarder {
                 self.handle(&ev).await;
             }
         }
-        bail!("events stream ended")
     }
 }
 
-pub async fn run(podman: &Path, gvproxy: &Path, vm_ip: &str) -> Result<()> {
+pub async fn run(podman: &Path, gvproxy: &Path, vm_ip: &str, allowed: &Path) -> Result<()> {
     let mut f = Forwarder {
         podman: podman.to_path_buf(),
         gvproxy: gvproxy.to_path_buf(),
         vm_ip: vm_ip.to_owned(),
+        allowed: allowed.to_path_buf(),
         exposed: HashMap::new(),
     };
     let mut term = signal(SignalKind::terminate()).ctx("SIGTERM handler")?;
     let mut int = signal(SignalKind::interrupt()).ctx("SIGINT handler")?;
+    let mut hup = signal(SignalKind::hangup()).ctx("SIGHUP handler")?;
     say(format!(
-        "{} -> gvproxy {} (published ports bind on 127.0.0.1)",
+        "{} -> gvproxy {} (published ports bind on {LOOPBACK}, those listed in {} on {ALL_ADDRESSES})",
         podman.display(),
-        gvproxy.display()
+        gvproxy.display(),
+        allowed.display()
     ));
     loop {
         let cycle = async {
             match f.reconcile().await {
                 Err(e) => say(format!("reconcile: {e} (retrying)")),
                 Ok(()) => {
-                    if let Err(e) = f.watch().await {
+                    if let Err(e) = f.watch(&mut hup).await {
                         say(format!("{e} (reconnecting)"));
                     }
                 }
@@ -296,13 +380,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ports() {
-        assert!(port_allowed("8080"));
-        assert!(port_allowed("1024"));
-        assert!(!port_allowed("80"));
-        assert!(!port_allowed("65536"));
-        assert!(!port_allowed("8o80"));
-        assert!(!port_allowed(""));
+    fn only_allowed_ports_listen_on_all_addresses() {
+        assert_eq!(listen_host(&[], 8080), "127.0.0.1");
+        assert_eq!(listen_host(&[8080], 8080), "0.0.0.0");
+        assert_eq!(listen_host(&[8080], 8081), "127.0.0.1");
     }
 
     #[test]

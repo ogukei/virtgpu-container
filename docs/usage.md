@@ -59,10 +59,11 @@ virtgpu-container up
 ```
 
 The first `up` takes a few minutes: it expands the Fedora CoreOS image into the VM's disk, boots
-it and configures it. Every `up` also loads the llama.cpp image of the installed release into the
-VM, unless it is already there.
+it and configures it. Every `up` also puts the GPU backend that containers load into the VM. It
+pulls no image: docker does that where an image is first used.
 
-See what is running (processes, published ports, shared directories, pinned versions):
+See what is running (processes, published ports, shared directories, ports allowed for other
+machines, pinned versions):
 
 ```sh
 virtgpu-container status
@@ -282,31 +283,42 @@ this way live on the VM disk, unless the cache is a writable share.
 ## Ports and network
 
 - `-p HOST:GUEST` works as with Docker Desktop. Published ports are bound to the Mac's
-  `127.0.0.1` only, and host ports below 1024 are not forwarded.
+  `127.0.0.1` unless you allow them for other machines (below), and host ports below 1024 are
+  not forwarded.
 - From the VM, the Mac's own addresses are blocked (nftables in the guest, applied again on every
   `up`). The rest of your LAN and the Internet are reachable, as from any process of yours.
 
 ### Reaching a port from another machine
 
-Published ports listen on the Mac's `127.0.0.1` and nowhere else: `-p 0.0.0.0:8080:8080` does
-the same as `-p 8080:8080`, and no setting changes it. The address is chosen on the Mac, by
-virtgpu-container, and not by the container.
+A published port listens on the Mac's `127.0.0.1`, so only the Mac itself reaches it. To let
+other machines reach one, for example to call llama.cpp's API from another computer, allow its
+host port:
 
-To call llama.cpp's API from another machine, forward the port yourself, outside
-virtgpu-container:
+```sh
+virtgpu-container network port allow 8080
+```
 
-- An SSH tunnel from the other machine, when Remote Login is on for the Mac. The port then
-  appears on that machine's `127.0.0.1`:
+Port 8080 then listens on all of the Mac's addresses (`0.0.0.0`) whenever a container publishes
+it.
 
-  ```sh
-  ssh -N -L 8080:127.0.0.1:8080 user@mac.local
-  ```
+- It takes effect at once, also for a container that is running, and is remembered until
+  `virtgpu-container network port deny 8080` takes it back. `network port ls` and `status` list
+  the allowed ports.
+- What counts is the host port, the first number of `-p 8080:8080`, for TCP and UDP alike. An
+  address in `-p` plays no part: `-p 0.0.0.0:8080:8080` does the same as `-p 8080:8080`, so a
+  compose file cannot open a port that you did not allow.
+- All of the Mac's addresses means every network the Mac is on, a VPN included, and not only
+  your LAN.
+- `deny` stops new connections from other machines. Connections that are open stay until they
+  close; restart the container to cut them.
+- `llama-server` answers every request unless it is started with `--api-key`.
 
-- A reverse proxy on the Mac (Caddy, nginx, ...) that listens on the Mac's LAN address and
-  forwards to `127.0.0.1:8080`.
+Without allowing a port, an SSH tunnel from the other machine reaches it too, when Remote Login
+is on for the Mac. The port then appears on that machine's `127.0.0.1`:
 
-With a reverse proxy, everyone who can reach the Mac can reach the server, and `llama-server`
-answers every request unless it is started with `--api-key`.
+```sh
+ssh -N -L 8080:127.0.0.1:8080 user@mac.local
+```
 
 ## VM size
 

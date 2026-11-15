@@ -140,7 +140,12 @@
 
 ;; ---- network -------------------------------------------------------------------------------
 ;; gvproxy is the only process that needs the outside (the other fragments deny IP networking).
-;; bind/inbound: loopback only. unix sockets: the state's run/ and tmp/ only.
+;; bind/inbound: any port, on any address of the Mac. As a local address "localhost" matches
+;; every address of this host and not only loopback (measured on macOS 26.7: under these two
+;; rules a process listens on 0.0.0.0 or on a LAN address and is reached there), and SBPL takes
+;; no other host than "*". So the address of a published port is not enforced here: the port
+;; forwarder chooses it (src/daemon/forwarder.rs, `network port allow`).
+;; unix sockets: the state's run/ and tmp/ only.
 (allow network-outbound (remote ip "*:*"))
 (allow network-bind (local ip "localhost:*"))
 (allow network-inbound (local ip "localhost:*"))

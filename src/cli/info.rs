@@ -7,7 +7,7 @@ use hyper::Method;
 use crate::cli::{machine, notice};
 use crate::kit::paths::Kit;
 use crate::kit::units::{self, Unit};
-use crate::kit::{http, pins, shares};
+use crate::kit::{http, network, pins, shares};
 use crate::ui::{Context, Result, bail, sanitize};
 
 /// Published ports as gvproxy reports them ("127.0.0.1:8080 -> 192.168.127.2:8080 ...").
@@ -72,6 +72,9 @@ pub fn status(kit: &Kit) {
     }
     if machine::shares_pending(kit) {
         println!("share  : `share ls` differs; virtgpu-container down, then up to apply");
+    }
+    for port in network::allowed(kit) {
+        println!("network: port {port} allowed for other machines");
     }
     println!(
         "pins   : llama.cpp {}  virgl {}  libkrun {}  krunkit {}  FCOS {}",

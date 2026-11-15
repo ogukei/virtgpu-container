@@ -2,6 +2,7 @@
 //! Seatbelt profiles, pins, ssh to the guest, HTTP over unix sockets.
 
 pub mod http;
+pub mod network;
 pub mod paths;
 pub mod pins;
 pub mod profile;
