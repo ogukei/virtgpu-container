@@ -9,7 +9,7 @@ require_macos
 libepoxy_version="$(brew_version libepoxy)"
 moltenvk_version="$(brew_version molten-vk)"
 log "build inputs from Homebrew: libepoxy $libepoxy_version, molten-vk $moltenvk_version"
-command -v meson >/dev/null || die "meson missing (workflow creates .work/venv with meson + pyyaml)"
+command -v meson >/dev/null || die "meson missing (workflow creates .work/compile/venv with meson + pyyaml)"
 
 VIRGL_SRC="$SRC/virglrenderer"; VIRGL_BUILD="$BUILD/virglrenderer"
 checkout_ref "$VIRGL_SRC" "$VIRGL_REPO" "$VIRGL_BRANCH" "$VIRGL_COMMIT"

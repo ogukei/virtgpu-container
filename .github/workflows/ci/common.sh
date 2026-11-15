@@ -7,12 +7,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 # shellcheck source=../../../VERSIONS
 source "$ROOT/VERSIONS"
 
+# Each stage keeps its files in a directory of its own under $WORK: compile/ for the jobs that
+# build (the host job and the guest image job; the directories below), sign/ for sign-bundle.sh,
+# release/ for make-formula.sh, pins/ for scan-pins.sh.
 WORK="${WORK:-$ROOT/.work}"
-SRC="$WORK/src"            # upstream checkouts
-BUILD="$WORK/build"        # out-of-tree build dirs
-STAGING="$WORK/staging"    # install prefix for our own libraries (lib/, include/, lib/pkgconfig/)
-BUNDLE="$WORK/bundle"      # the relocatable bundle being assembled
-OUT="$WORK/out"            # artifacts to upload
+SRC="$WORK/compile/src"            # upstream checkouts
+BUILD="$WORK/compile/build"        # out-of-tree build directories and other intermediate files
+STAGING="$WORK/compile/staging"    # install prefix for our own libraries (lib/, include/, lib/pkgconfig/)
+BUNDLE="$WORK/compile/bundle"      # the relocatable bundle being assembled
+OUT="$WORK/compile/out"            # artifacts to upload
 BREW_PREFIX="${BREW_PREFIX:-/opt/homebrew}"
 JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc)}"
 

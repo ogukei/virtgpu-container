@@ -144,10 +144,10 @@ jobs:
 
       - name: Python venv for meson (keeps the runner's Python untouched)
         run: |
-          python3 -m venv "$WORK/venv"
-          "$WORK/venv/bin/pip" install --quiet --disable-pip-version-check -r .github/workflows/ci/requirements.txt
-          echo "$WORK/venv/bin" >> "$GITHUB_PATH"
-          "$WORK/venv/bin/meson" --version; "$WORK/venv/bin/python3" -c 'import yaml, sys; print("pyyaml", yaml.__version__, sys.executable)'
+          python3 -m venv "$WORK/compile/venv"
+          "$WORK/compile/venv/bin/pip" install --quiet --disable-pip-version-check -r .github/workflows/ci/requirements.txt
+          echo "$WORK/compile/venv/bin" >> "$GITHUB_PATH"
+          "$WORK/compile/venv/bin/meson" --version; "$WORK/compile/venv/bin/python3" -c 'import yaml, sys; print("pyyaml", yaml.__version__, sys.executable)'
           echo "cmake $(cmake --version | head -1) | $(xcodebuild -version | tr '\n' ' ')"
 
       # The runner image has one toolchain, `stable`. rust-toolchain.toml names a release by number,
@@ -183,8 +183,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            .work/src
-            .work/build
+            .work/compile/src
+            .work/compile/build
           key: host-${{ steps.runner.outputs.image }}-${{ steps.brew.outputs.libs }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
 
       - name: ggml (host backend)
@@ -204,7 +204,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bundle-macos-arm64
-          path: .work/out/
+          path: .work/compile/out/
           if-no-files-found: error
 
       # Only a complete build, only when there was nothing to restore, and only on main: a cache
@@ -216,8 +216,8 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            .work/src
-            .work/build
+            .work/compile/src
+            .work/compile/build
           key: host-${{ steps.runner.outputs.image }}-${{ steps.brew.outputs.libs }}-${{ hashFiles('VERSIONS', '.github/workflows/ci/**', '.github/workflows/build.yml') }}
 
   # A release's bundle is signed with the Developer ID certificate and notarized by Apple. The
@@ -236,7 +236,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      # everything of this job is under .work/sign; out/ holds only what the script writes
+      # everything of this job is under .work/sign (the build jobs use .work/compile); out/ holds
+      # only what the script writes
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: bundle-macos-arm64
@@ -313,10 +314,10 @@ jobs:
         with:
           name: guest-image-arm64
           path: |
-            .work/out/guest-image-*.oci.tar
-            .work/out/guest-image-*.oci.tar.sha256
-            .work/out/guest-image-*-sources.txt
-            .work/out/fcos.json
+            .work/compile/out/guest-image-*.oci.tar
+            .work/compile/out/guest-image-*.oci.tar.sha256
+            .work/compile/out/guest-image-*-sources.txt
+            .work/compile/out/fcos.json
           if-no-files-found: error
 
   # Keeps the image that guest-image has just built on GHCR, for the runs after this one. It loads
@@ -389,10 +390,10 @@ jobs:
           persist-credentials: false
       - name: Render the Homebrew formula
         run: |
-          mkdir -p src/.work/out
-          cp dist/bundle-macos-arm64/* dist/guest-image-arm64/* src/.work/out/
+          mkdir -p src/.work/release
+          cp dist/bundle-macos-arm64/* dist/guest-image-arm64/* src/.work/release/
           cd src && BUNDLE_TAG="${GITHUB_REF_NAME}" WORK="$PWD/.work" bash .github/workflows/ci/make-formula.sh
-          ruby -c .work/out/virtgpu-container.rb
+          ruby -c .work/release/virtgpu-container.rb
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -400,7 +401,7 @@ jobs:
         run: |
           ls -lR dist
           gh release create "${GITHUB_REF_NAME}" --prerelease --title "${GITHUB_REF_NAME}" --notes "Automated build of ${GITHUB_SHA}" \
-            dist/bundle-macos-arm64/* dist/guest-image-arm64/* src/.work/out/virtgpu-container.rb
+            dist/bundle-macos-arm64/* dist/guest-image-arm64/* src/.work/release/virtgpu-container.rb
 
   # The formula is the one attached to the Release, so what lands on main is what was published
   # with the assets it names. Committed through the API rather than `git push`: GitHub signs

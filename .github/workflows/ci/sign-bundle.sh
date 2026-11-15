@@ -3,7 +3,7 @@
 # signs it again with the Developer ID certificate, has Apple notarize it, and packs it under the
 # same name. Nothing from the bundle is run here: this is the one job that sees the certificate.
 #
-# The job keeps its files under $WORK/sign, apart from what the build jobs put in $WORK:
+# The job keeps its files under $WORK/sign, apart from what the build jobs put in $WORK/compile:
 #   host-artifact/   what the host job uploaded (the workflow downloads it here)
 #   bundle/          that bundle, unpacked and signed again
 #   out/             what this script writes, and all that the job uploads and the Release publishes
