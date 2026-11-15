@@ -95,6 +95,60 @@ pub fn mount_shares(kit: &Kit) {
     }
 }
 
+/// Runs in the guest as root, with the library on stdin. It puts the library where the VM's
+/// podman finds it, labelled so that containers may read it, and then has that podman give it to
+/// every container: the file, and the variable by which llama.cpp finds an out-of-tree backend.
+/// The file is in place before podman is told of it, since podman refuses to start a container
+/// whose volume is missing. `{append=true}` keeps podman's own defaults.
+const INSTALL_BACKEND: &str = r#"set -e
+dir=/var/lib/virtgpu-container
+lib=$dir/libggml-virtgpu.so
+mkdir -p "$dir"
+cat > "$lib.new"
+chmod 0644 "$lib.new"
+chcon -t container_file_t "$lib.new"
+mv -f "$lib.new" "$lib"
+cat > /etc/containers/containers.conf.d/20-virtgpu-container-backend.conf <<EOF
+[containers]
+volumes = ["$lib:/opt/virtgpu-container/libggml-virtgpu.so:ro", {append=true}]
+env = ["GGML_BACKEND_PATH=/opt/virtgpu-container/libggml-virtgpu.so", {append=true}]
+EOF"#;
+
+/// Give every container in the VM llama.cpp's GGML-VirtGPU frontend, the bundle's
+/// libggml-virtgpu.so. llama.cpp built to load its backends at run time (this project's image,
+/// the llama.cpp project's own images of the same release) then runs on the GPU; any other
+/// program ignores the file and the variable. Done on every `up`, so that the library is the one
+/// of the installed release.
+///
+/// podman's API service reads its configuration when it starts and, once the port forwarder
+/// holds a connection to it, does not stop by itself: a service that is already running goes on
+/// creating containers without the library (seen on a VM whose configuration was changed by
+/// hand). So it is restarted if it runs. That does not touch running containers.
+pub fn install_backend(kit: &Kit) {
+    let lib = kit.resource("libggml-virtgpu.so");
+    let Ok(file) = std::fs::File::open(&lib) else {
+        warn(format!(
+            "no {}: containers will not have the GPU",
+            lib.display()
+        ));
+        return;
+    };
+    let ok = ssh::command(kit, &[])
+        .arg(format!("sudo sh -c {}", sh_quote(INSTALL_BACKEND)))
+        .stdin(Stdio::from(file))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !ok {
+        warn("guest: could not install the GPU backend for containers");
+        return;
+    }
+    if !ssh::run(kit, &[], "systemctl --user try-restart podman.service") {
+        warn("guest: could not restart podman's API service; containers may lack the GPU backend");
+    }
+}
+
 /// One line about the guest: kernel, GPU device nodes, podman socket state.
 pub fn summary(kit: &Kit) -> String {
     let out = ssh::output(

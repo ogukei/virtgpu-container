@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # MACOS job `sign`, releases only. Takes the app bundle that the host job built and signed ad-hoc,
-# puts the guest image into it, signs it with the Developer ID certificate, has Apple notarize it,
+# puts the guest image and the GGML-VirtGPU frontend into it, signs it with the Developer ID certificate, has Apple notarize it,
 # staples the ticket to it and packs it under the same name. Nothing from the bundle or the image
 # is run here: this is the one job that sees the certificate.
 #
@@ -28,7 +28,11 @@ OUT="$SIGN/out"
 TARBALL="$SIGN/host-artifact/virtgpu-container-macos-arm64-$TAG.tar.gz"
 [[ -f "$TARBALL" ]] || die "missing $TARBALL (the host job's artifact)"
 GUEST_IMAGE="$SIGN/guest-artifact/guest-image-${LLAMA_CPP_COMMIT:0:8}.oci.tar"
-[[ -f "$GUEST_IMAGE" ]] || die "missing $GUEST_IMAGE (the guest image job's artifact)"
+BACKEND="$SIGN/guest-artifact/libggml-virtgpu.so"
+BACKEND_LICENSE="$SIGN/guest-artifact/virglrenderer-venus_hw.h.txt"
+for f in "$GUEST_IMAGE" "$BACKEND" "$BACKEND_LICENSE"; do
+  [[ -f "$f" ]] || die "missing $f (the guest image job's artifact)"
+done
 TMP="${RUNNER_TEMP:?}"
 KEYCHAIN="$TMP/signing.keychain-db"
 # The steps after this script (the upload) have no use for the certificate or the notary key.
@@ -45,11 +49,13 @@ tar -xzf "$TARBALL" -C "$BUNDLE"
 APP="$BUNDLE/$APP_NAME"
 [[ -d "$APP/Contents/MacOS" ]] || die "no $APP_NAME in $TARBALL"
 
-# ---- the guest image -----------------------------------------------------------------------------
-# The release carries the image that `up` loads into the VM, so that the host side and the guest
-# side of a release cannot be taken apart. It is a resource of the app, and the signature below
-# seals it with the rest.
+# ---- the guest side ------------------------------------------------------------------------------
+# The release carries what `up` puts into the VM: the image, and the GGML-VirtGPU frontend that
+# the VM hands to every container. Host side and guest side of a release then cannot be taken
+# apart. They are resources of the app, and the signature below seals them with the rest.
 cp "$GUEST_IMAGE" "$APP/Contents/Resources/guest-image.oci.tar"
+cp "$BACKEND" "$APP/Contents/Resources/libggml-virtgpu.so"
+cp "$BACKEND_LICENSE" "$APP/Contents/Resources/licenses/virglrenderer-venus_hw.h.txt"
 
 # ---- the certificate, in a keychain of this job -----------------------------------------------
 # The steps GitHub documents for a macOS runner ("Sign Xcode applications"). The runner's image

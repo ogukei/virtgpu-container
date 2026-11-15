@@ -5,9 +5,10 @@ Licensed under the MIT License; see LICENSE.
 This file lists the third-party software that the release artifacts of this project contain
 or are built from, and the license each one is distributed under. The license texts are in
 licenses/ (one file per component, copied verbatim from the upstream source at
-the pinned version). The bundle's licenses/ holds three more files that the build generates,
+the pinned version). The bundle's licenses/ holds four more files that the build generates:
 libkrun-crates.txt, krunkit-crates.txt and gvproxy-deps.txt, with the texts of everything
-statically linked into those binaries. The exact versions and commits are pinned in VERSIONS;
+statically linked into those binaries, and virglrenderer-venus_hw.h.txt, the notice of a header
+compiled into libggml-virtgpu.so. The exact versions and commits are pinned in VERSIONS;
 each release's manifest.json repeats them.
 
 The sources of this repository (src/, profiles/, guest/Containerfile, .github/, docs/,
@@ -25,6 +26,15 @@ llama.cpp / ggml                                   MIT      licenses/llama.cpp.t
   https://github.com/ggml-org/llama.cpp  (commit LLAMA_CPP_COMMIT in VERSIONS)
   Copyright (c) 2023-2026 The ggml authors. Built unmodified; the Metal shader library is
   embedded in libggml-metal.
+
+llama.cpp, GGML-VirtGPU frontend for containers    MIT      licenses/llama.cpp.txt
+  Resources/libggml-virtgpu.so
+  A Linux arm64 library: `virtgpu-container up` copies it into the VM, and the VM gives it to
+  every container. Built unmodified from the same llama.cpp commit by guest/backend.Containerfile
+  on BACKEND_BASE_IMAGE (in VERSIONS). It contains the venus_hw.h header from virglrenderer (MIT,
+  Copyright 2020 Chromium; licenses/virglrenderer-venus_hw.h.txt, taken from the header at build
+  time; in the bundle). It links libdrm and the C and C++ run-time libraries of the container it
+  is loaded in; none of them is in the bundle.
 
 virglrenderer, API Remoting (APIR) branch          MIT      licenses/virglrenderer.txt
   Frameworks/libvirglrenderer.1.dylib
@@ -97,15 +107,14 @@ Rust crates in MacOS/virtgpu-container                         licenses/rust-cra
 
 The image is built by guest/Containerfile: the Fedora base image GUEST_BASE_IMAGE plus the
 Fedora packages libdrm, libcurl and libgomp, and llama.cpp (MIT, see above; commit
-LLAMA_CPP_COMMIT, built with the GGML-VirtGPU frontend, unmodified). The llama.cpp binaries
+LLAMA_CPP_COMMIT, built to load its backends at run time, unmodified). The llama.cpp binaries
 also contain the libraries llama.cpp vendors: cpp-httplib (MIT), nlohmann/json (MIT), stb_image
 and miniaudio (public domain or MIT at the recipient's option; the notices are in the headers in
 llama.cpp's vendor/), subprocess.h (Unlicense), the llama-server web UI (the archive the llama.cpp
 project builds from its tools/ui and publishes for that commit, LLAMA_UI_VERSION, embedded as
-downloaded; its bundled JavaScript packages are listed in tools/ui/package.json at that commit),
-and the GGML-VirtGPU frontend's venus_hw.h header from virglrenderer (MIT, Copyright 2020
-Chromium). The image carries the texts of llama.cpp, cpp-httplib, nlohmann/json and venus_hw.h
-and a NOTICE under /opt/llama.cpp/share/licenses/. Each Fedora package is distributed under its
+downloaded; its bundled JavaScript packages are listed in tools/ui/package.json at that commit).
+The image carries the texts of llama.cpp, cpp-httplib and nlohmann/json and a NOTICE under
+/opt/llama.cpp/share/licenses/. Each Fedora package is distributed under its
 own license; the license texts are inside the image under /usr/share/licenses/<package>/, and
 the package list with licenses can be printed from the image with
 `rpm -qa --qf '%{NAME} %{VERSION} %{LICENSE}\n'`. The packages are Fedora's own builds,

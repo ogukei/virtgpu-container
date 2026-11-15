@@ -8,6 +8,7 @@ use std::process::Command;
 
 const STRINGS: &[&str] = &[
     "LLAMA_CPP_COMMIT",
+    "LLAMA_CPP_IMAGE_TAG",
     "VIRGL_COMMIT",
     "LIBKRUN_TAG",
     "KRUNKIT_TAG",

@@ -45,8 +45,9 @@ It prints `Available devices:` followed by the Mac's GPU, for example
 A chat server, `llama-server` with Gemma 3 4B: a web UI and an OpenAI-compatible API. It needs
 Docker Compose.
 
-Only this project's image runs on the GPU. Other containers can be any image and call it over
-that API ([which containers use the GPU](docs/usage.md#which-containers-use-the-gpu)).
+Only llama.cpp runs on the GPU: this project's image, or the llama.cpp project's own image of
+the same release. Other containers can be any image and call it over that API
+([limitations](docs/usage.md#limitations)).
 
 With the VM up:
 

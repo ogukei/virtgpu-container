@@ -128,34 +128,51 @@ For the other tools in the image, use `--entrypoint`:
 docker run --rm --entrypoint llama-bench localhost/llama-cpp-virtgpu -h
 ```
 
-Every container in the VM gets the GPU device (`/dev/dri`) by default, so no `--device` flag is
-needed: the VM's podman is configured with `devices = ["/dev/dri"]`.
+Every container in the VM gets the GPU device (`/dev/dri`) and llama.cpp's GPU backend by
+default, so no `--device` flag is needed: the VM's podman is configured to hand them over. Which
+programs can use them is under [Limitations](#limitations).
 
 A ready-made chat server with a web UI is in [examples/](../examples/README.md).
 
-## Which containers use the GPU
+## Limitations
 
-Any Linux arm64 image runs in the VM. Only this project's image, `localhost/llama-cpp-virtgpu`,
-runs on the GPU.
+The GPU is for llama.cpp, and for the llama.cpp of this release.
 
-| Container | Runs | GPU |
-| --- | --- | --- |
-| `localhost/llama-cpp-virtgpu`, or an image built from it | yes | yes |
-| An ordinary image (a database, a web server, your application) | yes | not used |
-| Another image that wants a GPU (Ollama, PyTorch, vLLM, the llama.cpp images from its registry) | yes | no: it runs on the CPU |
+**Only llama.cpp runs on the GPU.** The VM does not have a general GPU such as Vulkan or CUDA.
+What crosses from a container to the Mac is llama.cpp's own tensor operations: its GGML-VirtGPU
+backend in the container sends them to llama.cpp's Metal backend on the Mac (see
+[How it works](../README.md#how-it-works)). Ollama, PyTorch, vLLM and other programs that want a
+GPU do run, on the CPU.
 
-The reason is how the GPU gets into the VM. The VM does not have a general GPU such as Vulkan
-or CUDA. What crosses from the container to the Mac is llama.cpp's own tensor operations: its
-GGML-VirtGPU backend in the container sends them to llama.cpp's Metal backend on the Mac (see
-[How it works](../README.md#how-it-works)). A program takes part only if it is llama.cpp built
-with that backend, at the version this release pairs with its host side. Every container does
-get the device (`/dev/dri`); what the other images lack is the software that speaks over it.
+**It has to be the release's llama.cpp, built to load its backends at run time.** The VM gives
+every container the GPU device (`/dev/dri`) and the backend as a library
+(`/opt/virtgpu-container/libggml-virtgpu.so`, named by `GGML_BACKEND_PATH`). llama.cpp picks it
+up if it was built with `GGML_BACKEND_DL` and has libdrm, and the two fit only when they are the
+same version:
 
-So let this image do the inference and put everything else in ordinary containers that call it.
-`llama-server` speaks the OpenAI API: a container in the same compose file reaches it at
-`http://<service name>:8080/v1`, and a program on the Mac at `http://127.0.0.1:8080/v1` once
-the port is published. The [llama-chat example](../examples/README.md#calling-the-api-from-another-container)
-has such a client.
+| Image | GPU |
+| --- | --- |
+| `localhost/llama-cpp-virtgpu`, which `up` loads into the VM | yes |
+| The llama.cpp project's image of the same release: `ghcr.io/ggml-org/llama.cpp:server-<tag>`, also `light-` and `full-`, with the tag that `virtgpu-container status` prints | yes |
+| An image built from one of these | yes |
+| A llama.cpp image of another version, such as the moving tag `server` | not supported: it may load the backend and then fail or give wrong results |
+| llama.cpp built without `GGML_BACKEND_DL`, or in an image without libdrm | no: it runs on the CPU |
+
+**Nothing fails when the GPU is not used.** llama.cpp falls back to the CPU and is slow. To see
+what a container has, list its devices; the GPU shows as `[virtgpu] MTL0`:
+
+```sh
+docker run --rm localhost/llama-cpp-virtgpu --list-devices
+```
+
+**Images are Linux arm64.**
+
+What follows from this: let llama.cpp do the inference and put everything else in ordinary
+containers that call it. `llama-server` speaks the OpenAI API: a container in the same compose
+file reaches it at `http://<service name>:8080/v1`, and a program on the Mac at
+`http://127.0.0.1:8080/v1` once the port is published. The
+[llama-chat example](../examples/README.md#calling-the-api-from-another-container) has such a
+client.
 
 ## Sharing directories
 

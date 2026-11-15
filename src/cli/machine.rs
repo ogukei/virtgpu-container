@@ -275,6 +275,7 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     }
     guest::block_host_ips(kit);
     guest::mount_shares(kit);
+    guest::install_backend(kit);
     log(format!("guest: {}", guest::summary(kit)));
     // the user's podman.socket comes up after boot
     if !wait_for_socket(&kit.podman_sock(), 300) {

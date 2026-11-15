@@ -81,6 +81,11 @@ pub fn status(kit: &Kit) {
         pins::KRUNKIT_TAG,
         pins::FCOS_RELEASE
     );
+    println!(
+        "images : {} and ghcr.io/ggml-org/llama.cpp:server-{} (also light-, full-) run on the GPU",
+        pins::GUEST_IMAGE_NAME,
+        pins::LLAMA_CPP_IMAGE_TAG
+    );
     println!("version: {}", pins::VERSION);
     if let Some(tag) = notice::newer_release(kit) {
         println!("update : {}", notice::message(&tag));

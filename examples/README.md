@@ -42,9 +42,9 @@ them on the Mac's `127.0.0.1` itself.
 
 ### Calling the API from another container
 
-Only the `llama` service uses the GPU; that takes this project's image (see
-[Which containers use the GPU](../docs/usage.md#which-containers-use-the-gpu)). Other containers
-can be any image and use the model through the OpenAI-compatible API. The compose file has one,
+Only the `llama` service uses the GPU; that takes llama.cpp at this release's version (see
+[Limitations](../docs/usage.md#limitations)). Other containers can be any image and use the
+model through the OpenAI-compatible API. The compose file has one,
 `ask`: `python:3.13-slim` with the OpenAI Python SDK, which finds the server through two
 environment variables.
 

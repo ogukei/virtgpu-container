@@ -68,7 +68,7 @@ checkout_ref() {
 guest_image_id() {
   local hash
   hash="$( { cat "$ROOT/guest/Containerfile" "$ROOT/.github/workflows/ci/build-guest-image.sh"
-             echo "$GUEST_BASE_IMAGE $LLAMA_CPP_REPO $LLAMA_CPP_COMMIT $VENUS_HW_H_SHA256 $LLAMA_UI_VERSION $LLAMA_UI_SHA256"
+             echo "$GUEST_BASE_IMAGE $LLAMA_CPP_REPO $LLAMA_CPP_COMMIT $LLAMA_UI_VERSION $LLAMA_UI_SHA256"
            } | shasum -a 256 )"
   echo "${LLAMA_CPP_COMMIT:0:8}-${hash:0:12}"
 }
