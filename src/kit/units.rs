@@ -139,8 +139,8 @@ mod tests {
         let state = std::env::temp_dir().join(format!("virtgpu-units-{}", std::process::id()));
         let _ = fs::remove_dir_all(&state);
         let kit = Kit {
-            exe: PathBuf::from("/x/bin/virtgpu-container"),
-            bundle: PathBuf::from("/x"),
+            exe: PathBuf::from("/x/X.app/Contents/MacOS/virtgpu-container"),
+            bundle: PathBuf::from("/x/X.app/Contents"),
             state: state.clone(),
         };
         let _ = fs::create_dir_all(kit.machine());

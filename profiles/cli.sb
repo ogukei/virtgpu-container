@@ -13,7 +13,7 @@
 (allow process-fork)
 (allow process-exec*
   ;; the binary itself: sandbox-exec applies this profile and then starts it
-  (literal (string-append (param "BUNDLE") "/bin/virtgpu-container"))
+  (literal (string-append (param "BUNDLE") "/MacOS/virtgpu-container"))
   ;; what the CLI runs itself (everything else is done inside the binary)
   (literal "/usr/bin/ssh") (literal "/usr/bin/ssh-keygen") (literal "/usr/bin/tmutil")
   ;; ssh runs ProxyCommand (`/usr/bin/nc -U ...`) through SHELL=/bin/sh; /bin/sh hands over to

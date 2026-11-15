@@ -37,9 +37,12 @@ brew upgrade virtgpu-container
 ```
 
 The repository doubles as a Homebrew tap: CI writes both formulae for every release, with the
-checksums of what they install. The release archive holds the binaries and the guest image; the
-binaries are signed with a Developer ID certificate and notarized by Apple. The Fedora CoreOS
-image changes only when the release pins a newer one, so an upgrade usually leaves it alone.
+checksums of what they install. The release archive is an app bundle, `VirtgpuContainer.app`,
+with the binaries and the guest image inside. It is signed with a Developer ID certificate and
+notarized by Apple, and carries the notarization ticket. Homebrew keeps the app under its own
+prefix and links the `virtgpu-container` command; nothing goes into `/Applications`. The Fedora
+CoreOS image changes only when the release pins a newer one, so an upgrade usually leaves it
+alone.
 
 Homebrew installs everything under its own prefix. At run time virtgpu-container writes only to
 its [state directory](#state-directory), which the first `up` creates.
@@ -295,14 +298,15 @@ other on the GPU.
 
 `profiles/tests.sh` is the acceptance test: commands that must be denied, and a few that must
 work. After `virtgpu-container up`, `profiles/tests.sh --profiles <bundle> <state>` (from a
-normal shell) checks the generated profiles: the VM's processes may start only programs from the
-bundle (plus the nesting check), and the CLI may start only itself, ssh, ssh-keygen, tmutil, nc
-and /bin/sh.
+normal shell, with the two directories as `virtgpu-container status` prints them) checks the
+generated profiles: the VM's processes may start only programs from the bundle (plus the nesting
+check), and the CLI may start only itself, ssh, ssh-keygen, tmutil, nc and /bin/sh.
 
 ## Pins
 
 Everything is pinned in `VERSIONS`: the llama.cpp commit, the virglrenderer commit, the libkrun
 and krunkit tags, the EDK2 firmware hash, the MoltenVK and libepoxy versions, the gvproxy hash,
 the Fedora CoreOS release with its hash and OCI image digest, the Rust toolchain and the minimum
-macOS. `manifest.json` in the bundle lists the SHA-256 of every file and the release tag;
-`virtgpu-container --version` prints the same tag.
+macOS. `manifest.json` in the bundle records the release tag and the versions that went into it;
+`virtgpu-container --version` prints the same tag. The app's signature seals every file of the
+bundle: `codesign --verify --deep --strict` on `VirtgpuContainer.app` fails if one has changed.

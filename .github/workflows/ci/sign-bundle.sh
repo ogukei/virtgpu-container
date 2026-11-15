@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# MACOS job `sign`, releases only. Takes the bundle that the host job built and signed ad-hoc,
-# signs it again with the Developer ID certificate, has Apple notarize it, adds the guest image and
-# packs it under the same name. Nothing from the bundle or the image is run here: this is the one
-# job that sees the certificate.
+# MACOS job `sign`, releases only. Takes the app bundle that the host job built and signed ad-hoc,
+# puts the guest image into it, signs it with the Developer ID certificate, has Apple notarize it,
+# staples the ticket to it and packs it under the same name. Nothing from the bundle or the image
+# is run here: this is the one job that sees the certificate.
 #
 # The job keeps its files under $WORK/sign, apart from what the build jobs put in $WORK/compile:
 #   host-artifact/   what the host job uploaded (the workflow downloads it here)
 #   guest-artifact/  what the guest image job uploaded (likewise)
-#   bundle/          that bundle, unpacked and signed again
+#   bundle/          that app bundle, unpacked, completed and signed again
 #   out/             what this script writes, and all that the job uploads and the Release publishes
 # The certificate and the notary key are decoded into $RUNNER_TEMP, outside the workspace.
 #
@@ -23,7 +23,7 @@ require_macos
 : "${NOTARY_KEY_P8_BASE64:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER_ID:?}"
 TAG="${BUNDLE_TAG:-${GITHUB_REF_NAME:?}}"
 SIGN="$WORK/sign"
-BUNDLE="$SIGN/bundle"      # sign_bundle, seal_manifest and pack_bundle work on $BUNDLE and $OUT
+BUNDLE="$SIGN/bundle"      # sign_bundle and pack_bundle work on $BUNDLE/$APP_NAME and $OUT
 OUT="$SIGN/out"
 TARBALL="$SIGN/host-artifact/virtgpu-container-macos-arm64-$TAG.tar.gz"
 [[ -f "$TARBALL" ]] || die "missing $TARBALL (the host job's artifact)"
@@ -41,7 +41,15 @@ trap forget_secrets EXIT
 # ---- the bundle as the host job packed it -----------------------------------------------------
 rm -rf "${BUNDLE:?}" "${OUT:?}"
 mkdir -p "$BUNDLE" "$OUT"
-tar -xzf "$TARBALL" -C "$BUNDLE" --strip-components 1
+tar -xzf "$TARBALL" -C "$BUNDLE"
+APP="$BUNDLE/$APP_NAME"
+[[ -d "$APP/Contents/MacOS" ]] || die "no $APP_NAME in $TARBALL"
+
+# ---- the guest image -----------------------------------------------------------------------------
+# The release carries the image that `up` loads into the VM, so that the host side and the guest
+# side of a release cannot be taken apart. It is a resource of the app, and the signature below
+# seals it with the rest.
+cp "$GUEST_IMAGE" "$APP/Contents/Resources/guest-image.oci.tar"
 
 # ---- the certificate, in a keychain of this job -----------------------------------------------
 # The steps GitHub documents for a macOS runner ("Sign Xcode applications"). The runner's image
@@ -65,12 +73,11 @@ sign_bundle "$IDENTITY_HASH"
 log "signed as $IDENTITY_NAME"
 
 # ---- notarize ----------------------------------------------------------------------------------
-# The notary service takes a zip, and its ticket is for the code inside, whatever archive that
-# code is shipped in later. A tarball cannot carry the ticket (only apps, disk images and
-# installer packages can), so macOS asks Apple for it the first time the code runs.
+# The notary service takes a zip. Its ticket is then stapled to the app, which carries it wherever
+# it is installed from whatever archive: Gatekeeper finds it there without asking Apple.
 echo -n "$NOTARY_KEY_P8_BASE64" | base64 --decode -o "$TMP/notary.p8"
 notary=(--key "$TMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
-ditto -c -k --keepParent "$BUNDLE" "$SIGN/bundle.zip"
+ditto -c -k --keepParent "$APP" "$SIGN/bundle.zip"
 # Submitting and waiting are two commands, so that the submission's ID is in the log whatever
 # happens to the wait: `notarytool info` and `notarytool log` take it.
 result="$(xcrun notarytool submit "$SIGN/bundle.zip" "${notary[@]}" --output-format json)"
@@ -84,13 +91,9 @@ if [[ "$status" != "Accepted" ]]; then
   die "notarization of submission $submission ended as: $status"
 fi
 log "notarized"
+xcrun stapler staple "$APP"
+xcrun stapler validate "$APP"
+codesign --verify --deep --strict "$APP"
 
-# ---- the guest image -----------------------------------------------------------------------------
-# The release archive carries the image that `up` loads into the VM, so that the host side and the
-# guest side of a release cannot be taken apart. It goes in after the notarization, which is about
-# code that runs on the Mac: the image is data here.
-cp "$GUEST_IMAGE" "$BUNDLE/guest-image.oci.tar"
-
-# ---- manifest and tarball, as the release asset ------------------------------------------------
-seal_manifest "$IDENTITY_NAME"
+# ---- the tarball, as the release asset ---------------------------------------------------------
 pack_bundle "$TAG"

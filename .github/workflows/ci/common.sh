@@ -14,8 +14,9 @@ WORK="${WORK:-$ROOT/.work}"
 SRC="$WORK/compile/src"            # upstream checkouts
 BUILD="$WORK/compile/build"        # out-of-tree build directories and other intermediate files
 STAGING="$WORK/compile/staging"    # install prefix for our own libraries (lib/, include/, lib/pkgconfig/)
-BUNDLE="$WORK/compile/bundle"      # the relocatable bundle being assembled
+BUNDLE="$WORK/compile/bundle"      # holds the app bundle being assembled, $BUNDLE/$APP_NAME
 OUT="$WORK/compile/out"            # artifacts to upload
+APP_NAME="VirtgpuContainer.app"
 BREW_PREFIX="${BREW_PREFIX:-/opt/homebrew}"
 JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc)}"
 
@@ -80,13 +81,15 @@ brew_version() {
   echo "$got"
 }
 
-# Sign every Mach-O of $BUNDLE as <identity>. "-" is an ad-hoc signature. Anything else names a
-# Developer ID certificate in the keychain, and adds what notarization requires: the hardened
-# runtime and a timestamp from Apple. krunkit carries the hypervisor entitlement. With a Developer
-# ID, every library it loads is signed by the same team, so library validation stays on; the
-# ad-hoc variant of the entitlements keeps it off, as before.
+# Sign the app bundle $BUNDLE/$APP_NAME as <identity>. "-" is an ad-hoc signature. Anything else
+# names a Developer ID certificate in the keychain, and adds what notarization requires: the
+# hardened runtime and a timestamp from Apple. The code inside is signed first (the libraries and
+# the two helper executables), then the bundle, whose signature covers the CLI and seals every
+# other file. krunkit carries the hypervisor entitlement. With a Developer ID, every library it
+# loads is signed by the same team, so library validation stays on; the ad-hoc variant of the
+# entitlements keeps it off, as before.
 sign_bundle() {
-  local identity="$1" f opts entitlements
+  local identity="$1" app="$BUNDLE/$APP_NAME" f opts entitlements
   if [[ "$identity" == "-" ]]; then
     opts=(--force --timestamp=none -s -)
     entitlements="krunkit-adhoc.entitlements"
@@ -94,37 +97,21 @@ sign_bundle() {
     opts=(--force --timestamp --options runtime -s "$identity")
     entitlements="krunkit.entitlements"
   fi
-  for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/gvproxy "$BUNDLE"/bin/virtgpu-container; do
+  for f in "$app"/Contents/Frameworks/*.dylib "$app"/Contents/MacOS/gvproxy; do
     [[ -L "$f" ]] || codesign "${opts[@]}" "$f"
   done
-  codesign "${opts[@]}" --entitlements "$ROOT/.github/workflows/ci/$entitlements" "$BUNDLE/bin/krunkit"
-  for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/*; do
-    [[ -L "$f" ]] || codesign --verify --strict "$f"
-  done
+  codesign "${opts[@]}" --entitlements "$ROOT/.github/workflows/ci/$entitlements" "$app/Contents/MacOS/krunkit"
+  codesign "${opts[@]}" "$app"
+  codesign --verify --deep --strict "$app"
 }
 
-# Record in $BUNDLE/manifest.json how the bundle is signed and the SHA-256 of every file in it.
-# Both change when the bundle is signed again, so this runs after every signing.
-seal_manifest() {
-  local identity="$1" f sealed
-  sealed="$(while read -r f; do
-      printf '%s\t%s\n' "${f#"$BUNDLE"/}" "$(sha256_of "$f")"
-    done < <(find "$BUNDLE" -type f ! -name manifest.json | sort) \
-    | jq -Rn --arg identity "$identity" --slurpfile manifest "$BUNDLE/manifest.json" \
-        '$manifest[0] + {sign_identity: $identity, files: ([inputs | split("\t") | {(.[0]): .[1]}] | add)}')"
-  printf '%s\n' "$sealed" > "$BUNDLE/manifest.json"
-}
-
-# $BUNDLE as the release asset in $OUT: the tarball (one top-level directory named after the
-# tag), its SHA-256, and a copy of the manifest.
+# The app bundle as the release asset in $OUT: the tarball (the app at its top level), its
+# SHA-256, and a copy of the manifest.
 pack_bundle() {
-  local tag="$1" tarball named
+  local tag="$1" tarball
   tarball="$OUT/virtgpu-container-macos-arm64-$tag.tar.gz"
-  named="$(mktemp -d)"
-  cp -R "$BUNDLE" "$named/virtgpu-container-$tag"
-  tar -C "$named" -czf "$tarball" "virtgpu-container-$tag"
-  rm -rf "${named:?}"
+  tar -C "$BUNDLE" -czf "$tarball" "$APP_NAME"
   sha256_of "$tarball" > "$tarball.sha256"
-  cp "$BUNDLE/manifest.json" "$OUT/manifest.json"
+  cp "$BUNDLE/$APP_NAME/Contents/Resources/manifest.json" "$OUT/manifest.json"
   log "bundle: $tarball ($(du -h "$tarball" | cut -f1))"
 }

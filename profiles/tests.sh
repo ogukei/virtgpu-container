@@ -24,16 +24,16 @@ if [[ "${1:-}" == "--profiles" ]]; then
   echo "generated profiles  BUNDLE=$BUNDLE  STATE=$STATE"
   for prof in gvproxy.sb krunkit.sb forwarder.sb; do
     [[ -f "$P/$prof" ]] || { echo "  skip  $prof (not generated yet: virtgpu-container up)"; continue; }
-    check ok   "$prof" "$BUNDLE/bin/virtgpu-container" --version
+    check ok   "$prof" "$BUNDLE/MacOS/virtgpu-container" --version
     check ok   "$prof" /usr/bin/true
     check fail "$prof" /bin/sh -c true
     check fail "$prof" /usr/bin/curl -sS -m 5 -o /dev/null https://example.com/
     check fail "$prof" /usr/bin/env true
   done
   if [[ -f "$P/cli.sb" ]]; then
-    check ok   cli.sb "$BUNDLE/bin/virtgpu-container" --version
+    check ok   cli.sb "$BUNDLE/MacOS/virtgpu-container" --version
     check ok   cli.sb /usr/bin/ssh -V
-    check fail cli.sb "$BUNDLE/bin/gvproxy" --version
+    check fail cli.sb "$BUNDLE/MacOS/gvproxy" --version
     check ok   cli.sb /bin/sh -c true
     check fail cli.sb /usr/bin/curl -sS -m 5 -o /dev/null https://example.com/
     check fail cli.sb /usr/bin/python3 -c pass

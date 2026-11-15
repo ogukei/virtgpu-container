@@ -4,7 +4,7 @@
 ;; (gvproxy.sb, krunkit.sb, forwarder.sb).
 ;;
 ;; Parameters (passed by the CLI, src/kit/sandbox.rs launch()):
-;;   BUNDLE  the release directory (read + map-executable only)
+;;   BUNDLE  the Contents directory of VirtgpuContainer.app (read + map-executable only)
 ;;   STATE   the state directory; only its run/ log/ disk/ tmp/ subdirectories are writable.
 ;;           machine/ (config, pids, generated profiles), secrets/ and models/ belong to the
 ;;           CLI: kit processes cannot write them, and cannot read secrets/.

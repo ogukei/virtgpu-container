@@ -32,10 +32,7 @@ fn require_bundle(kit: &Kit) -> Result<()> {
     }
     for l in ["libggml-virtgpu-backend.dylib", "libggml-metal.dylib"] {
         if !kit.lib(l).is_file() {
-            bail!(
-                "ggml dylibs missing in {}",
-                kit.bundle.join("lib").display()
-            );
+            bail!("ggml dylib missing: {}", kit.lib(l).display());
         }
     }
     if !kit.profile_src("kit.sb").is_file() {

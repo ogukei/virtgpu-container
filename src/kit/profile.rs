@@ -131,9 +131,9 @@ mod tests {
     fn ancestor_lines_are_deduplicated_and_keep_spaces() {
         let kit = Kit {
             exe: PathBuf::from(
-                "/opt/homebrew/Cellar/virtgpu-container/1/libexec/bin/virtgpu-container",
+                "/Users/me/kit/VirtgpuContainer.app/Contents/MacOS/virtgpu-container",
             ),
-            bundle: PathBuf::from("/Users/me/kit"),
+            bundle: PathBuf::from("/Users/me/kit/VirtgpuContainer.app/Contents"),
             state: PathBuf::from("/Users/me/Library/Application Support/virtgpu-container"),
         };
         let lines = ancestor_lines(&kit);

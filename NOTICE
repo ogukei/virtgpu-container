@@ -17,27 +17,30 @@ examples/) are original work under the MIT License, except the patches noted bel
 1. macOS bundle (virtgpu-container-macos-arm64-<tag>.tar.gz, installed by the Homebrew formula)
 -----------------------------------------------------------------------------------------------
 
+The bundle is VirtgpuContainer.app. The paths below are inside its Contents/: executables in
+MacOS/, libraries in Frameworks/, everything else in Resources/ (this file and licenses/ too).
+
 llama.cpp / ggml                                   MIT      licenses/llama.cpp.txt
-  lib/libggml-base.dylib, lib/libggml-metal.dylib, lib/libggml-virtgpu-backend.dylib
+  Frameworks/libggml-base.dylib, Frameworks/libggml-metal.dylib, Frameworks/libggml-virtgpu-backend.dylib
   https://github.com/ggml-org/llama.cpp  (commit LLAMA_CPP_COMMIT in VERSIONS)
   Copyright (c) 2023-2026 The ggml authors. Built unmodified; the Metal shader library is
   embedded in libggml-metal.
 
 virglrenderer, API Remoting (APIR) branch          MIT      licenses/virglrenderer.txt
-  lib/libvirglrenderer.1.dylib
+  Frameworks/libvirglrenderer.1.dylib
   https://gitlab.freedesktop.org/kpouget/virglrenderer  branch main-macos (commit VIRGL_COMMIT),
   a development branch of https://gitlab.freedesktop.org/virgl/virglrenderer (merge request
   !1590). Built unmodified from that branch. Copyright (C) 2014 Red Hat Inc. and the other
   holders named in the source headers; virglrenderer is derived from Mesa in many parts.
 
 libkrun (EFI flavour)                              Apache-2.0  licenses/libkrun.txt
-  lib/libkrun-efi.1.dylib
+  Frameworks/libkrun-efi.1.dylib
   https://github.com/containers/libkrun  (tag LIBKRUN_TAG). Built unmodified. libkrun is a
   Rust library; the license texts of the crates it statically links are in
   licenses/libkrun-crates.txt (generated at build time from its Cargo.lock; in the bundle).
 
 krunkit                                            Apache-2.0  licenses/krunkit.txt
-  bin/krunkit
+  MacOS/krunkit
   https://github.com/containers/krunkit  (tag KRUNKIT_TAG).
   MODIFIED: built with the patches in .github/workflows/ci/patches/krunkit/ applied to
   src/context.rs:
@@ -50,7 +53,7 @@ krunkit                                            Apache-2.0  licenses/krunkit.
   (generated at build time from its Cargo.lock; in the bundle).
 
 EDK II firmware                                    BSD-2-Clause-Patent  licenses/edk2.txt
-  share/krunkit/KRUN_EFI.silent.fd
+  Resources/share/krunkit/KRUN_EFI.silent.fd
   Copyright (c) 2019, TianoCore and contributors. A build of https://github.com/tianocore/edk2
   (through the fork https://github.com/slp/edk2, platform ArmVirtPkg/ArmVirtKrun.dsc) shipped as
   edk2/KRUN_EFI.silent.fd in the krunkit repository; copied unmodified (hash EDK2_FD_SHA256 in
@@ -60,7 +63,7 @@ EDK II firmware                                    BSD-2-Clause-Patent  licenses
   built without Secure Boot and without TLS, so no OpenSSL is included.
 
 gvproxy (gvisor-tap-vsock)                         Apache-2.0  licenses/gvproxy.txt
-  bin/gvproxy
+  MacOS/gvproxy
   https://github.com/containers/gvisor-tap-vsock  (tag GVPROXY_VERSION). The official
   gvproxy-darwin release binary, thinned to arm64, its rpath rewritten and re-signed; the code is
   otherwise unmodified. The license texts of the Go standard library (BSD-3-Clause) and of the
@@ -68,7 +71,7 @@ gvproxy (gvisor-tap-vsock)                         Apache-2.0  licenses/gvproxy.
   the vendor/ directory at that tag; in the bundle).
 
 MoltenVK                                           Apache-2.0  licenses/MoltenVK.txt
-  lib/libMoltenVK.dylib
+  Frameworks/libMoltenVK.dylib
   https://github.com/KhronosGroup/MoltenVK  (the version Homebrew had when the bundle was built;
   manifest.json in the bundle names it). The Homebrew bottle of the molten-vk formula, its install
   name rewritten to @rpath and re-signed; the code is otherwise unmodified. MoltenVK statically links, at the revisions in its ExternalRevisions/:
@@ -78,12 +81,12 @@ MoltenVK                                           Apache-2.0  licenses/MoltenVK
     cereal                        BSD-3-Clause         licenses/cereal.txt
 
 libepoxy                                           MIT      licenses/libepoxy.txt
-  lib/libepoxy.0.dylib
+  Frameworks/libepoxy.0.dylib
   https://github.com/anholt/libepoxy  (the version Homebrew had when the bundle was built;
   manifest.json in the bundle names it). The Homebrew bottle of the libepoxy formula, its install
   name rewritten to @rpath and re-signed; the code is otherwise unmodified. Copyright (c) 2013-2014 Intel Corporation.
 
-Rust crates in bin/virtgpu-container                           licenses/rust-crates.txt
+Rust crates in MacOS/virtgpu-container                         licenses/rust-crates.txt
   The CLI statically links the crates resolved from Cargo.lock; that file lists each crate,
   the license it is used under (MIT wherever offered), its license text and any third-party
   notice it carries, and ends with the Rust standard library (MIT OR Apache-2.0, used under MIT).

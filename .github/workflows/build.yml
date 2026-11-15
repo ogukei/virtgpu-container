@@ -224,8 +224,8 @@ jobs:
   # certificate and the notary key are secrets of the `release` environment, which only v* tags
   # may use, and this is the only job that names it. It runs our script and Apple's tools on the
   # host job's artifact, and nothing from that artifact: the job that builds third-party code
-  # never holds the certificate. It then puts the guest image into the bundle, as a file. The
-  # signed bundle is a second artifact, the one the Release gets.
+  # never holds the certificate. The guest image goes into the bundle first, as a file, so that
+  # the signature seals it. The signed bundle is a second artifact, the one the Release gets.
   sign:
     name: Developer ID signature and notarization
     needs: [host-macos, guest-image]

@@ -1,5 +1,9 @@
 //! Where everything lives: the bundle (read-only code) and the state directory.
 //!
+//! The bundle is the `Contents` directory of VirtgpuContainer.app: executables in MacOS/,
+//! libraries in Frameworks/, everything else in Resources/. The app's signature seals all of it,
+//! so nothing is added to it after the release is signed.
+//!
 //! Trust boundary inside the state directory (see profiles/kit.sb):
 //!   written only by this CLI (unsandboxed)  : machine/ secrets/ models/
 //!   writable by the sandboxed kit processes  : run/ log/ disk/ tmp/
@@ -18,6 +22,7 @@ pub const VM_IP: &str = "192.168.127.2";
 pub struct Kit {
     /// this executable, resolved (Seatbelt matches resolved paths)
     pub exe: PathBuf,
+    /// <...>/VirtgpuContainer.app/Contents
     pub bundle: PathBuf,
     pub state: PathBuf,
 }
@@ -32,7 +37,7 @@ impl Kit {
         let bundle = exe
             .parent()
             .and_then(Path::parent)
-            .ctx("the executable is not inside a bundle (bin/virtgpu-container)")?
+            .ctx("the executable is not inside a bundle (Contents/MacOS/virtgpu-container)")?
             .to_path_buf();
         let state = resolve_state(create)?;
         for p in [&bundle, &state] {
@@ -155,28 +160,33 @@ impl Kit {
 
     // ---- bundle
     pub fn bin(&self, name: &str) -> PathBuf {
-        self.bundle.join("bin").join(name)
+        self.bundle.join("MacOS").join(name)
     }
     pub fn lib(&self, name: &str) -> PathBuf {
-        self.bundle.join("lib").join(name)
+        self.bundle.join("Frameworks").join(name)
+    }
+    pub fn resource(&self, name: &str) -> PathBuf {
+        self.bundle.join("Resources").join(name)
     }
     pub fn share(&self) -> PathBuf {
-        self.bundle.join("share")
+        self.resource("share")
+    }
+    pub fn profile_src(&self, name: &str) -> PathBuf {
+        self.resource("profiles").join(name)
     }
 
     // ---- Homebrew
-    /// The Homebrew prefix, if this bundle is a formula's keg:
-    /// <prefix>/Cellar/virtgpu-container/<version>/libexec -> <prefix>
+    /// The Homebrew prefix, if this bundle is inside a formula's keg:
+    /// <prefix>/Cellar/virtgpu-container/<version>/libexec/VirtgpuContainer.app/Contents -> <prefix>
     pub fn brew_prefix(&self) -> Option<&Path> {
-        let cellar = self.bundle.parent()?.parent()?.parent()?;
-        if cellar.file_name()? != "Cellar" {
-            return None;
-        }
-        cellar.parent()
+        self.bundle
+            .ancestors()
+            .find(|p| p.file_name().is_some_and(|n| n == "Cellar"))?
+            .parent()
     }
     /// The pinned Fedora CoreOS image that `up` expands into the VM disk. Under Homebrew it is
-    /// the file of the virtgpu-container-fcos formula, whose version is the FCOS release. A
-    /// bundle outside Homebrew carries the image itself.
+    /// the file of the virtgpu-container-fcos formula, whose version is the FCOS release.
+    /// Outside Homebrew it is a file next to the app (nothing can be added inside the app).
     pub fn fcos_image(&self) -> PathBuf {
         let name = format!("fcos-{}.raw.gz", pins::FCOS_RELEASE);
         match self.brew_prefix() {
@@ -185,11 +195,13 @@ impl Kit {
                 .join(pins::FCOS_RELEASE)
                 .join("share/virtgpu-container-fcos")
                 .join(name),
-            None => self.share().join("fcos").join(name),
+            None => self
+                .bundle
+                .ancestors()
+                .nth(2)
+                .unwrap_or(&self.bundle)
+                .join(name),
         }
-    }
-    pub fn profile_src(&self, name: &str) -> PathBuf {
-        self.bundle.join("profiles").join(name)
     }
 
     pub fn socket_url(&self) -> String {
@@ -286,12 +298,14 @@ mod tests {
     #[test]
     fn fcos_image_is_the_formula_file_under_homebrew() {
         let kit = |bundle: &str| Kit {
-            exe: PathBuf::from(bundle).join("bin/virtgpu-container"),
+            exe: PathBuf::from(bundle).join("MacOS/virtgpu-container"),
             bundle: PathBuf::from(bundle),
             state: PathBuf::from("/Users/me/state"),
         };
         let name = format!("fcos-{}.raw.gz", pins::FCOS_RELEASE);
-        let brew = kit("/opt/homebrew/Cellar/virtgpu-container/0.0.4-dev.1/libexec");
+        let brew = kit(
+            "/opt/homebrew/Cellar/virtgpu-container/0.0.4-dev.1/libexec/VirtgpuContainer.app/Contents",
+        );
         assert_eq!(brew.brew_prefix(), Some(Path::new("/opt/homebrew")));
         assert_eq!(
             brew.fcos_image(),
@@ -300,12 +314,9 @@ mod tests {
                 .join("share/virtgpu-container-fcos")
                 .join(&name)
         );
-        let plain = kit("/Users/me/kit");
+        let plain = kit("/Users/me/kit/VirtgpuContainer.app/Contents");
         assert_eq!(plain.brew_prefix(), None);
-        assert_eq!(
-            plain.fcos_image(),
-            Path::new("/Users/me/kit/share/fcos").join(&name)
-        );
+        assert_eq!(plain.fcos_image(), Path::new("/Users/me/kit").join(&name));
     }
 
     #[test]

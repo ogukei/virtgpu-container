@@ -106,7 +106,7 @@ pub fn summary(kit: &Kit) -> String {
 
 /// The identity of the guest image this bundle was released with (its manifest names it).
 fn manifest_guest_image(kit: &Kit) -> Option<String> {
-    let text = std::fs::read_to_string(kit.bundle.join("manifest.json")).ok()?;
+    let text = std::fs::read_to_string(kit.resource("manifest.json")).ok()?;
     let v: serde_json::Value = serde_json::from_str(&text).ok()?;
     v.get("guest_image")?.as_str().map(str::to_owned)
 }
@@ -117,7 +117,7 @@ fn manifest_guest_image(kit: &Kit) -> Option<String> {
 /// third-party CLI is involved: the archive is piped into `podman load` as its stdin. The image
 /// also gets the tag `latest`, so that it can be named without the llama.cpp commit.
 pub fn autoload_image(kit: &Kit) {
-    let archive = kit.bundle.join("guest-image.oci.tar");
+    let archive = kit.resource("guest-image.oci.tar");
     let tag = pins::GUEST_IMAGE_TAG;
     if !archive.is_file() {
         return;

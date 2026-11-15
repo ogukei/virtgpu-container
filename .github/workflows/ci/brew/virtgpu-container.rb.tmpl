@@ -69,8 +69,11 @@ class VirtgpuContainer < Formula
   depends_on "ogukei/virtgpu-container/virtgpu-container-fcos"
 
   def install
-    libexec.install Dir["*"]                      # the relocatable bundle, unchanged
-    bin.install_symlink libexec/"bin/virtgpu-container"
+    # The archive is the app bundle, and Homebrew changes into an archive's one top-level
+    # directory: what is here is the bundle's Contents. It goes back under the bundle's name,
+    # unchanged. The signature and the notarization ticket are the bundle's.
+    (libexec/"VirtgpuContainer.app").install Dir["*"]
+    bin.install_symlink libexec/"VirtgpuContainer.app/Contents/MacOS/virtgpu-container"
   end
 
   def caveats
@@ -80,7 +83,7 @@ class VirtgpuContainer < Formula
         export DOCKER_HOST="$(virtgpu-container socket)"
         docker run --rm localhost/llama-cpp-virtgpu --list-devices
       Every process the kit starts runs under a deny-default Seatbelt profile; see
-      #{libexec}/profiles/kit.sb.
+      #{libexec}/VirtgpuContainer.app/Contents/Resources/profiles/kit.sb.
     EOS
   end
 
