@@ -154,41 +154,72 @@ A ready-made chat server with a web UI is in [examples/](../examples/README.md).
 
 ## Limitations
 
-The GPU is for llama.cpp, and for the llama.cpp of this release.
+The short list is in the [README](../README.md#limitations). This section has the reasons and
+the details.
 
-**Only llama.cpp runs on the GPU.** The VM does not have a general GPU such as Vulkan or CUDA.
-What crosses from a container to the Mac is llama.cpp's own tensor operations: its GGML-VirtGPU
-backend in the container sends them to llama.cpp's Metal backend on the Mac (see
-[How it works](../README.md#how-it-works)). Ollama, PyTorch, vLLM and other programs that want a
-GPU do run, on the CPU.
+### Only llama.cpp runs on the GPU
 
-**It has to be the llama.cpp of this release.** The VM gives every container the GPU device
-(`/dev/dri`) and the backend as a library (`/opt/virtgpu-container/libggml-virtgpu.so`, named by
-`GGML_BACKEND_PATH`). The library is built from one llama.cpp commit, the one the Mac side is
-built from, and fits a llama.cpp of that commit:
+The VM does not have a general GPU such as Vulkan or CUDA. What crosses from a container to the
+Mac is llama.cpp's own tensor operations: its GGML-VirtGPU backend in the container sends them
+to llama.cpp's Metal backend on the Mac (see [How it works](../README.md#how-it-works)). The
+VM's GPU device carries only that: its Vulkan channel is the one this traffic is routed over, so
+it is not there for other programs. Ollama, PyTorch, vLLM and other programs that want a GPU do
+run, on the CPU.
+
+### It has to be the llama.cpp of this release
+
+The VM gives every container two things: the GPU device (`/dev/dri`) and the backend as a
+library, `/opt/virtgpu-container/libggml-virtgpu.so`, with `GGML_BACKEND_PATH` naming it.
+llama.cpp loads the backend named by that variable. Every container gets both, whatever its
+image; a program that is not llama.cpp ignores them.
+
+The library is built from one llama.cpp commit, the one the Mac side is built from, and fits a
+llama.cpp of that commit:
 
 | Image | GPU |
 | --- | --- |
 | The llama.cpp project's image at the tag `virtgpu-container image-tag` prints (`server`, `light` or `full`) | yes |
-| An image built from one of these | yes |
+| An image built `FROM` one of these | yes: the backend comes from the VM, not from the image |
 | A llama.cpp image of another release, or a moving tag such as `server` | not supported: it may load the backend and then fail or give wrong results |
 | llama.cpp built without `GGML_BACKEND_DL` (backends loaded at run time), or in an image without libdrm | no: it runs on the CPU |
 
-After an upgrade of virtgpu-container, the tag may be another one. A compose file or a script
-that takes it from `virtgpu-container image-tag` follows; one with the tag written out does not.
+`virtgpu-container status` shows the image in its `image` line. After an upgrade of
+virtgpu-container the tag may be another one: a compose file or a script that takes it from
+`virtgpu-container image-tag` follows, and one with the tag written out does not.
 
-**Nothing fails when the GPU is not used.** llama.cpp falls back to the CPU and is slow. To see
-what a container has, list its devices as above.
+### Nothing fails when the GPU is not used
 
-**The images are not part of virtgpu-container.** They come from the llama.cpp project's
-registry: the first use needs the network, and what a tag holds is up to that project.
+llama.cpp falls back to the CPU and is slow. To see what a container has, list its devices; the
+GPU shows as `[virtgpu] MTL0`:
 
-**Images are Linux arm64.**
+```sh
+docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" --list-devices
+```
 
-What follows from this: let llama.cpp do the inference and put everything else in ordinary
-containers that call it. `llama-server` speaks the OpenAI API: a container in the same compose
-file reaches it at `http://<service name>:8080/v1`, and a program on the Mac at
-`http://127.0.0.1:8080/v1` once the port is published. The
+Without the GPU the list is `(none)`, and lines that start with `ggml-virtgpu` say why when the
+backend was loaded but could not reach the Mac.
+
+One line is expected with this release and can be ignored:
+
+```
+W ggml-virtgpu: Host minor (1) and guest minor (2) version differ
+```
+
+The two ends compare protocol versions when they connect. The virglrenderer branch pinned on
+the Mac side is one minor revision behind llama.cpp's, and the two work together.
+
+### The images are not part of virtgpu-container
+
+They come from the llama.cpp project's registry. The first use of an image needs the network
+(about 290 MB for `server` and `light`, about 920 MB for `full`), and what a tag holds is up to
+that project. Images are Linux arm64.
+
+### What follows from this
+
+Let llama.cpp do the inference and put everything else in ordinary containers that call it.
+`llama-server` speaks the OpenAI API: a container in the same compose file reaches it at
+`http://<service name>:8080/v1`, and a program on the Mac at `http://127.0.0.1:8080/v1` once
+the port is published. The
 [llama-chat example](../examples/README.md#calling-the-api-from-another-container) has such a
 client.
 
@@ -254,6 +285,28 @@ this way live on the VM disk, unless the cache is a writable share.
   `127.0.0.1` only, and host ports below 1024 are not forwarded.
 - From the VM, the Mac's own addresses are blocked (nftables in the guest, applied again on every
   `up`). The rest of your LAN and the Internet are reachable, as from any process of yours.
+
+### Reaching a port from another machine
+
+Published ports listen on the Mac's `127.0.0.1` and nowhere else: `-p 0.0.0.0:8080:8080` does
+the same as `-p 8080:8080`, and no setting changes it. The address is chosen on the Mac, by
+virtgpu-container, and not by the container.
+
+To call llama.cpp's API from another machine, forward the port yourself, outside
+virtgpu-container:
+
+- An SSH tunnel from the other machine, when Remote Login is on for the Mac. The port then
+  appears on that machine's `127.0.0.1`:
+
+  ```sh
+  ssh -N -L 8080:127.0.0.1:8080 user@mac.local
+  ```
+
+- A reverse proxy on the Mac (Caddy, nginx, ...) that listens on the Mac's LAN address and
+  forwards to `127.0.0.1:8080`.
+
+With a reverse proxy, everyone who can reach the Mac can reach the server, and `llama-server`
+answers every request unless it is started with `--api-key`.
 
 ## VM size
 
@@ -356,7 +409,7 @@ run anything unsandboxed.
 The sandbox limits what a mistake or a misbehaving container can do to the Mac. It does not make
 virtgpu-container a place for workloads you do not trust: GPU forwarding lets the guest call into
 a library that runs in the VM's host process, and containers in the VM are not isolated from each
-other on the GPU.
+other on the GPU. Run only models and images you trust.
 
 `profiles/tests.sh` is the acceptance test: commands that must be denied, and a few that must
 work. After `virtgpu-container up`, `profiles/tests.sh --profiles <bundle> <state>` (from a
@@ -366,9 +419,13 @@ check), and the CLI may start only itself, ssh, ssh-keygen, tmutil, nc and /bin/
 
 ## Pins
 
-Everything is pinned in `VERSIONS`: the llama.cpp commit, the virglrenderer commit, the libkrun
-and krunkit tags, the EDK2 firmware hash, the MoltenVK and libepoxy versions, the gvproxy hash,
-the Fedora CoreOS release with its hash and OCI image digest, the Rust toolchain and the minimum
-macOS. `manifest.json` in the bundle records the release tag and the versions that went into it;
+What is built is pinned by commit or hash in `VERSIONS`: the llama.cpp commit, the virglrenderer
+commit, the libkrun and krunkit tags, the EDK2 firmware hash, the gvproxy hash, the Fedora CoreOS
+release with its hash and OCI image digest, the Rust toolchain and the minimum macOS. Each
+release is assembled in CI. Three things are taken as they are on the day of the build: MoltenVK
+and libepoxy from Homebrew, and the packages of the Ubuntu image that the backend library is
+built in.
+
+`manifest.json` in the bundle records the release tag and the versions that went into it;
 `virtgpu-container --version` prints the same tag. The app's signature seals every file of the
 bundle: `codesign --verify --deep --strict` on `VirtgpuContainer.app` fails if one has changed.

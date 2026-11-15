@@ -4,8 +4,8 @@ GPU in containers on macOS: llama.cpp (GGML) at near-native speed.
 
 A container on a Mac normally cannot use the GPU, so llama.cpp falls back to the CPU.
 virtgpu-container gives it the GPU: llama.cpp generates at 0.97x its native speed. You keep using
-the `docker` and `podman` CLIs you already have; they talk to a small VM that virtgpu-container
-runs.
+the `docker` and `podman` CLIs you already have, and you run the llama.cpp project's own
+container images; they run in a small VM that virtgpu-container starts.
 
 ## Requirements
 
@@ -13,8 +13,6 @@ runs.
 - [Homebrew](https://brew.sh).
 - The `docker` or `podman` CLI. The command-line client alone is enough (`brew install docker`);
   Docker Desktop is not needed.
-
-Details: [docs/usage.md](docs/usage.md#requirements).
 
 ## Quickstart
 
@@ -42,14 +40,12 @@ Mac's GPU, for example `[virtgpu] MTL0: Apple M4 Pro (53084 MiB, 53083 MiB free)
 `DOCKER_HOST` applies to this shell only; for podman or a docker context see
 [Connecting your CLI](docs/usage.md#connecting-your-cli).
 
+Details: [docs/usage.md](docs/usage.md).
+
 ## Examples
 
 A chat server, `llama-server` with Gemma 3 4B: a web UI and an OpenAI-compatible API. It needs
 Docker Compose.
-
-Only llama.cpp runs on the GPU, from the llama.cpp project's image of the release that
-`virtgpu-container image-tag` names. Other containers can be any image and call it over that API
-([limitations](docs/usage.md#limitations)).
 
 With the VM up:
 
@@ -84,58 +80,66 @@ virtgpu-container down
 The VM's disk stays, with its images, volumes and downloaded models, and the next `up` uses it
 again. To remove everything, see [Uninstall](docs/usage.md#uninstall).
 
+## Limitations
+
+- Only llama.cpp uses the GPU. Ollama, PyTorch and other programs that want one run on the CPU.
+- Use the llama.cpp project's image at the tag `virtgpu-container image-tag` prints. Other
+  versions are not supported.
+- Nothing fails without the GPU: llama.cpp falls back to the CPU. `--list-devices` shows whether
+  a container has it.
+
+Details: [docs/usage.md](docs/usage.md#limitations).
+
 ## How it works
 
-- llama.cpp runs in a container inside a VM: Fedora CoreOS on krunkit and libkrun. The container
-  is the llama.cpp project's own image, unchanged.
-- The VM gives every container llama.cpp's
-  [GGML-VirtGPU backend](https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/VirtGPU.md)
-  as a library, which llama.cpp loads. It sends each GGML operation over virtio-gpu to the host.
-  There, virglrenderer's API Remoting (a branch not merged upstream yet) hands it to llama.cpp's
-  Metal backend, which is loaded into the VM's host process.
-- The model's weights and KV cache are Metal buffers in the Mac's unified memory, not in the
-  VM's RAM.
-- podman in the VM serves the Docker-compatible API. Ports published with `-p` appear on the
-  Mac's `127.0.0.1`.
-- What is built is pinned by commit or hash in [VERSIONS](VERSIONS), and each release is
-  assembled in CI. Three things are taken as they are on the day of the build: MoltenVK and
-  libepoxy from Homebrew, and the packages of the Ubuntu image that the backend library is built
-  in.
+- llama.cpp runs in a container inside a small VM (Fedora CoreOS on krunkit and libkrun). The
+  container is the llama.cpp project's own image.
+- Its GGML-VirtGPU backend sends each operation to the Mac, where llama.cpp's Metal backend runs
+  it on the GPU.
+- Your `docker` or `podman` talks to podman in the VM; published ports appear on the Mac's
+  `127.0.0.1`.
 
 ## Security
 
-Every process virtgpu-container starts (the VM, its network proxy, the port forwarder) and the
-CLI itself run under deny-default macOS sandbox profiles. They write only inside the state
-directory and the directories you share as writable, read nothing else in your home directory
-except the directories you share, and only the network proxy may reach the network. Containers
-can reach the Internet and your LAN, but not the Mac's own addresses, which a firewall inside the
-VM blocks.
+- Sandboxed by macOS (Seatbelt): the CLI and every process it starts run under deny-default
+  profiles. They write only in the state directory and the directories you share as writable,
+  and only the network proxy uses the network.
+- The Mac's own addresses are blocked: containers reach the Internet and your LAN, but not
+  services on the Mac.
+- Published ports stay on the Mac: they are bound on `127.0.0.1` only.
+- Signed and notarized: releases carry a Developer ID signature and Apple's notarization.
 
-This limits what a mistake or a misbehaving container can do to the Mac. It is not a boundary
-for workloads you do not trust: GPU forwarding lets the guest call into a library that runs on
-the host, which a VM without it would not expose, and containers in the VM are not isolated from
-each other on the GPU. Run only models and images you trust. Details:
-[docs/usage.md](docs/usage.md#sandboxing).
+This is not a boundary for workloads you do not trust: GPU forwarding lets the VM call into a
+library on the Mac. Run only models and images you trust.
+
+Details: [docs/usage.md](docs/usage.md#sandboxing).
 
 ## Documentation
 
-- [docs/usage.md](docs/usage.md): connecting `docker` and `podman`, sharing models, ports, VM
-  size, updates, uninstalling, the state directory, the sandbox.
+- [docs/usage.md](docs/usage.md): requirements, connecting `docker` and `podman`, running
+  llama.cpp, the limitations in detail, sharing models, ports, VM size, updates, uninstalling,
+  the state directory, the sandbox.
 - [docs/memory.md](docs/memory.md): how much memory a model needs, the 64 GiB limit, what
   Activity Monitor shows.
 - [examples/](examples/README.md): ready-made compose files.
 
+## Acknowledgements
+
+virtgpu-container is packaging around [llama.cpp](https://github.com/ggml-org/llama.cpp): the
+inference, its Metal and GGML-VirtGPU backends, `llama-server` and the container images are
+that project's work. The path from the container to the GPU was built upstream, across
+llama.cpp, virglrenderer, libkrun and krunkit.
+
 ## References
 
-The GPU path is upstream work; virtgpu-container adds the packaging, the pinned versions and the
-sandbox around it.
-
-- [llama.cpp](https://github.com/ggml-org/llama.cpp): the
+- [llama.cpp](https://github.com/ggml-org/llama.cpp): the inference engine, and its
   [GGML-VirtGPU backend](https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/VirtGPU.md).
 - [virglrenderer](https://gitlab.freedesktop.org/virgl/virglrenderer): API Remoting
   ([merge request !1590](https://gitlab.freedesktop.org/virgl/virglrenderer/-/merge_requests/1590)).
 - [libkrun](https://github.com/libkrun/libkrun) and
   [krunkit](https://github.com/libkrun/krunkit): the VM and its GPU device.
+- [Fedora CoreOS](https://fedoraproject.org/coreos/) and [podman](https://podman.io): the VM's
+  operating system and its container engine.
 - Kevin Pouget,
   [Reach native speed with MacOS llama.cpp container inference](https://developers.redhat.com/articles/2025/09/18/reach-native-speed-macos-llamacpp-container-inference),
   Red Hat Developer, 2025.
