@@ -2,9 +2,9 @@
 #
 # The repository is private: assets are fetched through the GitHub API with the token in
 # HOMEBREW_GITHUB_API_TOKEN (a fine-grained PAT with Contents: read on ogukei/virtgpu-container).
-# A formula (not a cask) because Homebrew's own downloads carry no quarantine attribute, so the
-# ad-hoc signed binaries of this stage run without notarization. Publication (phase 2) will use
-# a notarized cask.
+# Still a formula at this stage. The binaries are signed with a Developer ID certificate and
+# notarized, which is what a cask needs: Homebrew puts the quarantine attribute on a cask's
+# download. Publication will use a cask.
 require "json"
 
 module GhPrivateReleaseDownload

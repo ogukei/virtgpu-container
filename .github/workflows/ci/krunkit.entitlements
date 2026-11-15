@@ -4,8 +4,5 @@
 <dict>
 	<key>com.apple.security.hypervisor</key>
 	<true/>
-	<!-- phase 1 (ad-hoc signing): library validation off. Phase 2 (Developer ID): remove. -->
-	<key>com.apple.security.cs.disable-library-validation</key>
-	<true/>
 </dict>
 </plist>

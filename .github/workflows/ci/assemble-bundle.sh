@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Assemble the relocatable bundle from $STAGING + Homebrew build inputs, rewrite install names
-# to @rpath, verify nothing points outside the bundle, sign, write manifest.json, tar it.
-#   SIGN_IDENTITY   "-" (ad-hoc, default, phase 1) or a "Developer ID Application: ..." identity
+# to @rpath, verify nothing points outside the bundle, sign it ad-hoc, write manifest.json, tar it.
+# This job builds third-party code, so it never sees the Developer ID certificate: a release's
+# bundle is signed again by sign-bundle.sh, in a job of its own.
 source "$(dirname "$0")/common.sh"
 require_macos
-SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 TAG="${BUNDLE_TAG:-${GITHUB_REF_NAME:-dev}}"
 
 rm -rf "$BUNDLE"; install -d "$BUNDLE/bin" "$BUNDLE/lib" "$BUNDLE/share/krunkit" "$BUNDLE/profiles"
@@ -93,14 +93,8 @@ for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/*; do
 done
 [[ $bad -eq 0 ]] || die "bundle does not run on macOS $MACOS_MIN"
 
-# ---- sign ----------------------------------------------------------------------------------
-sign_opts=(--force --timestamp=none -s "$SIGN_IDENTITY")
-[[ "$SIGN_IDENTITY" != "-" ]] && sign_opts=(--force --timestamp --options runtime -s "$SIGN_IDENTITY")
-for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/gvproxy "$BUNDLE"/bin/virtgpu-container; do
-  [[ -L "$f" ]] || codesign "${sign_opts[@]}" "$f"
-done
-codesign "${sign_opts[@]}" --entitlements "$ROOT/.github/workflows/ci/krunkit.entitlements" "$BUNDLE/bin/krunkit"
-codesign --verify --strict "$BUNDLE/bin/krunkit"
+# ---- sign (ad-hoc) ---------------------------------------------------------------------------
+sign_bundle -
 
 # ---- manifest ---------------------------------------------------------------------------
 {
@@ -110,29 +104,14 @@ codesign --verify --strict "$BUNDLE/bin/krunkit"
   echo "  \"built_at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\","
   echo "  \"macos\": \"$(sw_vers -productVersion)\","
   echo "  \"xcode\": \"$(xcodebuild -version 2>/dev/null | head -1 | awk '{print $2}')\","
-  echo "  \"sign_identity\": \"$SIGN_IDENTITY\","
   echo '  "versions": {'
   echo "    \"llama_cpp\": \"$LLAMA_CPP_COMMIT\", \"virgl\": \"$VIRGL_COMMIT\", \"libkrun\": \"$LIBKRUN_TAG\", \"krunkit\": \"$KRUNKIT_TAG\","
   echo "    \"moltenvk\": \"$moltenvk_version\", \"libepoxy\": \"$libepoxy_version\", \"gvproxy\": \"$GVPROXY_VERSION\", \"fcos\": \"$FCOS_RELEASE\""
   echo '  },'
-  echo '  "licenses": {"llama.cpp":"MIT","virglrenderer":"MIT","libkrun":"Apache-2.0","krunkit":"Apache-2.0","gvproxy":"Apache-2.0","MoltenVK":"Apache-2.0","libepoxy":"MIT","EDK2":"BSD-2-Clause-Patent"},'
-  echo '  "files": {'
-  first=1
-  while read -r f; do
-    rel="${f#$BUNDLE/}"
-    [[ $first -eq 1 ]] || echo ','
-    first=0
-    printf '    "%s": "%s"' "$rel" "$(sha256_of "$f")"
-  done < <(find "$BUNDLE" -type f ! -name manifest.json | sort)
-  echo; echo '  }'; echo '}'
+  echo '  "licenses": {"llama.cpp":"MIT","virglrenderer":"MIT","libkrun":"Apache-2.0","krunkit":"Apache-2.0","gvproxy":"Apache-2.0","MoltenVK":"Apache-2.0","libepoxy":"MIT","EDK2":"BSD-2-Clause-Patent"}'
+  echo '}'
 } > "$BUNDLE/manifest.json"
+seal_manifest -
 
-install -d "$OUT"
-TARBALL="$OUT/virtgpu-container-macos-arm64-$TAG.tar.gz"
-tar -C "$WORK" -czf "$TARBALL" bundle --transform "s,^bundle,virtgpu-container-$TAG," 2>/dev/null \
-  || { ( cd "$WORK" && rm -rf "virtgpu-container-$TAG" && cp -R bundle "virtgpu-container-$TAG" && tar -czf "$TARBALL" "virtgpu-container-$TAG" && rm -rf "virtgpu-container-$TAG" ); }
-sha256_of "$TARBALL" > "$TARBALL.sha256"
-cp "$BUNDLE/manifest.json" "$OUT/manifest.json"
-
-log "bundle: $TARBALL ($(du -h "$TARBALL" | cut -f1))"
+pack_bundle "$TAG"
 otool -L "$BUNDLE/bin/krunkit" | sed 's/^/    /'

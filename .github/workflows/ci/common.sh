@@ -76,3 +76,52 @@ brew_version() {
   [[ -n "$got" ]] || die "the Homebrew formula $1 is not installed (build.yml installs it)"
   echo "$got"
 }
+
+# Sign every Mach-O of $BUNDLE as <identity>. "-" is an ad-hoc signature. Anything else names a
+# Developer ID certificate in the keychain, and adds what notarization requires: the hardened
+# runtime and a timestamp from Apple. krunkit carries the hypervisor entitlement. With a Developer
+# ID, every library it loads is signed by the same team, so library validation stays on; the
+# ad-hoc variant of the entitlements keeps it off, as before.
+sign_bundle() {
+  local identity="$1" f opts entitlements
+  if [[ "$identity" == "-" ]]; then
+    opts=(--force --timestamp=none -s -)
+    entitlements="krunkit-adhoc.entitlements"
+  else
+    opts=(--force --timestamp --options runtime -s "$identity")
+    entitlements="krunkit.entitlements"
+  fi
+  for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/gvproxy "$BUNDLE"/bin/virtgpu-container; do
+    [[ -L "$f" ]] || codesign "${opts[@]}" "$f"
+  done
+  codesign "${opts[@]}" --entitlements "$ROOT/.github/workflows/ci/$entitlements" "$BUNDLE/bin/krunkit"
+  for f in "$BUNDLE"/lib/*.dylib "$BUNDLE"/bin/*; do
+    [[ -L "$f" ]] || codesign --verify --strict "$f"
+  done
+}
+
+# Record in $BUNDLE/manifest.json how the bundle is signed and the SHA-256 of every file in it.
+# Both change when the bundle is signed again, so this runs after every signing.
+seal_manifest() {
+  local identity="$1" f sealed
+  sealed="$(while read -r f; do
+      printf '%s\t%s\n' "${f#"$BUNDLE"/}" "$(sha256_of "$f")"
+    done < <(find "$BUNDLE" -type f ! -name manifest.json | sort) \
+    | jq -Rn --arg identity "$identity" --slurpfile manifest "$BUNDLE/manifest.json" \
+        '$manifest[0] + {sign_identity: $identity, files: ([inputs | split("\t") | {(.[0]): .[1]}] | add)}')"
+  printf '%s\n' "$sealed" > "$BUNDLE/manifest.json"
+}
+
+# $BUNDLE as the release asset in $OUT: the tarball (one top-level directory named after the
+# tag), its SHA-256, and a copy of the manifest.
+pack_bundle() {
+  local tag="$1" tarball named
+  tarball="$OUT/virtgpu-container-macos-arm64-$tag.tar.gz"
+  named="$(mktemp -d)"
+  cp -R "$BUNDLE" "$named/virtgpu-container-$tag"
+  tar -C "$named" -czf "$tarball" "virtgpu-container-$tag"
+  rm -rf "${named:?}"
+  sha256_of "$tarball" > "$tarball.sha256"
+  cp "$BUNDLE/manifest.json" "$OUT/manifest.json"
+  log "bundle: $tarball ($(du -h "$tarball" | cut -f1))"
+}

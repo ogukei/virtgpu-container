@@ -32,8 +32,8 @@ brew upgrade virtgpu-container
 
 The repository doubles as a Homebrew tap: CI writes `Formula/virtgpu-container.rb` for every
 release, with the checksums of the bundle, the guest image and the Fedora CoreOS image it
-installs. It is a formula, not a cask, on purpose: Homebrew's own downloads carry no quarantine
-attribute, so the ad-hoc signed binaries run without notarization.
+installs. The binaries of a release are signed with a Developer ID certificate and notarized by
+Apple.
 
 Homebrew installs everything under its own prefix. At run time virtgpu-container writes only to
 its [state directory](#state-directory), which the first `up` creates.
