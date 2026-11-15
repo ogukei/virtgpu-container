@@ -133,6 +133,30 @@ needed: the VM's podman is configured with `devices = ["/dev/dri"]`.
 
 A ready-made chat server with a web UI is in [examples/](../examples/README.md).
 
+## Which containers use the GPU
+
+Any Linux arm64 image runs in the VM. Only this project's image, `localhost/llama-cpp-virtgpu`,
+runs on the GPU.
+
+| Container | Runs | GPU |
+| --- | --- | --- |
+| `localhost/llama-cpp-virtgpu`, or an image built from it | yes | yes |
+| An ordinary image (a database, a web server, your application) | yes | not used |
+| Another image that wants a GPU (Ollama, PyTorch, vLLM, the llama.cpp images from its registry) | yes | no: it runs on the CPU |
+
+The reason is how the GPU gets into the VM. The VM does not have a general GPU such as Vulkan
+or CUDA. What crosses from the container to the Mac is llama.cpp's own tensor operations: its
+GGML-VirtGPU backend in the container sends them to llama.cpp's Metal backend on the Mac (see
+[How it works](../README.md#how-it-works)). A program takes part only if it is llama.cpp built
+with that backend, at the version this release pairs with its host side. Every container does
+get the device (`/dev/dri`); what the other images lack is the software that speaks over it.
+
+So let this image do the inference and put everything else in ordinary containers that call it.
+`llama-server` speaks the OpenAI API: a container in the same compose file reaches it at
+`http://<service name>:8080/v1`, and a program on the Mac at `http://127.0.0.1:8080/v1` once
+the port is published. The [llama-chat example](../examples/README.md#calling-the-api-from-another-container)
+has such a client.
+
 ## Sharing directories
 
 `share add` lets the VM use a directory of the Mac. The directory appears in the VM under

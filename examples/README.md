@@ -6,7 +6,7 @@ compose reaches Docker Desktop and fails with "No such image: localhost/llama-cp
 
 | example | what |
 |---------|------|
-| [llama-chat](llama-chat/compose.yaml) | `llama-server` with Gemma 3 4B: chat in the browser at http://127.0.0.1:8080 and an OpenAI-compatible API. 16 GB Mac or more. |
+| [llama-chat](llama-chat/compose.yaml) | `llama-server` with Gemma 3 4B: chat in the browser at http://127.0.0.1:8080 and an OpenAI-compatible API, with a second container that calls it. 16 GB Mac or more. |
 
 ## llama-chat
 
@@ -39,3 +39,27 @@ comment in compose.yaml and "Models" in docs/usage.md): they then survive
 The image (`localhost/llama-cpp-virtgpu`) is loaded into the VM by `virtgpu-container up`;
 it is on no registry, hence `pull_policy: never`. Published ports need no host IP: the kit binds
 them on the Mac's `127.0.0.1` itself.
+
+### Calling the API from another container
+
+Only the `llama` service uses the GPU; that takes this project's image (see
+[Which containers use the GPU](../docs/usage.md#which-containers-use-the-gpu)). Other containers
+can be any image and use the model through the OpenAI-compatible API. The compose file has one,
+`ask`: `python:3.13-slim` with the OpenAI Python SDK, which finds the server through two
+environment variables.
+
+```yaml
+environment:
+  OPENAI_BASE_URL: http://llama:8080/v1
+  OPENAI_API_KEY: unused
+```
+
+With the server up:
+
+```sh
+docker compose run --rm ask "Why is the sky blue?"
+```
+
+It prints the model's answer. `ask` is not started by `docker compose up`. An application that
+already talks to OpenAI needs the same two settings, with the service name of the server in the
+URL; `llama-server` asks for no key.

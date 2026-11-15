@@ -10,6 +10,10 @@
 # API: curl http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' \
 #        -d '{"messages":[{"role":"user","content":"こんにちは"}]}'
 #
+# From another container: `ask` below is an ordinary image with the OpenAI Python SDK, pointed at
+# the server by its service name. It is not started by `up`:
+#   docker compose run --rm ask "Why is the sky blue?"
+#
 # Memory: Gemma 3 4B (Q4_K_M, ~2.5 GB) plus its KV cache sit in the Mac's unified memory on the GPU
 # side, next to the VM's fixed 4 GiB; an Apple Silicon Mac with 16 GB or more is enough.
 # The image is the one `virtgpu-container up` loads into the VM and tags `latest`.
@@ -40,6 +44,39 @@ services:
       # would bind inside the VM only and the forwarder could not reach it.
       - "${LLAMA_PORT:-8080}:8080"
     restart: unless-stopped
+
+  # A client of the API in a container of its own. Only `llama` uses the GPU: that takes llama.cpp
+  # built with the GGML-VirtGPU backend, which is what the image above is. Everything else in a
+  # compose file can be any image, and reaches the model over the OpenAI-compatible API at
+  # http://llama:8080/v1. An application that already speaks to OpenAI needs these two variables
+  # and nothing else (llama-server asks for no key; the SDK wants one to be set).
+  ask:
+    image: python:3.13-slim
+    profiles: ["client"]          # `docker compose run --rm ask "..."`, not part of `up`
+    depends_on:
+      - llama
+    environment:
+      OPENAI_BASE_URL: http://llama:8080/v1
+      OPENAI_API_KEY: unused
+    # the SDK is installed at each run to keep the example in one file; an application would
+    # have it in its image
+    entrypoint:
+      - sh
+      - -c
+      - |
+        pip install --quiet --disable-pip-version-check --root-user-action=ignore openai==3.51.0
+        exec python - "$$@" <<'PY'
+        import sys
+        from openai import OpenAI
+
+        question = " ".join(sys.argv[1:]) or "Say hello in one sentence."
+        answer = OpenAI().chat.completions.create(
+            model="local",  # llama-server serves the one model it loaded, whatever the name
+            messages=[{"role": "user", "content": question}],
+        )
+        print(answer.choices[0].message.content)
+        PY
+      - ask
 
 volumes:
   llama-cache:
