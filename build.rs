@@ -16,8 +16,6 @@ const STRINGS: &[&str] = &[
     "FCOS_RAW_GZ_SHA256",
     "FCOS_IMAGE",
     "FCOS_IMAGE_DIGEST",
-    "GUEST_IMAGE_NAME",
-    "GUEST_IMAGE_TAG",
 ];
 
 fn main() -> Result<(), Box<dyn Error>> {

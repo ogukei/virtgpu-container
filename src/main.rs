@@ -26,6 +26,9 @@ under one state directory.
   virtgpu-container socket                   print the API URL (plain string), e.g.
                                                export DOCKER_HOST=\"$(virtgpu-container socket)\"
                                                docker context create virtgpu-container --docker \"host=$(virtgpu-container socket)\"
+  virtgpu-container image-tag [KIND]         print the tag of the llama.cpp project's image that runs on
+                                             the GPU with this version (KIND: server, light or full), e.g.
+                                               docker run --rm \"ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)\" --list-devices
 
   virtgpu-container share add DIR[:w]        let the VM use DIR, under /mnt/share (read-only unless :w)
   virtgpu-container share rm DIR             stop sharing DIR
@@ -52,6 +55,10 @@ fn run() -> Result<ExitCode> {
         }
         "--version" | "version" => {
             println!("virtgpu-container {}", pins::VERSION);
+            return Ok(ExitCode::SUCCESS);
+        }
+        "image-tag" => {
+            println!("{}", cli::info::image_tag(rest)?);
             return Ok(ExitCode::SUCCESS);
         }
         // internal: inside a unit's sandbox (never re-executed under cli.sb, no state creation)

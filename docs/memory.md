@@ -17,7 +17,7 @@ Metal lets the GPU use only part of the Mac's memory, about 53 GB on a 64 GB Mac
 the amount:
 
 ```sh
-docker run --rm localhost/llama-cpp-virtgpu --list-devices
+docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" --list-devices
 ```
 
 ## The 64 GiB limit

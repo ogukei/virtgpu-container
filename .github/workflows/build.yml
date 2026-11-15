@@ -224,12 +224,12 @@ jobs:
   # certificate and the notary key are secrets of the `release` environment, which only v* tags
   # may use, and this is the only job that names it. It runs our script and Apple's tools on the
   # host job's artifact, and nothing from that artifact: the job that builds third-party code
-  # never holds the certificate. The guest image and the GGML-VirtGPU frontend go into the bundle
-  # first, as files, so that the signature seals them. The signed bundle is a second artifact,
-  # the one the Release gets.
+  # never holds the certificate. The GGML-VirtGPU frontend for containers goes into the bundle
+  # first, as a file, so that the signature seals it. The signed bundle is a second artifact, the
+  # one the Release gets.
   sign:
     name: Developer ID signature and notarization
-    needs: [host-macos, guest-image]
+    needs: [host-macos, backend]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: macos-26
     timeout-minutes: 30
@@ -246,8 +246,8 @@ jobs:
           path: .work/sign/host-artifact
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: guest-image-arm64
-          path: .work/sign/guest-artifact
+          name: backend-arm64
+          path: .work/sign/backend-artifact
       - name: Sign and notarize the bundle
         env:
           DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
@@ -263,22 +263,15 @@ jobs:
           path: .work/sign/out/
           if-no-files-found: error
 
-  # The guest image has an identity made from what it is built from (guest_image_id in
-  # ci/common.sh). It is built when no image of that identity is on GHCR, and otherwise taken from
-  # there: a release that did not change the image ships the same one without building it. GHCR is
-  # only this workflow's store; the release still carries the image as an asset. This job runs the
-  # image build and the image, so it only reads; guest-image-push writes.
-  guest-image:
-    name: guest image + FCOS (ubuntu-24.04-arm)
+  # What containers need for the GPU is llama.cpp's GGML-VirtGPU frontend, as a library: the VM
+  # hands it to every container, and the llama.cpp project's own images load it. This job builds
+  # the library and checks it against the image of the pinned release from that project's
+  # registry, which it only runs. It also verifies the Fedora CoreOS pin.
+  backend:
+    name: GPU backend for containers + FCOS (ubuntu-24.04-arm)
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 40
-    permissions:
-      contents: read
-      packages: read
-    outputs:
-      ref: ${{ steps.guest.outputs.ref }}
-      hit: ${{ steps.cached.outputs.hit }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -289,86 +282,16 @@ jobs:
           podman --version; gpg --version | head -1; uname -m
       - name: Verify Fedora CoreOS pin
         run: bash .github/workflows/ci/fetch-fcos.sh
-      - name: Guest image identity
-        id: guest
-        run: |
-          id="$(bash .github/workflows/ci/guest-image-id.sh)"
-          echo "guest image $id"
-          echo "ref=ghcr.io/${GITHUB_REPOSITORY,,}-guest-image:$id" >> "$GITHUB_OUTPUT"
-      # Tagged with the name the build would give it, so that the next step finds it and does not
-      # build. If it cannot be pulled, for whatever reason, the next step builds.
-      - name: Look for the image on GHCR
-        id: cached
-        env:
-          REF: ${{ steps.guest.outputs.ref }}
-          ACTOR: ${{ github.actor }}
-          TOKEN: ${{ github.token }}
-        run: |
-          source ./VERSIONS
-          echo "$TOKEN" | podman login ghcr.io --username "$ACTOR" --password-stdin
-          if podman pull --quiet "$REF"; then
-            podman tag "$REF" "$GUEST_IMAGE_TAG"
-            echo "hit=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "hit=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Guest image (built unless found), checked and exported as an OCI archive
-        run: bash .github/workflows/ci/build-guest-image.sh
-      - name: List the sources of the Fedora packages in the guest image
-        run: bash .github/workflows/ci/list-guest-sources.sh
+      - name: GGML-VirtGPU frontend, checked against the llama.cpp project's image
+        run: bash .github/workflows/ci/build-backend.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: guest-image-arm64
+          name: backend-arm64
           path: |
-            .work/compile/out/guest-image-*.oci.tar
-            .work/compile/out/guest-image-*.oci.tar.sha256
-            .work/compile/out/guest-image-*-sources.txt
             .work/compile/out/fcos.json
             .work/compile/out/libggml-virtgpu.so
             .work/compile/out/virglrenderer-venus_hw.h.txt
           if-no-files-found: error
-
-  # Keeps the image that guest-image has just built on GHCR, for the runs after this one. It loads
-  # the archive and pushes it and runs nothing from it, so it is the job that may write packages.
-  guest-image-push:
-    name: guest image to GHCR
-    needs: guest-image
-    if: needs.guest-image.outputs.hit == 'false'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
-    concurrency:
-      group: guest-image-push         # runs of different refs must not push and delete at the same time
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          name: guest-image-arm64
-          path: dist
-      - name: Push the image
-        env:
-          REF: ${{ needs.guest-image.outputs.ref }}
-          ACTOR: ${{ github.actor }}
-          TOKEN: ${{ github.token }}
-        run: |
-          command -v podman || (sudo apt-get update && sudo apt-get install -y podman)
-          source ./VERSIONS
-          podman load --quiet --input dist/guest-image-*.oci.tar
-          podman tag "$GUEST_IMAGE_TAG" "$REF"
-          echo "$TOKEN" | podman login ghcr.io --username "$ACTOR" --password-stdin
-          podman push "$REF"
-      # the image of the current identity is the only one a later run can use
-      - name: Keep only the newest image
-        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55  # v5.0.0
-        with:
-          package-name: ${{ github.event.repository.name }}-guest-image
-          package-type: container
-          min-versions-to-keep: 1
 
   # Publishing is two writes that cannot be made as one: the assets go into a Release, then the
   # cask that names them goes onto main. Each has a job of its own, so that when only the second
@@ -376,7 +299,7 @@ jobs:
   # Release that exists: it fails, and what was published stays what it was.
   release:
     name: GitHub Release
-    needs: [check, sign, guest-image]
+    needs: [check, sign, backend]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -390,17 +313,17 @@ jobs:
           path: dist/bundle-macos-arm64
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: guest-image-arm64
-          path: dist/guest-image-arm64
+          name: backend-arm64
+          path: dist/backend-arm64
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           ls -lR dist
-          # the guest image itself is inside the bundle; its source list and the FCOS record stay assets
+          # the frontend library is inside the bundle; the FCOS record is an asset of its own
           gh release create "${GITHUB_REF_NAME}" --prerelease --title "${GITHUB_REF_NAME}" --notes "Automated build of ${GITHUB_SHA}" \
-            dist/bundle-macos-arm64/* dist/guest-image-arm64/guest-image-*-sources.txt dist/guest-image-arm64/fcos.json
+            dist/bundle-macos-arm64/* dist/backend-arm64/fcos.json
 
   # The tap files name the Release's bundle: its SHA-256 and, while the repository is private,
   # the ID the Release gave it (the cask fetches the bundle through the API, which names an asset

@@ -6,6 +6,9 @@ use crate::ui::{Context, Result};
 
 include!(concat!(env!("OUT_DIR"), "/pins.rs"));
 
+/// The llama.cpp project's images, which run on the GPU at the tag `image-tag` prints.
+pub const LLAMA_CPP_IMAGE: &str = "ghcr.io/ggml-org/llama.cpp";
+
 // docs/usage.md lists the same defaults
 const MACHINE_CPUS: u64 = 4;
 const MACHINE_MEMORY_MIB: u64 = 4096;

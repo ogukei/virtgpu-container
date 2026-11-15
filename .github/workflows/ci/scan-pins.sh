@@ -3,8 +3,8 @@
 # ones into one of two copies of VERSIONS, which pins.yml commits and turns into two PRs:
 #   update  minor / patch updates (patch only for 0.x), published at least COOLDOWN_DAYS ago, hashes
 #           recomputed: safe to merge as they are
-#   review  everything else that the scan can write (majors, llama.cpp releases, virglrenderer, the next
-#           Fedora, Rust): each needs a decision and a test on hardware
+#   review  everything else that the scan can write (majors, llama.cpp releases, virglrenderer,
+#           Rust): each needs a decision and a test on hardware
 # What the scan cannot write (a patch that no longer applies, an upstream MR that changed state) is
 # listed for the issue. Rust crates and GitHub Actions are Dependabot's (.github/dependabot.yml).
 #
@@ -158,26 +158,22 @@ krunkit() {
 # ---- llama.cpp (release tags) --------------------------------------------------------------------
 # Always for review, minor and patch releases too: upstream's version numbers promise the public C
 # API, not the GGML-VirtGPU path between guest and host, and only hardware can test that path.
-# A release tag names one nightly build (nightly-tag.txt of the release); the web UI archive of
-# that build is the one the llama.cpp build embeds in the guest image, so it moves with the tag.
+# A release tag names one nightly build (nightly-tag.txt of the release); the llama.cpp project
+# tags its images with that number, so it moves with the tag.
 llama() {
-  local tag t commit ui f sum
+  local tag t commit build
   read -r tag t < <(latest_release ggml-org/llama.cpp) && [[ -n "$tag" ]] || return 1
   if [[ "$tag" == "$LLAMA_CPP_TAG" ]]; then moved llama.cpp ggml-org/llama.cpp "$tag" "$LLAMA_CPP_COMMIT"; return; fi
   if ! old_enough llama "$t"; then
     log "llama.cpp: $tag is $(age_days "$t") days old; waiting"; return 0
   fi
   commit="$(tag_commit ggml-org/llama.cpp "$tag")" && [[ -n "$commit" ]] || return 1
-  ui="$(gh release download "$tag" --repo ggml-org/llama.cpp --pattern nightly-tag.txt --output - | tr -d '[:space:]')" \
-    && [[ "$ui" =~ ^b[0-9]+$ ]] || return 1
-  f="$PINS/llama-ui.tar.gz"
-  curl -fsSL -o "$f" "https://huggingface.co/buckets/ggml-org/llama-ui/resolve/$ui/dist.tar.gz?download=true" || return 1
-  sum="$(sha256 "$f")" || return 1
+  build="$(gh release download "$tag" --repo ggml-org/llama.cpp --pattern nightly-tag.txt --output - | tr -d '[:space:]')" \
+    && [[ "$build" =~ ^b[0-9]+$ ]] || return 1
   set_pin review LLAMA_CPP_TAG "$tag"
   set_pin review LLAMA_CPP_COMMIT "$commit"
-  set_pin review LLAMA_UI_VERSION "$ui"
-  set_pin review LLAMA_UI_SHA256 "$sum"
-  note review "llama.cpp $LLAMA_CPP_TAG -> $tag (${commit:0:8}; web UI $ui re-hashed; host and guest move together: test on hardware)"
+  set_pin review LLAMA_CPP_BUILD "$build"
+  note review "llama.cpp $LLAMA_CPP_TAG -> $tag (${commit:0:8}, build $build; the host side, the frontend library and the llama.cpp project's images move together: test on hardware. BACKEND_BASE_IMAGE follows UBUNTU_VERSION in its .devops/cpu.Dockerfile)"
 }
 
 # ---- dev container tools (.devcontainer/; nothing here ships) --------------------------------------
@@ -219,7 +215,7 @@ devcontainer_cli() {
 
 # ---- always review: what moves without releases, or changes the toolchain --------------------------
 review_pins() {
-  local head mr fedora_next rust
+  local head mr rust
   head="$(curl -fsSL "https://gitlab.freedesktop.org/api/v4/projects/kpouget%2Fvirglrenderer/repository/branches/$VIRGL_BRANCH" | jq -r '.commit.id // empty')"
   if [[ -n "$head" && "$head" != "$VIRGL_COMMIT" ]]; then
     set_pin review VIRGL_COMMIT "$head"
@@ -227,11 +223,6 @@ review_pins() {
   fi
   mr="$(curl -fsSL "https://gitlab.freedesktop.org/api/v4/projects/virgl%2Fvirglrenderer/merge_requests/1590" | jq -r '.state // empty')"
   [[ -z "$mr" || "$mr" == "opened" ]] || manual "virglrenderer MR 1590 (APIR) is now '$mr': consider the upstream branch"
-  fedora_next=$(( ${GUEST_BASE_IMAGE##*:} + 1 ))
-  if [[ "$(curl -fsSL "https://quay.io/api/v1/repository/fedora/fedora/tag/?specificTag=$fedora_next&onlyActiveTags=true" | jq '.tags | length')" != 0 ]]; then
-    set_pin review GUEST_BASE_IMAGE "${GUEST_BASE_IMAGE%:*}:$fedora_next"
-    note review "guest base image ${GUEST_BASE_IMAGE} -> ${GUEST_BASE_IMAGE%:*}:$fedora_next (Fedora $fedora_next is out; floating tag, patched at every build)"
-  fi
   rust="$(gh api repos/rust-lang/rust/releases/latest --jq .tag_name)"
   if [[ -n "$rust" && "$rust" != "$RUST_TOOLCHAIN" ]]; then
     set_pin review RUST_TOOLCHAIN "$rust"

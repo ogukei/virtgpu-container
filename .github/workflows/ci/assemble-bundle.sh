@@ -33,7 +33,6 @@ cp -L "$STAGING/lib/libkrun-efi.1.dylib" "$LIB/"
 cp -R "$STAGING"/lib/libggml-virtgpu-backend*.dylib "$STAGING"/lib/libggml-metal*.dylib "$STAGING"/lib/libggml-base*.dylib "$LIB/"
 # Homebrew build inputs, bundled and re-signed (never loaded from /opt/homebrew at runtime)
 # not pinned: what Homebrew had when CI installed them; the manifest below records the versions
-guest_image="$(guest_image_id)"
 moltenvk_version="$(brew_version molten-vk)"
 libepoxy_version="$(brew_version libepoxy)"
 cp -L "$BREW_PREFIX/opt/molten-vk/lib/libMoltenVK.dylib" "$LIB/"
@@ -108,7 +107,6 @@ plutil -lint "$APP/Contents/Info.plist"
 {
   echo '{'
   echo "  \"tag\": \"$TAG\","
-  echo "  \"guest_image\": \"$guest_image\","
   echo "  \"built_at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\","
   echo "  \"macos\": \"$(sw_vers -productVersion)\","
   echo "  \"xcode\": \"$(xcodebuild -version 2>/dev/null | head -1 | awk '{print $2}')\","

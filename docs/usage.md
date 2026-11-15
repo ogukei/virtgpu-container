@@ -41,7 +41,7 @@ started from.
 
 The repository doubles as a Homebrew tap: CI writes the cask and the formula for every release,
 with the checksums of what they install. The release archive is an app bundle,
-`VirtgpuContainer.app`, with the binaries and the guest image inside. It is signed with a
+`VirtgpuContainer.app`, with the binaries inside. It is signed with a
 Developer ID certificate and notarized by Apple, and carries the notarization ticket. Homebrew
 keeps the app under its own prefix and links the `virtgpu-container` command; nothing goes into
 `/Applications`. The Fedora CoreOS image changes only when the release pins a newer one, so an
@@ -105,15 +105,22 @@ apple/container is not a Docker client and its runtime cannot use VirtGPU, so it
 
 ## Running llama.cpp
 
-`up` loads the image `localhost/llama-cpp-virtgpu` into the VM; it is on no registry. The image
-has two tags: `latest`, which the commands here use by leaving the tag out, and the llama.cpp
-commit that `virtgpu-container status` shows.
+The containers are the llama.cpp project's own images, from its registry. Each of its releases
+has them, and the one to use is the release this version of virtgpu-container was built against:
+`virtgpu-container image-tag` prints its tag.
 
-The image's entrypoint is `llama-server`. Serve a model from the VM's models directory:
+```sh
+docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" --list-devices
+```
+
+The first run pulls the image (about 290 MB). The GPU shows as `[virtgpu] MTL0`.
+
+That image is `server`: its entrypoint is `llama-server`. Serve a model from the VM's models
+directory:
 
 ```sh
 docker run --rm -p 8080:8080 -v /mnt/models:/models:ro \
-  localhost/llama-cpp-virtgpu -m /models/model.gguf
+  "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" -m /models/model.gguf
 ```
 
 From another shell on the Mac, check that it answers:
@@ -122,10 +129,21 @@ From another shell on the Mac, check that it answers:
 curl http://127.0.0.1:8080/health
 ```
 
-For the other tools in the image, use `--entrypoint`:
+The project publishes two more kinds, and `image-tag` takes the kind: `light` is `llama-cli`
+alone, and `full` (about 920 MB) has every tool behind one entrypoint, for example:
 
 ```sh
-docker run --rm --entrypoint llama-bench localhost/llama-cpp-virtgpu -h
+docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag full)" --bench -h
+```
+
+In a compose file, put the tag into a variable, since compose cannot run a command:
+
+```sh
+export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+```
+
+```yaml
+image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG}
 ```
 
 Every container in the VM gets the GPU device (`/dev/dri`) and llama.cpp's GPU backend by
@@ -144,26 +162,26 @@ backend in the container sends them to llama.cpp's Metal backend on the Mac (see
 [How it works](../README.md#how-it-works)). Ollama, PyTorch, vLLM and other programs that want a
 GPU do run, on the CPU.
 
-**It has to be the release's llama.cpp, built to load its backends at run time.** The VM gives
-every container the GPU device (`/dev/dri`) and the backend as a library
-(`/opt/virtgpu-container/libggml-virtgpu.so`, named by `GGML_BACKEND_PATH`). llama.cpp picks it
-up if it was built with `GGML_BACKEND_DL` and has libdrm, and the two fit only when they are the
-same version:
+**It has to be the llama.cpp of this release.** The VM gives every container the GPU device
+(`/dev/dri`) and the backend as a library (`/opt/virtgpu-container/libggml-virtgpu.so`, named by
+`GGML_BACKEND_PATH`). The library is built from one llama.cpp commit, the one the Mac side is
+built from, and fits a llama.cpp of that commit:
 
 | Image | GPU |
 | --- | --- |
-| `localhost/llama-cpp-virtgpu`, which `up` loads into the VM | yes |
-| The llama.cpp project's image of the same release: `ghcr.io/ggml-org/llama.cpp:server-<tag>`, also `light-` and `full-`, with the tag that `virtgpu-container status` prints | yes |
+| The llama.cpp project's image at the tag `virtgpu-container image-tag` prints (`server`, `light` or `full`) | yes |
 | An image built from one of these | yes |
-| A llama.cpp image of another version, such as the moving tag `server` | not supported: it may load the backend and then fail or give wrong results |
-| llama.cpp built without `GGML_BACKEND_DL`, or in an image without libdrm | no: it runs on the CPU |
+| A llama.cpp image of another release, or a moving tag such as `server` | not supported: it may load the backend and then fail or give wrong results |
+| llama.cpp built without `GGML_BACKEND_DL` (backends loaded at run time), or in an image without libdrm | no: it runs on the CPU |
+
+After an upgrade of virtgpu-container, the tag may be another one. A compose file or a script
+that takes it from `virtgpu-container image-tag` follows; one with the tag written out does not.
 
 **Nothing fails when the GPU is not used.** llama.cpp falls back to the CPU and is slow. To see
-what a container has, list its devices; the GPU shows as `[virtgpu] MTL0`:
+what a container has, list its devices as above.
 
-```sh
-docker run --rm localhost/llama-cpp-virtgpu --list-devices
-```
+**The images are not part of virtgpu-container.** They come from the llama.cpp project's
+registry: the first use needs the network, and what a tag holds is up to that project.
 
 **Images are Linux arm64.**
 
@@ -221,7 +239,7 @@ hf download ggml-org/gemma-3-27b-it-GGUF gemma-3-27b-it-Q8_0.gguf --local-dir ~/
 virtgpu-container share add ~/gguf
 virtgpu-container up
 docker run --rm -p 8080:8080 -v /mnt/share$HOME/gguf:/models:ro \
-  localhost/llama-cpp-virtgpu -m /models/gemma-3-27b-it-Q8_0.gguf -ngl 99 -c 8192
+  "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" -m /models/gemma-3-27b-it-Q8_0.gguf -ngl 99 -c 8192
 ```
 
 ### Downloading inside a container
@@ -273,9 +291,9 @@ Security fixes reach you as releases of virtgpu-container: every component is pi
   example) leaves the VM on its current OS and is retried on the next `up`.
   `virtgpu-container update-vm` does the same on a running VM. Not yet exercised on hardware: the
   first Fedora CoreOS release after this one will be.
-- **The guest image** (llama.cpp): built again when llama.cpp or the way it is built changes, with
-  the Fedora packages of that day. A release that did not change it ships the same image, and `up`
-  loads the image into the VM only when it differs from the one already there.
+- **llama.cpp**: a release may move to a newer llama.cpp. `virtgpu-container image-tag` then
+  prints another tag, and the first use of that image pulls it. The backend library that the VM
+  gives to containers is replaced on the next `up`.
 
 ## Troubleshooting
 

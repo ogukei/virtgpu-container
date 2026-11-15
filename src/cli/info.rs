@@ -82,8 +82,8 @@ pub fn status(kit: &Kit) {
         pins::FCOS_RELEASE
     );
     println!(
-        "images : {} and ghcr.io/ggml-org/llama.cpp:server-{} (also light-, full-) run on the GPU",
-        pins::GUEST_IMAGE_NAME,
+        "image  : {}:server-{} (also light-, full-) runs on the GPU",
+        pins::LLAMA_CPP_IMAGE,
         pins::LLAMA_CPP_IMAGE_TAG
     );
     println!("version: {}", pins::VERSION);
@@ -94,6 +94,20 @@ pub fn status(kit: &Kit) {
         "sandbox: kit.sb per process (profiles in {})",
         kit.profiles_out().display()
     );
+}
+
+const IMAGE_TAG_USAGE: &str = "usage: virtgpu-container image-tag [server|light|full]";
+
+/// `image-tag [kind]`: the tag of the llama.cpp project's image that this release pairs with,
+/// for `ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)`. The project tags three kinds
+/// of image per release; `server` is the default.
+pub fn image_tag(args: &[String]) -> Result<String> {
+    let kind = match args {
+        [] => "server",
+        [k] if matches!(k.as_str(), "server" | "light" | "full") => k.as_str(),
+        _ => bail!("{IMAGE_TAG_USAGE}"),
+    };
+    Ok(format!("{kind}-{}", pins::LLAMA_CPP_IMAGE_TAG))
 }
 
 const LOGS: &[&str] = &[
@@ -131,4 +145,25 @@ pub fn logs(kit: &Kit, args: &[String]) -> Result<()> {
         println!("{}", sanitize(line));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn image_tag_names_the_kind_and_the_pinned_release() {
+        let tag =
+            |args: &[&str]| image_tag(&args.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>());
+        assert_eq!(
+            tag(&[]).ok(),
+            Some(format!("server-{}", pins::LLAMA_CPP_IMAGE_TAG))
+        );
+        assert_eq!(
+            tag(&["full"]).ok(),
+            Some(format!("full-{}", pins::LLAMA_CPP_IMAGE_TAG))
+        );
+        assert!(tag(&["server-cuda"]).is_err());
+        assert!(tag(&["server", "light"]).is_err());
+    }
 }

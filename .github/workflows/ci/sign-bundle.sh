@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # MACOS job `sign`, releases only. Takes the app bundle that the host job built and signed ad-hoc,
-# puts the guest image and the GGML-VirtGPU frontend into it, signs it with the Developer ID certificate, has Apple notarize it,
-# staples the ticket to it and packs it under the same name. Nothing from the bundle or the image
-# is run here: this is the one job that sees the certificate.
+# puts the GGML-VirtGPU frontend for containers into it, signs it with the Developer ID
+# certificate, has Apple notarize it, staples the ticket to it and packs it under the same name.
+# Nothing from the bundle or from the frontend's artifact is run here: this is the one job that
+# sees the certificate.
 #
 # The job keeps its files under $WORK/sign, apart from what the build jobs put in $WORK/compile:
 #   host-artifact/   what the host job uploaded (the workflow downloads it here)
-#   guest-artifact/  what the guest image job uploaded (likewise)
+#   backend-artifact/  what the backend job uploaded (likewise)
 #   bundle/          that app bundle, unpacked, completed and signed again
 #   out/             what this script writes, and all that the job uploads and the Release publishes
 # The certificate and the notary key are decoded into $RUNNER_TEMP, outside the workspace.
@@ -27,11 +28,10 @@ BUNDLE="$SIGN/bundle"      # sign_bundle and pack_bundle work on $BUNDLE/$APP_NA
 OUT="$SIGN/out"
 TARBALL="$SIGN/host-artifact/virtgpu-container-macos-arm64-$TAG.tar.gz"
 [[ -f "$TARBALL" ]] || die "missing $TARBALL (the host job's artifact)"
-GUEST_IMAGE="$SIGN/guest-artifact/guest-image-${LLAMA_CPP_COMMIT:0:8}.oci.tar"
-BACKEND="$SIGN/guest-artifact/libggml-virtgpu.so"
-BACKEND_LICENSE="$SIGN/guest-artifact/virglrenderer-venus_hw.h.txt"
-for f in "$GUEST_IMAGE" "$BACKEND" "$BACKEND_LICENSE"; do
-  [[ -f "$f" ]] || die "missing $f (the guest image job's artifact)"
+BACKEND="$SIGN/backend-artifact/libggml-virtgpu.so"
+BACKEND_LICENSE="$SIGN/backend-artifact/virglrenderer-venus_hw.h.txt"
+for f in "$BACKEND" "$BACKEND_LICENSE"; do
+  [[ -f "$f" ]] || die "missing $f (the backend job's artifact)"
 done
 TMP="${RUNNER_TEMP:?}"
 KEYCHAIN="$TMP/signing.keychain-db"
@@ -50,10 +50,9 @@ APP="$BUNDLE/$APP_NAME"
 [[ -d "$APP/Contents/MacOS" ]] || die "no $APP_NAME in $TARBALL"
 
 # ---- the guest side ------------------------------------------------------------------------------
-# The release carries what `up` puts into the VM: the image, and the GGML-VirtGPU frontend that
-# the VM hands to every container. Host side and guest side of a release then cannot be taken
-# apart. They are resources of the app, and the signature below seals them with the rest.
-cp "$GUEST_IMAGE" "$APP/Contents/Resources/guest-image.oci.tar"
+# The release carries what `up` puts into the VM: the GGML-VirtGPU frontend that the VM hands to
+# every container. It is built from the commit the host side is built from, and the two go out
+# together. It is a resource of the app, and the signature below seals it with the rest.
 cp "$BACKEND" "$APP/Contents/Resources/libggml-virtgpu.so"
 cp "$BACKEND_LICENSE" "$APP/Contents/Resources/licenses/virglrenderer-venus_hw.h.txt"
 

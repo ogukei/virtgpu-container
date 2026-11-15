@@ -2,7 +2,14 @@
 
 Every command here talks to the kit's VM, not Docker Desktop: set `DOCKER_HOST` in each shell
 (or use a docker context, see [docs/usage.md](../docs/usage.md#connecting-your-cli)). Without it,
-compose reaches Docker Desktop and fails with "No such image: localhost/llama-cpp-virtgpu:...".
+compose reaches Docker Desktop, where the containers run without the GPU.
+
+The image is the llama.cpp project's, at the tag of the release that this version of
+virtgpu-container pairs with. The compose files take the tag from `LLAMA_CPP_TAG`:
+
+```sh
+export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+```
 
 | example | what |
 |---------|------|
@@ -13,6 +20,7 @@ compose reaches Docker Desktop and fails with "No such image: localhost/llama-cp
 ```sh
 virtgpu-container up
 export DOCKER_HOST="$(virtgpu-container socket)"
+export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 cd examples/llama-chat
 docker compose up -d
 docker compose logs -f
@@ -22,12 +30,13 @@ docker compose down
 In the logs, wait for "listening on http://0.0.0.0:8080"; until then the web UI says "Server
 unavailable". After `down` the model stays in the `llama-cache` volume (`down -v` removes it).
 
-The first start downloads the model into the `llama-cache` volume (2.5 GB, about a minute) and
-shows no progress in the logs. To see how far it is, from another shell:
+The first start pulls the image (about 290 MB), then downloads the model into the `llama-cache`
+volume (2.5 GB, about a minute) and shows no progress in the logs. To see how far it is, from
+another shell:
 
 ```sh
 export DOCKER_HOST="$(virtgpu-container socket)"
-docker run --rm -v llama-chat_llama-cache:/cache --entrypoint du localhost/llama-cpp-virtgpu -sh /cache
+docker run --rm -v llama-chat_llama-cache:/cache --entrypoint du "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" -sh /cache
 ```
 
 Another model from Hugging Face: `LLAMA_HF_REPO=<repo>[:<quant>] docker compose up -d`, e.g.
@@ -36,9 +45,7 @@ Another model from Hugging Face: `LLAMA_HF_REPO=<repo>[:<quant>] docker compose 
 comment in compose.yaml and "Models" in docs/usage.md): they then survive
 `virtgpu-container reset` and use no VM disk.
 
-The image (`localhost/llama-cpp-virtgpu`) is loaded into the VM by `virtgpu-container up`;
-it is on no registry, hence `pull_policy: never`. Published ports need no host IP: the kit binds
-them on the Mac's `127.0.0.1` itself.
+Published ports need no host IP: the kit binds them on the Mac's `127.0.0.1` itself.
 
 ### Calling the API from another container
 

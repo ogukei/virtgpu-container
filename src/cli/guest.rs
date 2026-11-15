@@ -1,10 +1,10 @@
-//! What `up` does inside the guest over the management ssh, and the guest image load.
+//! What `up` does inside the guest over the management ssh.
 
 use std::net::IpAddr;
 use std::process::Stdio;
 
 use crate::kit::paths::Kit;
-use crate::kit::{pins, shares, ssh};
+use crate::kit::{shares, ssh};
 use crate::ui::{log, sanitize, warn};
 
 /// The Mac's own addresses (not loopback, not link-local).
@@ -115,8 +115,8 @@ env = ["GGML_BACKEND_PATH=/opt/virtgpu-container/libggml-virtgpu.so", {append=tr
 EOF"#;
 
 /// Give every container in the VM llama.cpp's GGML-VirtGPU frontend, the bundle's
-/// libggml-virtgpu.so. llama.cpp built to load its backends at run time (this project's image,
-/// the llama.cpp project's own images of the same release) then runs on the GPU; any other
+/// libggml-virtgpu.so. llama.cpp built to load its backends at run time (the llama.cpp project's
+/// own images, of the release this bundle was built from) then runs on the GPU; any other
 /// program ignores the file and the variable. Done on every `up`, so that the library is the one
 /// of the installed release.
 ///
@@ -156,57 +156,6 @@ pub fn summary(kit: &Kit) -> String {
         r#"echo "$(uname -r) $(ls /dev/dri 2>/dev/null | tr "\n" " ")"; systemctl --user is-active podman.socket"#,
     );
     sanitize(&out).replace('\n', " ")
-}
-
-/// The identity of the guest image this bundle was released with (its manifest names it).
-fn manifest_guest_image(kit: &Kit) -> Option<String> {
-    let text = std::fs::read_to_string(kit.resource("manifest.json")).ok()?;
-    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
-    v.get("guest_image")?.as_str().map(str::to_owned)
-}
-
-/// Load the bundle's guest image into the VM over the management ssh (the same rootless podman
-/// that the API socket serves), unless the VM already has that image: the image carries its
-/// identity as a label, and a release that did not change the image names the same one. No
-/// third-party CLI is involved: the archive is piped into `podman load` as its stdin. The image
-/// also gets the tag `latest`, so that it can be named without the llama.cpp commit.
-pub fn autoload_image(kit: &Kit) {
-    let archive = kit.resource("guest-image.oci.tar");
-    let tag = pins::GUEST_IMAGE_TAG;
-    if !archive.is_file() {
-        return;
-    }
-    let want = manifest_guest_image(kit).unwrap_or_default();
-    let have = ssh::run_capture(
-        kit,
-        &format!(
-            "podman image inspect --format '{{{{index .Config.Labels \"org.virtgpu-container.guest-image\"}}}}' {tag}"
-        ),
-    );
-    let have = have.stdout.trim();
-    if !have.is_empty() && have == want {
-        return;
-    }
-    log(format!(
-        "loading guest image {tag} ({want}) into the VM (podman load over ssh)"
-    ));
-    let Ok(file) = std::fs::File::open(&archive) else {
-        warn(format!("cannot read {}", archive.display()));
-        return;
-    };
-    let ok = ssh::command(kit, &[])
-        .arg(format!(
-            "podman load && podman tag {tag} {}:latest",
-            pins::GUEST_IMAGE_NAME
-        ))
-        .stdin(Stdio::from(file))
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success());
-    if !ok {
-        warn("could not load the guest image (podman load over ssh)");
-    }
 }
 
 #[cfg(test)]

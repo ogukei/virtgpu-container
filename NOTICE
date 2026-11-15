@@ -11,7 +11,7 @@ statically linked into those binaries, and virglrenderer-venus_hw.h.txt, the not
 compiled into libggml-virtgpu.so. The exact versions and commits are pinned in VERSIONS;
 each release's manifest.json repeats them.
 
-The sources of this repository (src/, profiles/, guest/Containerfile, .github/, docs/,
+The sources of this repository (src/, profiles/, guest/backend.Containerfile, .github/, docs/,
 examples/) are original work under the MIT License, except the patches noted below.
 
 
@@ -102,34 +102,16 @@ Rust crates in MacOS/virtgpu-container                         licenses/rust-cra
   notice it carries, and ends with the Rust standard library (MIT OR Apache-2.0, used under MIT).
 
 
-2. Guest container image (guest-image-<llama.cpp commit>.oci.tar, attached to each release)
------------------------------------------------------------------------------------------------
-
-The image is built by guest/Containerfile: the Fedora base image GUEST_BASE_IMAGE plus the
-Fedora packages libdrm, libcurl and libgomp, and llama.cpp (MIT, see above; commit
-LLAMA_CPP_COMMIT, built to load its backends at run time, unmodified). The llama.cpp binaries
-also contain the libraries llama.cpp vendors: cpp-httplib (MIT), nlohmann/json (MIT), stb_image
-and miniaudio (public domain or MIT at the recipient's option; the notices are in the headers in
-llama.cpp's vendor/), subprocess.h (Unlicense), the llama-server web UI (the archive the llama.cpp
-project builds from its tools/ui and publishes for that commit, LLAMA_UI_VERSION, embedded as
-downloaded; its bundled JavaScript packages are listed in tools/ui/package.json at that commit).
-The image carries the texts of llama.cpp, cpp-httplib and nlohmann/json and a NOTICE under
-/opt/llama.cpp/share/licenses/. Each Fedora package is distributed under its
-own license; the license texts are inside the image under /usr/share/licenses/<package>/, and
-the package list with licenses can be printed from the image with
-`rpm -qa --qf '%{NAME} %{VERSION} %{LICENSE}\n'`. The packages are Fedora's own builds,
-unmodified. guest-image-<llama.cpp commit>-sources.txt, attached to the same release, lists each
-installed package, the source RPM it was built from, and the URL of that source RPM on the
-Fedora Project's build system (https://koji.fedoraproject.org/).
-Fedora is a trademark of Red Hat, Inc.; this project is not affiliated with or endorsed by the
-Fedora Project or Red Hat.
-
-
-3. Downloaded at install time, not redistributed
+2. Downloaded by the user's machine, not redistributed
 -----------------------------------------------------------------------------------------------
 
 Fedora CoreOS (the VM's operating system, release FCOS_RELEASE) is fetched by the Homebrew
 formula directly from the Fedora Project's servers and verified against the hash in VERSIONS;
-the VM later updates itself from quay.io/fedora/fedora-coreos (FCOS_IMAGE_DIGEST). Models are
-downloaded by the user from the source they choose and are subject to the license their
-publisher states; this project does not distribute any model.
+the VM later updates itself from quay.io/fedora/fedora-coreos (FCOS_IMAGE_DIGEST). Fedora is a
+trademark of Red Hat, Inc.; this project is not affiliated with or endorsed by the Fedora
+Project or Red Hat.
+
+The container images are the llama.cpp project's own (ghcr.io/ggml-org/llama.cpp, MIT), pulled
+by the VM from that project's registry at the tag the user names; this project neither builds
+nor distributes them. Models are downloaded by the user from the source they choose and are
+subject to the license their publisher states; this project does not distribute any model.

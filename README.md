@@ -27,15 +27,17 @@ virtgpu-container up
 
 The first `up` takes a few minutes: it creates the VM's disk and boots it.
 
-Point `docker` at the VM and list the GPU from inside a container:
+Point `docker` at the VM and list the GPU from inside a container. The image is the llama.cpp
+project's own; `virtgpu-container image-tag` prints the tag of the release that this version
+pairs with:
 
 ```sh
 export DOCKER_HOST="$(virtgpu-container socket)"
-docker run --rm localhost/llama-cpp-virtgpu --list-devices
+docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" --list-devices
 ```
 
-It prints `Available devices:` followed by the Mac's GPU, for example
-`[virtgpu] MTL0: Apple M4 Pro (53084 MiB, 53083 MiB free)`.
+The first run pulls the image (about 290 MB). It prints `Available devices:` followed by the
+Mac's GPU, for example `[virtgpu] MTL0: Apple M4 Pro (53084 MiB, 53083 MiB free)`.
 
 `DOCKER_HOST` applies to this shell only; for podman or a docker context see
 [Connecting your CLI](docs/usage.md#connecting-your-cli).
@@ -45,21 +47,22 @@ It prints `Available devices:` followed by the Mac's GPU, for example
 A chat server, `llama-server` with Gemma 3 4B: a web UI and an OpenAI-compatible API. It needs
 Docker Compose.
 
-Only llama.cpp runs on the GPU: this project's image, or the llama.cpp project's own image of
-the same release. Other containers can be any image and call it over that API
+Only llama.cpp runs on the GPU, from the llama.cpp project's image of the release that
+`virtgpu-container image-tag` names. Other containers can be any image and call it over that API
 ([limitations](docs/usage.md#limitations)).
 
 With the VM up:
 
 ```sh
 export DOCKER_HOST="$(virtgpu-container socket)"
+export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 git clone https://github.com/ogukei/virtgpu-container
 cd virtgpu-container/examples/llama-chat
 docker compose up -d
 docker compose logs -f
 ```
 
-The first start downloads the model (2.5 GB). When the log says "listening on
+The first start pulls the image and downloads the model (2.5 GB). When the log says "listening on
 http://0.0.0.0:8080", open http://127.0.0.1:8080.
 
 Stop the server with:
@@ -83,19 +86,21 @@ again. To remove everything, see [Uninstall](docs/usage.md#uninstall).
 
 ## How it works
 
-- llama.cpp runs in a container inside a VM: Fedora CoreOS on krunkit and libkrun.
-- In the container, llama.cpp's
+- llama.cpp runs in a container inside a VM: Fedora CoreOS on krunkit and libkrun. The container
+  is the llama.cpp project's own image, unchanged.
+- The VM gives every container llama.cpp's
   [GGML-VirtGPU backend](https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/VirtGPU.md)
-  sends each GGML operation over virtio-gpu to the host. There, virglrenderer's API Remoting (a
-  branch not merged upstream yet) hands it to llama.cpp's Metal backend, which is loaded into the
-  VM's host process.
+  as a library, which llama.cpp loads. It sends each GGML operation over virtio-gpu to the host.
+  There, virglrenderer's API Remoting (a branch not merged upstream yet) hands it to llama.cpp's
+  Metal backend, which is loaded into the VM's host process.
 - The model's weights and KV cache are Metal buffers in the Mac's unified memory, not in the
   VM's RAM.
 - podman in the VM serves the Docker-compatible API. Ports published with `-p` appear on the
   Mac's `127.0.0.1`.
 - What is built is pinned by commit or hash in [VERSIONS](VERSIONS), and each release is
-  assembled in CI. Three things are taken as they are on the day of the build: the Fedora packages
-  in the guest image, and MoltenVK and libepoxy from Homebrew.
+  assembled in CI. Three things are taken as they are on the day of the build: MoltenVK and
+  libepoxy from Homebrew, and the packages of the Ubuntu image that the backend library is built
+  in.
 
 ## Security
 
@@ -142,6 +147,7 @@ Every bundled component is listed in [NOTICE](NOTICE).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The release bundle and the guest image contain third-party software
-under its own licenses: [NOTICE](NOTICE) lists each component and [licenses/](licenses/) holds the
-license texts. Both ship inside the bundle.
+MIT, see [LICENSE](LICENSE). The release bundle contains third-party software under its own
+licenses: [NOTICE](NOTICE) lists each component and [licenses/](licenses/) holds the license
+texts. Both ship inside the bundle. The container images are the llama.cpp project's and come
+from its registry; this project does not distribute them.

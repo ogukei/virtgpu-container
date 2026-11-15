@@ -4,19 +4,19 @@
 # GGML_BACKEND_PATH on top of those it ships. Given this library, it sees a "ggml-virtgpu" device
 # and forwards every GGML operation over virtio-gpu to the host, where libggml-virtgpu-backend ->
 # libggml-metal runs it on the Apple GPU. `virtgpu-container up` puts the library into the VM and
-# has the VM's podman hand it to every container (src/cli/guest.rs), so this project's image and
-# the llama.cpp project's own images get the GPU the same way.
+# has the VM's podman hand it to every container (src/cli/guest.rs), which is how the llama.cpp
+# project's own images, unchanged, run on the GPU.
 #
 # It is built on the base the llama.cpp project builds its images on, so that it loads in them: a
 # library built against a newer C library would not. At run time it needs libdrm, which those
-# images and this project's image have.
+# images have.
 #
 # Leave GGML_REMOTING_USE_APIR_CAPSET unset in containers: libkrun has no APIR capset routing yet,
 # so the frontend must talk on the Venus capset and the host reroutes it
 # (VIRGL_ROUTE_VENUS_TO_APIR=1). Once libkrun/krunkit ship APIR routing, set it and drop
 # VIRGL_ROUTE_VENUS_TO_APIR on the host.
 #
-# Built by .github/workflows/ci/build-guest-image.sh, which passes the pins from ../VERSIONS. The
+# Built by .github/workflows/ci/build-backend.sh, which passes the pins from ../VERSIONS. The
 # pins have no defaults here: a build that was not given them stops instead of building some other
 # llama.cpp with the check skipped.
 ARG BACKEND_BASE_IMAGE

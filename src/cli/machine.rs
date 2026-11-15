@@ -284,11 +284,10 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
     if launch(kit, Unit::Forwarder, &[]).is_err() {
         warn("port forwarder did not start");
     }
-    guest::autoload_image(kit);
     log(format!("API: {}", kit.socket_url()));
     log(format!(
-        "next: export DOCKER_HOST=\"$(virtgpu-container socket)\"; docker run --rm {} --list-devices",
-        pins::GUEST_IMAGE_NAME
+        "next: export DOCKER_HOST=\"$(virtgpu-container socket)\"; docker run --rm \"{}:$(virtgpu-container image-tag)\" --list-devices",
+        pins::LLAMA_CPP_IMAGE
     ));
     if let Some(tag) = notice::newer_release(kit) {
         warn(notice::message(&tag));

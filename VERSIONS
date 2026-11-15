@@ -15,13 +15,9 @@ LLAMA_CPP_COMMIT="b1b770d90d94cad9e9ea5b993bdbc383a522fb28"
 # gitlab.freedesktop.org/virgl/virglrenderer, src/venus_hw.h at the tag virglrenderer-1.2.0); the
 # builds verify it against this value.
 VENUS_HW_H_SHA256="7bc1a8195294d681f4081719e7c4dfea396765e82b5583a2471fad9705aab64e"
-# llama-server's web UI is not compiled here: the llama.cpp build downloads the archive the
-# llama.cpp project built (dist.tar.gz in the Hugging Face bucket ggml-org/llama-ui, under the
-# nightly build number of the commit) and embeds it. Upstream checks it against a hash from the
-# same bucket, and falls back to the latest archive or to no UI at all; guest/Containerfile
-# verifies the version the build asked for and the archive it got against these two.
-LLAMA_UI_VERSION="b12359"
-LLAMA_UI_SHA256="273d1d4e410715f4832579c97868e128d80946c1bde86d682ab06b4b8440933b"
+# The nightly build number of that release (nightly-tag.txt of the release). The llama.cpp project
+# tags its images with it; see LLAMA_CPP_IMAGE_TAG below.
+LLAMA_CPP_BUILD="b12359"
 
 # ---- virglrenderer with the APIR (API Remoting) component, macOS flavour for krunkit -------
 # Upstream MR (not merged yet): https://gitlab.freedesktop.org/virgl/virglrenderer/-/merge_requests/1590
@@ -81,15 +77,13 @@ FEDORA_GPG_URL="https://fedoraproject.org/fedora.gpg"
 FCOS_IMAGE="quay.io/fedora/fedora-coreos"
 FCOS_IMAGE_DIGEST="sha256:406c0b351cc860f778ab6a04c1d27b1cef3cdc1ea69b62cbdbce071b4881d8f9"
 
-# ---- guest image ---------------------------------------------------------------------------
-GUEST_BASE_IMAGE="quay.io/fedora/fedora:44"
+# ---- containers ----------------------------------------------------------------------------
 # The GGML-VirtGPU frontend (guest/backend.Containerfile) is built on the base that the llama.cpp
 # project builds its images on (.devops/cpu.Dockerfile at the pinned commit), so that the library
 # loads in those images.
 BACKEND_BASE_IMAGE="docker.io/library/ubuntu:26.04"
-# The llama.cpp project's images of the pinned release: ghcr.io/ggml-org/llama.cpp:<kind>-<this>,
-# <kind> being server, light or full. They are built from the pinned commit, which is what the
-# frontend and the host side need them to be.
-LLAMA_CPP_IMAGE_TAG="${LLAMA_CPP_TAG}-${LLAMA_UI_VERSION}-${LLAMA_CPP_COMMIT:0:7}"
-GUEST_IMAGE_NAME="localhost/llama-cpp-virtgpu"
-GUEST_IMAGE_TAG="${GUEST_IMAGE_NAME}:${LLAMA_CPP_COMMIT:0:8}"
+# The images that run on the GPU are the llama.cpp project's own, of the pinned release:
+# ghcr.io/ggml-org/llama.cpp:<kind>-<this>, <kind> being server, light or full. They are built
+# from the pinned commit, which is what the frontend and the host side need them to be.
+# `virtgpu-container image-tag` prints the tag, and the release's build checks that it exists.
+LLAMA_CPP_IMAGE_TAG="${LLAMA_CPP_TAG}-${LLAMA_CPP_BUILD}-${LLAMA_CPP_COMMIT:0:7}"

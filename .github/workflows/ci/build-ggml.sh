@@ -29,8 +29,8 @@ cmake -S "$LLAMA_SRC" -B "$LLAMA_BUILD" -G Ninja \
 
 cmake --build "$LLAMA_BUILD" --parallel "$JOBS" --target ggml-virtgpu-backend ggml-metal
 
-# venus_hw.h is only fetched for the guest frontend (not built here); the guest image build
-# pins its hash (guest/Containerfile). If a backend-only build ever fetches it, check it too.
+# venus_hw.h is only fetched for the guest frontend (not built here); that build checks its hash
+# (guest/backend.Containerfile). If a backend-only build ever fetches it, check it too.
 VENUS_HW="$(find "$LLAMA_SRC/ggml/src/ggml-virtgpu" "$LLAMA_BUILD" -name venus_hw.h -print -quit 2>/dev/null || true)"
 [[ -z "$VENUS_HW" ]] || sha256_check "$VENUS_HW" "$VENUS_HW_H_SHA256"
 
