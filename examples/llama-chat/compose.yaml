@@ -67,8 +67,22 @@ services:
       - |
         pip install --quiet --disable-pip-version-check --root-user-action=ignore openai==3.51.0
         exec python - "$$@" <<'PY'
-        import sys
+        import os, sys, time, urllib.request
         from openai import OpenAI
+
+        # llama-server accepts connections only once the model is loaded, and its first start
+        # downloads the model: wait for it instead of failing with "connection refused"
+        health = os.environ["OPENAI_BASE_URL"].removesuffix("/v1") + "/health"
+        waiting = False
+        while True:
+            try:
+                urllib.request.urlopen(health, timeout=5)
+                break
+            except OSError:
+                if not waiting:
+                    print("waiting for llama-server (its first start downloads the model) ...", file=sys.stderr)
+                    waiting = True
+                time.sleep(2)
 
         question = " ".join(sys.argv[1:]) or "Say hello in one sentence."
         answer = OpenAI().chat.completions.create(

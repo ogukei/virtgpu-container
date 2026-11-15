@@ -54,12 +54,13 @@ environment:
   OPENAI_API_KEY: unused
 ```
 
-With the server up:
+After `docker compose up -d`:
 
 ```sh
 docker compose run --rm ask "Why is the sky blue?"
 ```
 
-It prints the model's answer. `ask` is not started by `docker compose up`. An application that
+It prints the model's answer. While the server is still downloading or loading the model it
+says so and waits. `ask` is not started by `docker compose up`. An application that
 already talks to OpenAI needs the same two settings, with the service name of the server in the
 URL; `llama-server` asks for no key.
