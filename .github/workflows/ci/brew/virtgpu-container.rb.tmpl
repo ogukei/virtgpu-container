@@ -5,6 +5,11 @@
 # Still a formula at this stage. The binaries are signed with a Developer ID certificate and
 # notarized, which is what a cask needs: Homebrew puts the quarantine attribute on a cask's
 # download. Publication will use a cask.
+#
+# The release archive carries the guest image. The Fedora CoreOS image is the formula
+# virtgpu-container-fcos of this tap, a dependency: Homebrew fetches it from Fedora, and an
+# upgrade of virtgpu-container neither fetches nor copies it again. Homebrew loads a dependency
+# from this tap only when the tap is trusted (`brew trust`).
 require "json"
 
 module GhPrivateReleaseDownload
@@ -47,12 +52,6 @@ class GhPrivateRelease < CurlDownloadStrategy
   include GhPrivateReleaseDownload
 end
 
-# Release file installed as downloaded: the default `stage` unpacks by extension and would
-# expand the guest-image OCI archive into its layout directory.
-class GhPrivateReleaseFile < NoUnzipCurlDownloadStrategy
-  include GhPrivateReleaseDownload
-end
-
 class VirtgpuContainer < Formula
   desc "GGML (llama.cpp) containers with Apple GPU acceleration, isolated in a VM"
   homepage "https://github.com/ogukei/virtgpu-container"
@@ -67,21 +66,10 @@ class VirtgpuContainer < Formula
 
   depends_on arch: :arm64
   depends_on macos: :tahoe
-
-  resource "guest-image" do
-    url "https://github.com/ogukei/virtgpu-container/releases/download/@TAG@/@GUEST_IMAGE_FILE@", using: GhPrivateReleaseFile
-    sha256 "@GUEST_IMAGE_SHA256@"
-  end
-
-  resource "fcos" do
-    url "@FCOS_RAW_GZ_URL@", using: NoUnzipCurlDownloadStrategy # keep the .raw.gz (the CLI checks its sha256)
-    sha256 "@FCOS_RAW_GZ_SHA256@"
-  end
+  depends_on "ogukei/virtgpu-container/virtgpu-container-fcos"
 
   def install
     libexec.install Dir["*"]                      # the relocatable bundle, unchanged
-    resource("guest-image").stage { libexec.install Dir["*"].first => "guest-image.oci.tar" }
-    resource("fcos").stage { (libexec/"share/fcos").install Dir["*"].first => "fcos-@FCOS_RELEASE@.raw.gz" }
     bin.install_symlink libexec/"bin/virtgpu-container"
   end
 

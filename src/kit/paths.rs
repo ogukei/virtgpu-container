@@ -8,6 +8,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use crate::kit::pins;
 use crate::ui::{Context, Result, bail};
 
 pub const VM_MAC: &str = "5a:94:ef:e4:0c:ee"; // gvproxy's static DHCP lease -> 192.168.127.2
@@ -162,6 +163,31 @@ impl Kit {
     pub fn share(&self) -> PathBuf {
         self.bundle.join("share")
     }
+
+    // ---- Homebrew
+    /// The Homebrew prefix, if this bundle is a formula's keg:
+    /// <prefix>/Cellar/virtgpu-container/<version>/libexec -> <prefix>
+    pub fn brew_prefix(&self) -> Option<&Path> {
+        let cellar = self.bundle.parent()?.parent()?.parent()?;
+        if cellar.file_name()? != "Cellar" {
+            return None;
+        }
+        cellar.parent()
+    }
+    /// The pinned Fedora CoreOS image that `up` expands into the VM disk. Under Homebrew it is
+    /// the file of the virtgpu-container-fcos formula, whose version is the FCOS release. A
+    /// bundle outside Homebrew carries the image itself.
+    pub fn fcos_image(&self) -> PathBuf {
+        let name = format!("fcos-{}.raw.gz", pins::FCOS_RELEASE);
+        match self.brew_prefix() {
+            Some(prefix) => prefix
+                .join("Cellar/virtgpu-container-fcos")
+                .join(pins::FCOS_RELEASE)
+                .join("share/virtgpu-container-fcos")
+                .join(name),
+            None => self.share().join("fcos").join(name),
+        }
+    }
     pub fn profile_src(&self, name: &str) -> PathBuf {
         self.bundle.join("profiles").join(name)
     }
@@ -255,6 +281,31 @@ mod tests {
         ] {
             assert!(check_state_path(bad, home).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn fcos_image_is_the_formula_file_under_homebrew() {
+        let kit = |bundle: &str| Kit {
+            exe: PathBuf::from(bundle).join("bin/virtgpu-container"),
+            bundle: PathBuf::from(bundle),
+            state: PathBuf::from("/Users/me/state"),
+        };
+        let name = format!("fcos-{}.raw.gz", pins::FCOS_RELEASE);
+        let brew = kit("/opt/homebrew/Cellar/virtgpu-container/0.0.4-dev.1/libexec");
+        assert_eq!(brew.brew_prefix(), Some(Path::new("/opt/homebrew")));
+        assert_eq!(
+            brew.fcos_image(),
+            Path::new("/opt/homebrew/Cellar/virtgpu-container-fcos")
+                .join(pins::FCOS_RELEASE)
+                .join("share/virtgpu-container-fcos")
+                .join(&name)
+        );
+        let plain = kit("/Users/me/kit");
+        assert_eq!(plain.brew_prefix(), None);
+        assert_eq!(
+            plain.fcos_image(),
+            Path::new("/Users/me/kit/share/fcos").join(&name)
+        );
     }
 
     #[test]

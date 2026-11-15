@@ -3,7 +3,8 @@
 ;; The one exception is `/usr/bin/sandbox-exec`, started WITHOUT this sandbox (SBPL `with
 ;; no-sandbox`) so that it can apply the narrower kit.sb to each VM process.
 ;;
-;; Parameters: BUNDLE, STATE. The CLI appends the directory entries on the way to both.
+;; Parameters: BUNDLE, STATE. The CLI appends the directory entries on the way to both, and the
+;; one file outside them that it reads: the Fedora CoreOS image.
 
 (version 1)
 (deny default (with message "virtgpu-container-cli"))

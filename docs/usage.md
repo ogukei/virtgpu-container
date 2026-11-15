@@ -21,8 +21,14 @@ For a first run, start with the [README](../README.md#quickstart).
 
 ```sh
 brew tap ogukei/virtgpu-container https://github.com/ogukei/virtgpu-container
+brew trust ogukei/virtgpu-container
 brew install ogukei/virtgpu-container/virtgpu-container
 ```
+
+`brew trust` lets Homebrew load what this tap holds, which is two formulae: `virtgpu-container`
+and `virtgpu-container-fcos`, the Fedora CoreOS image that the VM disk is made from. The second
+is a dependency of the first and is installed with it; Homebrew downloads it from Fedora (about
+1 GB).
 
 Upgrade to a new release with:
 
@@ -30,10 +36,10 @@ Upgrade to a new release with:
 brew upgrade virtgpu-container
 ```
 
-The repository doubles as a Homebrew tap: CI writes `Formula/virtgpu-container.rb` for every
-release, with the checksums of the bundle, the guest image and the Fedora CoreOS image it
-installs. The binaries of a release are signed with a Developer ID certificate and notarized by
-Apple.
+The repository doubles as a Homebrew tap: CI writes both formulae for every release, with the
+checksums of what they install. The release archive holds the binaries and the guest image; the
+binaries are signed with a Developer ID certificate and notarized by Apple. The Fedora CoreOS
+image changes only when the release pins a newer one, so an upgrade usually leaves it alone.
 
 Homebrew installs everything under its own prefix. At run time virtgpu-container writes only to
 its [state directory](#state-directory), which the first `up` creates.
@@ -245,7 +251,7 @@ Security fixes reach you as releases of virtgpu-container: every component is pi
 
 ```sh
 virtgpu-container down
-brew uninstall virtgpu-container
+brew uninstall virtgpu-container virtgpu-container-fcos
 brew untap ogukei/virtgpu-container
 rm -rf ~/Library/Application\ Support/virtgpu-container
 ```

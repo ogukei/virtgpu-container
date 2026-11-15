@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # MACOS job `sign`, releases only. Takes the bundle that the host job built and signed ad-hoc,
-# signs it again with the Developer ID certificate, has Apple notarize it, and packs it under the
-# same name. Nothing from the bundle is run here: this is the one job that sees the certificate.
+# signs it again with the Developer ID certificate, has Apple notarize it, adds the guest image and
+# packs it under the same name. Nothing from the bundle or the image is run here: this is the one
+# job that sees the certificate.
 #
 # The job keeps its files under $WORK/sign, apart from what the build jobs put in $WORK/compile:
 #   host-artifact/   what the host job uploaded (the workflow downloads it here)
+#   guest-artifact/  what the guest image job uploaded (likewise)
 #   bundle/          that bundle, unpacked and signed again
 #   out/             what this script writes, and all that the job uploads and the Release publishes
 # The certificate and the notary key are decoded into $RUNNER_TEMP, outside the workspace.
@@ -25,6 +27,8 @@ BUNDLE="$SIGN/bundle"      # sign_bundle, seal_manifest and pack_bundle work on 
 OUT="$SIGN/out"
 TARBALL="$SIGN/host-artifact/virtgpu-container-macos-arm64-$TAG.tar.gz"
 [[ -f "$TARBALL" ]] || die "missing $TARBALL (the host job's artifact)"
+GUEST_IMAGE="$SIGN/guest-artifact/guest-image-${LLAMA_CPP_COMMIT:0:8}.oci.tar"
+[[ -f "$GUEST_IMAGE" ]] || die "missing $GUEST_IMAGE (the guest image job's artifact)"
 TMP="${RUNNER_TEMP:?}"
 KEYCHAIN="$TMP/signing.keychain-db"
 # The steps after this script (the upload) have no use for the certificate or the notary key.
@@ -80,6 +84,12 @@ if [[ "$status" != "Accepted" ]]; then
   die "notarization of submission $submission ended as: $status"
 fi
 log "notarized"
+
+# ---- the guest image -----------------------------------------------------------------------------
+# The release archive carries the image that `up` loads into the VM, so that the host side and the
+# guest side of a release cannot be taken apart. It goes in after the notarization, which is about
+# code that runs on the Mac: the image is data here.
+cp "$GUEST_IMAGE" "$BUNDLE/guest-image.oci.tar"
 
 # ---- manifest and tarball, as the release asset ------------------------------------------------
 seal_manifest "$IDENTITY_NAME"

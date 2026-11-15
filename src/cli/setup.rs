@@ -164,13 +164,15 @@ fn sha256_file(path: &Path) -> Result<String> {
         .collect())
 }
 
-/// Expand the pinned FCOS image (shipped with the bundle) into a sparse VM disk.
+/// Expand the pinned FCOS image into a sparse VM disk.
 pub fn prepare_disk(kit: &Kit) -> Result<()> {
-    let gz = kit
-        .share()
-        .join(format!("fcos/fcos-{}.raw.gz", pins::FCOS_RELEASE));
+    let gz = kit.fcos_image();
     if !gz.is_file() {
-        bail!("FCOS image missing: {}", gz.display());
+        bail!(
+            "Fedora CoreOS {} is missing: {} (the Homebrew formula virtgpu-container-fcos installs it)",
+            pins::FCOS_RELEASE,
+            gz.display()
+        );
     }
     if sha256_file(&gz)? != pins::FCOS_RAW_GZ_SHA256 {
         bail!(

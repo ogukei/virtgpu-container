@@ -20,6 +20,7 @@ Details: [docs/usage.md](docs/usage.md#requirements).
 
 ```sh
 brew tap ogukei/virtgpu-container https://github.com/ogukei/virtgpu-container
+brew trust ogukei/virtgpu-container
 brew install ogukei/virtgpu-container/virtgpu-container
 virtgpu-container up
 ```

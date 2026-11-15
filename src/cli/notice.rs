@@ -9,15 +9,6 @@ use std::path::{Path, PathBuf};
 use crate::kit::paths::Kit;
 use crate::kit::{pins, version};
 
-/// <prefix>/Cellar/virtgpu-container/<version>/libexec -> <prefix>
-fn brew_prefix(bundle: &Path) -> Option<&Path> {
-    let cellar = bundle.parent()?.parent()?.parent()?;
-    if cellar.file_name()? != "Cellar" {
-        return None;
-    }
-    cellar.parent()
-}
-
 fn tap_formulae(prefix: &Path) -> Vec<PathBuf> {
     let Ok(owners) = fs::read_dir(prefix.join("Library/Taps")) else {
         return Vec::new();
@@ -41,7 +32,7 @@ fn formula_tag(text: &str) -> Option<&str> {
 
 /// The newest release the local tap knows of, if it is newer than this one.
 pub fn newer_release(kit: &Kit) -> Option<String> {
-    let prefix = brew_prefix(&kit.bundle)?;
+    let prefix = kit.brew_prefix()?;
     tap_formulae(prefix)
         .iter()
         .filter_map(|p| fs::read_to_string(p).ok())
@@ -60,17 +51,6 @@ pub fn message(tag: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn prefix_from_cellar() {
-        assert_eq!(
-            brew_prefix(Path::new(
-                "/opt/homebrew/Cellar/virtgpu-container/0.0.4-dev.1/libexec"
-            )),
-            Some(Path::new("/opt/homebrew"))
-        );
-        assert_eq!(brew_prefix(Path::new("/Users/me/kit/libexec")), None);
-    }
 
     #[test]
     fn tag_from_formula() {

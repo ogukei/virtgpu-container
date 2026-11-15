@@ -92,12 +92,20 @@ fn unit_text(kit: &Kit, unit: Unit) -> Result<String> {
     Ok(text)
 }
 
-/// The CLI's own profile (profiles/cli.sb + the directory entries).
+const FCOS_HEADER: &str =
+    ";; ---- the Fedora CoreOS image, which `up` expands into the VM disk (this one file)\n";
+
+/// The CLI's own profile (profiles/cli.sb + the directory entries + the FCOS image).
 pub fn for_cli(kit: &Kit) -> Result<PathBuf> {
     let mut text = read_src(kit, "cli.sb")?;
     text.push('\n');
     text.push_str(ANCESTORS_HEADER);
     text.push_str(&ancestor_lines(kit));
+    text.push_str(FCOS_HEADER);
+    text.push_str(&format!(
+        "(allow file-read* (literal \"{}\"))\n",
+        kit.fcos_image().display()
+    ));
     write_out(kit, "cli.sb", &text)
 }
 
