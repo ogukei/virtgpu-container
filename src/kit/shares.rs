@@ -221,9 +221,7 @@ mod tests {
             Path::new(dir),
             Path::new("/Users/me"),
             Path::new("/Users/me/Library/Application Support/virtgpu-container"),
-            Path::new(
-                "/opt/homebrew/Cellar/virtgpu-container/1.0/libexec/VirtgpuContainer.app/Contents",
-            ),
+            Path::new("/opt/homebrew/Caskroom/virtgpu-container/1.0/VirtgpuContainer.app/Contents"),
         )
         .is_some()
     }

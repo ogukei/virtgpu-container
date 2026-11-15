@@ -1,6 +1,6 @@
 name: build
 
-# A v* tag builds, checks, signs and publishes (the Release, and the formula on main). Started by
+# A v* tag builds, checks, signs and publishes (the Release, and the tap files on main). Started by
 # hand on main, the build and check jobs run without signing or publishing anything (the bundle
 # keeps its ad-hoc signature): a way to see that main builds, which also
 # leaves the build caches where the next tag finds them (a tag's own cache is not readable from
@@ -368,7 +368,7 @@ jobs:
           min-versions-to-keep: 1
 
   # Publishing is two writes that cannot be made as one: the assets go into a Release, then the
-  # formula that names them goes onto main. Each has a job of its own, so that when only the second
+  # cask that names them goes onto main. Each has a job of its own, so that when only the second
   # fails, "Re-run failed jobs" runs the second alone. This job does not replace the assets of a
   # Release that exists: it fails, and what was published stays what it was.
   release:
@@ -389,17 +389,6 @@ jobs:
         with:
           name: guest-image-arm64
           path: dist/guest-image-arm64
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          path: src
-          persist-credentials: false
-      - name: Render the Homebrew formulae
-        run: |
-          mkdir -p src/.work/release
-          cp dist/bundle-macos-arm64/* src/.work/release/
-          cd src && BUNDLE_TAG="${GITHUB_REF_NAME}" WORK="$PWD/.work" bash .github/workflows/ci/make-formula.sh
-          ruby -c .work/release/virtgpu-container.rb
-          ruby -c .work/release/virtgpu-container-fcos.rb
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -408,37 +397,50 @@ jobs:
           ls -lR dist
           # the guest image itself is inside the bundle; its source list and the FCOS record stay assets
           gh release create "${GITHUB_REF_NAME}" --prerelease --title "${GITHUB_REF_NAME}" --notes "Automated build of ${GITHUB_SHA}" \
-            dist/bundle-macos-arm64/* dist/guest-image-arm64/guest-image-*-sources.txt dist/guest-image-arm64/fcos.json \
-            src/.work/release/virtgpu-container.rb src/.work/release/virtgpu-container-fcos.rb
+            dist/bundle-macos-arm64/* dist/guest-image-arm64/guest-image-*-sources.txt dist/guest-image-arm64/fcos.json
 
-  # The formulae are the ones attached to the Release, so what lands on main is what was published
-  # with the assets they name. Committed through the API rather than `git push`: GitHub signs
-  # commits it creates, so main can require signed commits. expectedHeadOid turns a concurrent
-  # change to main into a failed step (STALE_DATA) instead of a race; re-running this job is the
-  # retry.
-  formula:
-    name: Homebrew formula on main
+  # The tap files name the Release's bundle: its SHA-256 and, while the repository is private,
+  # the ID the Release gave it (the cask fetches the bundle through the API, which names an asset
+  # by ID). So they are rendered from the Release, attached to it, and committed to main: what
+  # lands on main is what was published with the assets it names. Every step here can run again
+  # (the upload replaces the two files), so re-running this job is the retry. The commit goes
+  # through the API rather than `git push`: GitHub signs commits it creates, so main can require
+  # signed commits. expectedHeadOid turns a concurrent change to main into a failed step
+  # (STALE_DATA) instead of a race.
+  tap:
+    name: Homebrew tap files on main
     needs: release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write        # the formula commit
+      contents: write        # the two files on the Release, and their commit
     steps:
-      - name: Formulae from the Release
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Render the cask and the FCOS formula from the Release, and attach them
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release download "${GITHUB_REF_NAME}" --pattern 'virtgpu-container*.rb'
-      - name: Publish the formulae on main (the repository doubles as the Homebrew tap)
+          ASSET: virtgpu-container-macos-arm64-${{ github.ref_name }}.tar.gz
+        run: |
+          mkdir -p .work/release
+          gh release download "${GITHUB_REF_NAME}" --pattern "${ASSET}.sha256" --dir .work/release --clobber
+          asset_id="$(gh api "repos/${GH_REPO}/releases/tags/${GITHUB_REF_NAME}" | jq -r --arg name "${ASSET}" '.assets[] | select(.name == $name) | .id')"
+          BUNDLE_TAG="${GITHUB_REF_NAME}" BUNDLE_ASSET_ID="${asset_id}" bash .github/workflows/ci/make-tap-files.sh
+          ruby -c .work/release/Casks/virtgpu-container.rb
+          ruby -c .work/release/Formula/virtgpu-container-fcos.rb
+          gh release upload "${GITHUB_REF_NAME}" --clobber .work/release/Casks/virtgpu-container.rb .work/release/Formula/virtgpu-container-fcos.rb
+      - name: Publish them on main (the repository doubles as the Homebrew tap)
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         with:
           script: |
             const { data: main } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
-            const additions = ['virtgpu-container.rb', 'virtgpu-container-fcos.rb'].map((name) => ({
-              path: `Formula/${name}`, contents: require('fs').readFileSync(name).toString('base64') }));
+            const additions = ['Casks/virtgpu-container.rb', 'Formula/virtgpu-container-fcos.rb'].map((path) => ({
+              path, contents: require('fs').readFileSync(`.work/release/${path}`).toString('base64') }));
             await github.graphql(`mutation($input: CreateCommitOnBranchInput!) {
               createCommitOnBranch(input: $input) { commit { oid } } }`, { input: {
                 branch: { repositoryNameWithOwner: process.env.GITHUB_REPOSITORY, branchName: 'main' },
                 expectedHeadOid: main.object.sha,
-                message: { headline: `Update the formula to ${process.env.GITHUB_REF_NAME}` },
+                message: { headline: `Update the cask to ${process.env.GITHUB_REF_NAME}` },
                 fileChanges: { additions } } });

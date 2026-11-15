@@ -9,7 +9,7 @@ source "$ROOT/VERSIONS"
 
 # Each stage keeps its files in a directory of its own under $WORK: compile/ for the jobs that
 # build (the host job and the guest image job; the directories below), sign/ for sign-bundle.sh,
-# release/ for make-formula.sh, pins/ for scan-pins.sh.
+# release/ for make-tap-files.sh, pins/ for scan-pins.sh.
 WORK="${WORK:-$ROOT/.work}"
 SRC="$WORK/compile/src"            # upstream checkouts
 BUILD="$WORK/compile/build"        # out-of-tree build directories and other intermediate files

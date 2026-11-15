@@ -176,12 +176,12 @@ impl Kit {
     }
 
     // ---- Homebrew
-    /// The Homebrew prefix, if this bundle is inside a formula's keg:
-    /// <prefix>/Cellar/virtgpu-container/<version>/libexec/VirtgpuContainer.app/Contents -> <prefix>
+    /// The Homebrew prefix, if this bundle was installed by the cask:
+    /// <prefix>/Caskroom/virtgpu-container/<version>/VirtgpuContainer.app/Contents -> <prefix>
     pub fn brew_prefix(&self) -> Option<&Path> {
         self.bundle
             .ancestors()
-            .find(|p| p.file_name().is_some_and(|n| n == "Cellar"))?
+            .find(|p| p.file_name().is_some_and(|n| n == "Caskroom"))?
             .parent()
     }
     /// The pinned Fedora CoreOS image that `up` expands into the VM disk. Under Homebrew it is
@@ -304,7 +304,7 @@ mod tests {
         };
         let name = format!("fcos-{}.raw.gz", pins::FCOS_RELEASE);
         let brew = kit(
-            "/opt/homebrew/Cellar/virtgpu-container/0.0.4-dev.1/libexec/VirtgpuContainer.app/Contents",
+            "/opt/homebrew/Caskroom/virtgpu-container/0.0.4-dev.1/VirtgpuContainer.app/Contents",
         );
         assert_eq!(brew.brew_prefix(), Some(Path::new("/opt/homebrew")));
         assert_eq!(

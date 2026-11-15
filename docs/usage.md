@@ -25,10 +25,10 @@ brew trust ogukei/virtgpu-container
 brew install ogukei/virtgpu-container/virtgpu-container
 ```
 
-`brew trust` lets Homebrew load what this tap holds, which is two formulae: `virtgpu-container`
-and `virtgpu-container-fcos`, the Fedora CoreOS image that the VM disk is made from. The second
-is a dependency of the first and is installed with it; Homebrew downloads it from Fedora (about
-1 GB).
+`brew trust` lets Homebrew load what this tap holds, which is two things: the cask
+`virtgpu-container` and the formula `virtgpu-container-fcos`, the Fedora CoreOS image that the VM
+disk is made from. The formula is a dependency of the cask and is installed with it; Homebrew
+downloads it from Fedora (about 1 GB).
 
 Upgrade to a new release with:
 
@@ -36,13 +36,16 @@ Upgrade to a new release with:
 brew upgrade virtgpu-container
 ```
 
-The repository doubles as a Homebrew tap: CI writes both formulae for every release, with the
-checksums of what they install. The release archive is an app bundle, `VirtgpuContainer.app`,
-with the binaries and the guest image inside. It is signed with a Developer ID certificate and
-notarized by Apple, and carries the notarization ticket. Homebrew keeps the app under its own
-prefix and links the `virtgpu-container` command; nothing goes into `/Applications`. The Fedora
-CoreOS image changes only when the release pins a newer one, so an upgrade usually leaves it
-alone.
+Stop the VM first (`virtgpu-container down`): an upgrade replaces the files a running VM was
+started from.
+
+The repository doubles as a Homebrew tap: CI writes the cask and the formula for every release,
+with the checksums of what they install. The release archive is an app bundle,
+`VirtgpuContainer.app`, with the binaries and the guest image inside. It is signed with a
+Developer ID certificate and notarized by Apple, and carries the notarization ticket. Homebrew
+keeps the app under its own prefix and links the `virtgpu-container` command; nothing goes into
+`/Applications`. The Fedora CoreOS image changes only when the release pins a newer one, so an
+upgrade usually leaves it alone.
 
 Homebrew installs everything under its own prefix. At run time virtgpu-container writes only to
 its [state directory](#state-directory), which the first `up` creates.
@@ -218,7 +221,7 @@ Security fixes reach you as releases of virtgpu-container: every component is pi
 
 - **virtgpu-container itself**: `brew upgrade virtgpu-container`. `up` and `status` say when a
   newer release is available. The CLI has no network access (its sandbox forbids it); it reads
-  the formula in your local Homebrew tap, which brew refreshes whenever you use brew (at most
+  the cask in your local Homebrew tap, which brew refreshes whenever you use brew (at most
   once a day by default), so the hint shows up once brew has seen the release.
 - **The VM's OS** (Fedora CoreOS: kernel, podman, crun, ...): the pinned disk image is only used
   when the VM disk is created, so an existing VM is brought to the release's Fedora CoreOS in

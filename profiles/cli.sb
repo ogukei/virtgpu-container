@@ -54,7 +54,7 @@
 (deny network-outbound (remote ip "*:*") (with message "virtgpu-container-cli-net"))
 (deny network-inbound (with message "virtgpu-container-cli-net"))
 
-;; ---- file read: system, bundle, state, the brew tap's formula ----------------------------------
+;; ---- file read: system, bundle, state, the brew tap's cask -------------------------------------
 (allow file-read-data (literal "/"))
 (allow file-read-metadata)
 (allow file-read*
@@ -64,9 +64,9 @@
   (subpath "/private/var/db/timezone") (subpath "/private/var/db/dyld") (subpath "/private/var/db/mds")
   (subpath "/private/var/select") (subpath "/private/preboot") (subpath "/System/Volumes/Preboot") (subpath "/System/Cryptexes")
   (subpath "/dev"))
-;; the "a newer release is available" notice lists the taps and reads this formula's url line
+;; the "a newer release is available" notice lists the taps and reads this cask's version line
 (allow file-read* (literal "/opt/homebrew/Library/Taps")
-  (regex #"^/opt/homebrew/Library/Taps/[^/]+/homebrew-virtgpu-container/Formula/virtgpu-container\.rb$"))
+  (regex #"^/opt/homebrew/Library/Taps/[^/]+/homebrew-virtgpu-container/Casks/virtgpu-container\.rb$"))
 (allow file-map-executable
   (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/Library/Apple")
   (subpath "/private/var/db/dyld") (subpath "/System/Cryptexes")

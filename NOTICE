@@ -14,8 +14,8 @@ The sources of this repository (src/, profiles/, guest/Containerfile, .github/, 
 examples/) are original work under the MIT License, except the patches noted below.
 
 
-1. macOS bundle (virtgpu-container-macos-arm64-<tag>.tar.gz, installed by the Homebrew formula)
------------------------------------------------------------------------------------------------
+1. macOS bundle (virtgpu-container-macos-arm64-<tag>.tar.gz, installed by the Homebrew cask)
+--------------------------------------------------------------------------------------------
 
 The bundle is VirtgpuContainer.app. The paths below are inside its Contents/: executables in
 MacOS/, libraries in Frameworks/, everything else in Resources/ (this file and licenses/ too).
