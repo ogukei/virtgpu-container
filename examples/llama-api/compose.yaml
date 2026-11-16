@@ -1,0 +1,35 @@
+# A Python program in a container of its own calls llama.cpp's OpenAI-compatible API.
+#
+#   virtgpu-container up
+#   export DOCKER_HOST="$(virtgpu-container socket)"
+#   export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+#   docker compose run --rm python
+#   docker compose down
+services:
+  llama:
+    image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG:?set it first with  export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"}
+    command:
+      - -hf
+      - ${LLAMA_HF_REPO:-ggml-org/gemma-3-4b-it-GGUF}
+      - --no-mmproj               # text chat only
+      - -ngl
+      - "99"
+      - -c
+      - "8192"
+    environment:
+      LLAMA_CACHE: /cache
+    volumes:
+      - llama-cache:/cache
+
+  # Only `llama` uses the GPU. This is an ordinary image with the OpenAI SDK: an application that
+  # already talks to OpenAI needs these two variables and nothing else.
+  python:
+    build: .
+    depends_on:
+      - llama
+    environment:
+      OPENAI_BASE_URL: http://llama:8080/v1
+      OPENAI_API_KEY: unused      # llama-server asks for no key; the SDK wants one to be set
+
+volumes:
+  llama-cache:

@@ -237,8 +237,7 @@ that project. Images are Linux arm64.
 Let llama.cpp do the inference and put everything else in ordinary containers that call it.
 `llama-server` speaks the OpenAI API: a container in the same compose file reaches it at
 `http://<service name>:8080/v1`, and a program on the Mac at `http://127.0.0.1:8080/v1` once
-the port is published. The
-[llama-chat example](../examples/README.md#calling-the-api-from-another-container) has such a
+the port is published. The [llama-api example](../examples/README.md#llama-api) is such a
 client.
 
 ## Sharing directories

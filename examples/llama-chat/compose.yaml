@@ -1,32 +1,10 @@
-# llama.cpp chat server (llama-server: Web UI + OpenAI-compatible API) on the Apple GPU via virtgpu-container.
+# llama.cpp's chat server (web UI and OpenAI-compatible API) on the Apple GPU via virtgpu-container.
 #
 #   virtgpu-container up
 #   export DOCKER_HOST="$(virtgpu-container socket)"
 #   export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
-#   docker compose up -d          # first start pulls the image (~290 MB) and downloads the model
-#                                 # (~2.5 GB) into the llama-cache volume
-#   docker compose logs -f        # wait for "listening on http://0.0.0.0:8080" (the UI says
-#                                 # "Server unavailable" until then)
-#   open http://127.0.0.1:8080    # chat in the browser
-#
-# API: curl http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' \
-#        -d '{"messages":[{"role":"user","content":"こんにちは"}]}'
-#
-# From another container: `ask` below is an ordinary image with the OpenAI Python SDK, pointed at
-# the server by its service name. It is not started by `up`:
-#   docker compose run --rm ask "Why is the sky blue?"
-#
-# Memory: Gemma 3 4B (Q4_K_M, ~2.5 GB) plus its KV cache sit in the Mac's unified memory on the GPU
-# side, next to the VM's fixed 4 GiB; an Apple Silicon Mac with 16 GB or more is enough.
-# The image is the llama.cpp project's own, of the release this version of virtgpu-container
-# pairs with: LLAMA_CPP_TAG is the tag that `virtgpu-container image-tag` prints.
-# The GPU device and llama.cpp's GPU backend are given to every container by the VM's podman,
-# so no `devices:` here.
-# Other port: LLAMA_PORT=<port> docker compose up -d (default 8080)
-# Other model: LLAMA_HF_REPO=<hf repo>[:<quant>] docker compose up -d
-# Large models (e.g. Gemma 4 26B A4B Q8_0, 26.9 GB): keep the .gguf on the Mac, `virtgpu-container
-#   share add ~/gguf`, replace `-hf <repo>` with `-m /gguf/<file>.gguf` and add the volume
-#   "/mnt/share${HOME}/gguf:/gguf:ro" (the share's path in the VM). See examples/README.md.
+#   docker compose up -d
+#   open http://127.0.0.1:8080
 services:
   llama:
     image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG:?set it first with  export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"}
@@ -43,57 +21,7 @@ services:
     volumes:
       - llama-cache:/cache
     ports:
-      # no host IP here: virtgpu-container publishes it on the Mac's 127.0.0.1 itself; "127.0.0.1:..."
-      # would bind inside the VM only and the forwarder could not reach it.
-      - "${LLAMA_PORT:-8080}:8080"
-    restart: unless-stopped
-
-  # A client of the API in a container of its own. Only `llama` uses the GPU: that takes llama.cpp
-  # at this release's version (docs/usage.md, "Limitations"). Everything else in a compose file
-  # can be any image, and reaches the model over the OpenAI-compatible API at
-  # http://llama:8080/v1. An application that already speaks to OpenAI needs these two variables
-  # and nothing else (llama-server asks for no key; the SDK wants one to be set).
-  ask:
-    image: python:3.13-slim
-    profiles: ["client"]          # `docker compose run --rm ask "..."`, not part of `up`
-    depends_on:
-      - llama
-    environment:
-      OPENAI_BASE_URL: http://llama:8080/v1
-      OPENAI_API_KEY: unused
-    # the SDK is installed at each run to keep the example in one file; an application would
-    # have it in its image
-    entrypoint:
-      - sh
-      - -c
-      - |
-        pip install --quiet --disable-pip-version-check --root-user-action=ignore openai==3.51.0
-        exec python - "$$@" <<'PY'
-        import os, sys, time, urllib.request
-        from openai import OpenAI
-
-        # llama-server accepts connections only once the model is loaded, and its first start
-        # downloads the model: wait for it instead of failing with "connection refused"
-        health = os.environ["OPENAI_BASE_URL"].removesuffix("/v1") + "/health"
-        waiting = False
-        while True:
-            try:
-                urllib.request.urlopen(health, timeout=5)
-                break
-            except OSError:
-                if not waiting:
-                    print("waiting for llama-server (its first start downloads the model) ...", file=sys.stderr)
-                    waiting = True
-                time.sleep(2)
-
-        question = " ".join(sys.argv[1:]) or "Say hello in one sentence."
-        answer = OpenAI().chat.completions.create(
-            model="local",  # llama-server serves the one model it loaded, whatever the name
-            messages=[{"role": "user", "content": question}],
-        )
-        print(answer.choices[0].message.content)
-        PY
-      - ask
+      - "8080:8080"
 
 volumes:
   llama-cache:

@@ -15,7 +15,8 @@ libllama.ggml_backend_load_all_from_path(str(backends).encode())
 
 model = hf_hub_download("ggml-org/gemma-3-4b-it-GGUF", "gemma-3-4b-it-Q4_K_M.gguf")
 llm = llama_cpp.Llama(model_path=model, n_gpu_layers=-1, verbose=False)
-reply = llm.create_chat_completion(
-    messages=[{"role": "user", "content": "Why is the sky blue? Answer in two sentences."}]
-)
+
+question = "Why is the sky blue? Answer in two sentences."
+print(f"> {question}")
+reply = llm.create_chat_completion(messages=[{"role": "user", "content": question}])
 print(reply["choices"][0]["message"]["content"])
