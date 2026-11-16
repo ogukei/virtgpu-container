@@ -69,7 +69,7 @@ docker compose down
 
 The model stays in a volume.
 
-More, including larger models: [examples/](examples/README.md).
+More, including larger models and llama.cpp from Python: [examples/](examples/README.md).
 
 ## Stopping
 

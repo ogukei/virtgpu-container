@@ -4,16 +4,17 @@ Every command here talks to the kit's VM, not Docker Desktop: set `DOCKER_HOST` 
 (or use a docker context, see [docs/usage.md](../docs/usage.md#connecting-your-cli)). Without it,
 compose reaches Docker Desktop, where the containers run without the GPU.
 
-The image is the llama.cpp project's, at the tag of the release that this version of
-virtgpu-container pairs with. The compose files take the tag from `LLAMA_CPP_TAG`:
+| example | what |
+|---------|------|
+| [llama-chat](llama-chat/compose.yaml) | `llama-server` with Gemma 3 4B: chat in the browser at http://127.0.0.1:8080 and an OpenAI-compatible API, with a second container that calls it. 16 GB Mac or more. |
+| [llama-python](llama-python/compose.yaml) | llama.cpp from Python: `llama-cpp-python` in a venv asks Gemma 3 4B one question. |
+
+For llama-chat the image is the llama.cpp project's, at the tag of the release that this version
+of virtgpu-container pairs with. The compose file takes the tag from `LLAMA_CPP_TAG`:
 
 ```sh
 export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 ```
-
-| example | what |
-|---------|------|
-| [llama-chat](llama-chat/compose.yaml) | `llama-server` with Gemma 3 4B: chat in the browser at http://127.0.0.1:8080 and an OpenAI-compatible API, with a second container that calls it. 16 GB Mac or more. |
 
 ## llama-chat
 
@@ -71,3 +72,34 @@ It prints the model's answer. While the server is still downloading or loading t
 says so and waits. `ask` is not started by `docker compose up`. An application that
 already talks to OpenAI needs the same two settings, with the service name of the server in the
 URL; `llama-server` asks for no key.
+
+## llama-python
+
+llama.cpp as a library in a Python program, instead of a server in a container of its own.
+
+```sh
+virtgpu-container up
+export DOCKER_HOST="$(virtgpu-container socket)"
+cd examples/llama-python
+docker compose run --rm python
+```
+
+The first run builds the image, which compiles llama.cpp (a minute or two), and downloads the
+model into a volume (2.5 GB). [main.py](llama-python/main.py) then asks one question and prints
+the answer. Before the answer, llama.cpp reports the GPU backend:
+
+```
+ggml-virtgpu: The API Remoting backend was successfully loaded and initialized
+load_backend: loaded ggml-virtgpu backend from /opt/virtgpu-container/libggml-virtgpu.so
+```
+
+Three things make a program on `llama-cpp-python` use the GPU:
+
+- It is installed with `CMAKE_ARGS="-DGGML_BACKEND_DL=ON"`, so that llama.cpp loads its backends
+  at run time, in an image that has `libdrm2` ([Dockerfile](llama-python/Dockerfile)).
+- The program loads the backends before it creates a model, which `llama-cpp-python` does not
+  do: the first lines of `main.py`.
+- The version of `llama-cpp-python` is pinned. It compiles the llama.cpp that it vendors, which
+  has to fit the GPU backend of this release of virtgpu-container (see
+  [Limitations](../docs/usage.md#it-has-to-be-the-llamacpp-of-this-release)). The pinned one was
+  tried with v0.0.7-dev.19; another may load the backend and then fail or give wrong results.

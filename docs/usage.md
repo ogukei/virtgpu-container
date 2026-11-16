@@ -181,6 +181,7 @@ llama.cpp of that commit:
 | --- | --- |
 | The llama.cpp project's image at the tag `virtgpu-container image-tag` prints (`server`, `light` or `full`) | yes |
 | An image built `FROM` one of these | yes: the backend comes from the VM, not from the image |
+| Another program with llama.cpp inside (for example `llama-cpp-python`), built with `GGML_BACKEND_DL`, in an image with libdrm, whose llama.cpp has the ggml of this release | yes, when the program loads the backends: see the [llama-python example](../examples/README.md#llama-python) |
 | A llama.cpp image of another release, or a moving tag such as `server` | not supported: it may load the backend and then fail or give wrong results |
 | llama.cpp built without `GGML_BACKEND_DL` (backends loaded at run time), or in an image without libdrm | no: it runs on the CPU |
 

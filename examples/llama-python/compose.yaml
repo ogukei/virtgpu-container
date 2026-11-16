@@ -1,0 +1,19 @@
+# llama.cpp from Python (llama-cpp-python in a venv) on the Apple GPU via virtgpu-container.
+#
+#   virtgpu-container up
+#   export DOCKER_HOST="$(virtgpu-container socket)"
+#   docker compose run --rm python   # first run: builds the image (compiles llama.cpp, a minute
+#                                    # or two) and downloads the model (~2.5 GB) into the volume
+#
+# main.py asks Gemma 3 4B one question and prints the answer. The GPU device and llama.cpp's GPU
+# backend are given to every container by the VM's podman, so no `devices:` here.
+services:
+  python:
+    build: .
+    environment:
+      HF_HOME: /cache             # where huggingface_hub keeps the model
+    volumes:
+      - cache:/cache
+
+volumes:
+  cache:
