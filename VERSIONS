@@ -43,7 +43,7 @@ EDK2_FD_SHA256="9ba725c245f634c86d9cc0850ddcb60b7efe05c6abb53f7ebabf9cd0b070d3de
 #      from /opt/homebrew at runtime). manifest.json in the bundle records the versions that went in.
 
 # ---- Rust toolchain for the virtgpu-container CLI (rust-toolchain.toml must name the same version) ----
-RUST_TOOLCHAIN="1.99.1"
+RUST_TOOLCHAIN="1.100.0"
 
 # ---- dev container (.devcontainer/): where .github/workflows/ci/check.sh runs; nothing here ships ----
 # rustup-init for aarch64-unknown-linux-gnu, checked against the hash published next to it
