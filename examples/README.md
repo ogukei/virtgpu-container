@@ -32,7 +32,7 @@ In the logs, wait for "listening on http://0.0.0.0:8080"; until then the web UI 
 unavailable". After `down` the model stays in the `llama-cache` volume (`down -v` removes it).
 
 The first start pulls the image (about 290 MB), then downloads the model into the `llama-cache`
-volume (2.5 GB, about a minute) and shows no progress in the logs. To see how far it is, from
+volume (2.5 GB) and shows no progress in the logs. To see how far it is, from
 another shell:
 
 ```sh
@@ -41,10 +41,15 @@ docker run --rm -v llama-chat_llama-cache:/cache --entrypoint du "ghcr.io/ggml-o
 ```
 
 Another model from Hugging Face: `LLAMA_HF_REPO=<repo>[:<quant>] docker compose up -d`, e.g.
-`LLAMA_HF_REPO=ggml-org/gemma-3-27b-it-GGUF:Q8_0` (28.7 GB, a 64 GB Mac; the download takes about
-15 minutes). For models of that size, prefer a directory on the Mac shared with `share add` (see the
-comment in compose.yaml and "Models" in docs/usage.md): they then survive
-`virtgpu-container reset` and use no VM disk.
+`LLAMA_HF_REPO=ggml-org/gemma-4-26B-A4B-it-GGUF:Q8_0`. That model is 26.9 GB and runs on a Mac
+with 64 GB of memory; the download takes a while. For models of that size, prefer a directory
+on the Mac shared with `share add` (see the comment in compose.yaml and "Models" in
+docs/usage.md): they then survive `virtgpu-container reset` and use no VM disk.
+
+Gemma 4 reasons before it answers. The web UI shows the reasoning apart from the answer, and
+the API returns it as `reasoning_content` next to `content`. Gemma 4 E2B, the smallest, needs
+`-fa off` on this GPU: see
+[Limitations](../docs/usage.md#some-models-need-flash-attention-off).
 
 Published ports need no host IP: the kit binds them on the Mac's `127.0.0.1` itself.
 

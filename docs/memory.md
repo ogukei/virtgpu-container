@@ -10,8 +10,8 @@ Two things use the Mac's memory:
   in the Mac's unified memory, outside the VM.
 
 So a model needs about its file size plus its context on the GPU side, next to the VM's 4 GiB.
-As a guide, Gemma 3 4B (Q4_K_M, 2.5 GB) runs on a 16 GB Mac and Gemma 3 27B (Q8_0, 28.7 GB) on a
-64 GB Mac.
+As a guide, Gemma 3 4B (Q4_K_M, 2.5 GB) runs on a 16 GB Mac and Gemma 4 26B A4B (Q8_0, 26.9 GB)
+on a 64 GB Mac.
 
 Metal lets the GPU use only part of the Mac's memory, about 53 GB on a 64 GB Mac. This prints
 the amount:

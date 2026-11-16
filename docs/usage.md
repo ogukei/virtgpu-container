@@ -13,7 +13,7 @@ For a first run, start with the [README](../README.md#quickstart).
   Docker Desktop is not needed.
 - Memory: 4 GiB for the VM, plus the model and its KV cache, which sit in the Mac's unified
   memory on the GPU side. As a guide, Gemma 3 4B (Q4_K_M, 2.5 GB) runs on a 16 GB Mac and
-  Gemma 3 27B (Q8_0, 28.7 GB) on a 64 GB Mac. More in [memory.md](memory.md).
+  Gemma 4 26B A4B (Q8_0, 26.9 GB) on a 64 GB Mac. More in [memory.md](memory.md).
 - Disk: about 1.1 GB for the installation, plus the VM disk, a sparse file of at most 60 GiB
   that grows as the VM writes (images, volumes, models downloaded inside containers).
 
@@ -210,6 +210,22 @@ W ggml-virtgpu: Host minor (1) and guest minor (2) version differ
 The two ends compare protocol versions when they connect. The virglrenderer branch pinned on
 the Mac side is one minor revision behind llama.cpp's, and the two work together.
 
+### Some models need flash attention off
+
+llama.cpp uses flash attention when the backend can do it (`-fa auto`, the default). Metal does
+it in certain forms only, and the backend in the container cannot tell llama.cpp which: it says
+yes to every operation. A model that needs another form then answers nonsense. Gemma 4 E2B,
+whose layers share their keys and values, repeats one token (`<unused49>`). Gemma 4 26B A4B and
+Gemma 3 answer correctly.
+
+Turn flash attention off for such a model, with `-fa off` on the command line or
+`LLAMA_ARG_FLASH_ATTN=off` in the environment:
+
+```sh
+docker run --rm -p 8080:8080 -v /mnt/models:/models:ro \
+  "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" -m /models/model.gguf -fa off
+```
+
 ### The images are not part of virtgpu-container
 
 They come from the llama.cpp project's registry. The first use of an image needs the network
@@ -265,14 +281,14 @@ the VM, or by letting the container download it.
 
 Shared models stay on the Mac's disk: they use no VM disk, survive `virtgpu-container reset`,
 and other tools on the Mac can use the same files. Prefer this for large models, for example
-Gemma 3 27B Q8_0 (28.7 GB):
+Gemma 4 26B A4B Q8_0 (26.9 GB):
 
 ```sh
-hf download ggml-org/gemma-3-27b-it-GGUF gemma-3-27b-it-Q8_0.gguf --local-dir ~/gguf
+hf download ggml-org/gemma-4-26B-A4B-it-GGUF gemma-4-26B-A4B-it-Q8_0.gguf --local-dir ~/gguf
 virtgpu-container share add ~/gguf
 virtgpu-container up
 docker run --rm -p 8080:8080 -v /mnt/share$HOME/gguf:/models:ro \
-  "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" -m /models/gemma-3-27b-it-Q8_0.gguf -ngl 99 -c 8192
+  "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" -m /models/gemma-4-26B-A4B-it-Q8_0.gguf -ngl 99 -c 8192
 ```
 
 ### Downloading inside a container

@@ -24,7 +24,7 @@
 # so no `devices:` here.
 # Other port: LLAMA_PORT=<port> docker compose up -d (default 8080)
 # Other model: LLAMA_HF_REPO=<hf repo>[:<quant>] docker compose up -d
-# Large models (e.g. Gemma 3 27B Q8_0, 28.7 GB): keep the .gguf on the Mac, `virtgpu-container
+# Large models (e.g. Gemma 4 26B A4B Q8_0, 26.9 GB): keep the .gguf on the Mac, `virtgpu-container
 #   share add ~/gguf`, replace `-hf <repo>` with `-m /gguf/<file>.gguf` and add the volume
 #   "/mnt/share${HOME}/gguf:/gguf:ro" (the share's path in the VM). See examples/README.md.
 services:
