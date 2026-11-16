@@ -106,7 +106,7 @@ Details: [docs/usage.md](docs/usage.md#limitations).
   and only the network proxy uses the network.
 - The Mac's own addresses are blocked: containers reach the Internet and your LAN, but not
   services on the Mac.
-- Published ports stay on the Mac: they listen on `127.0.0.1`, unless you allow a port for
+- Published ports stay on the Mac: they listen on `127.0.0.1`, unless you open a port to
   other machines.
 - Signed and notarized: releases carry a Developer ID signature and Apple's notarization.
 

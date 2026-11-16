@@ -112,8 +112,8 @@ impl Kit {
     pub fn active_shares_file(&self) -> PathBuf {
         self.machine().join("shared-dirs.active")
     }
-    pub fn network_ports_file(&self) -> PathBuf {
-        self.machine().join("network-ports")
+    pub fn ports_file(&self) -> PathBuf {
+        self.machine().join("ports")
     }
     pub fn firstboot_mark(&self) -> PathBuf {
         self.machine().join(".ignition-pending")

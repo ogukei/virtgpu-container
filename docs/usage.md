@@ -62,8 +62,8 @@ The first `up` takes a few minutes: it expands the Fedora CoreOS image into the 
 it and configures it. Every `up` also puts the GPU backend that containers load into the VM. It
 pulls no image: docker does that where an image is first used.
 
-See what is running (processes, published ports, shared directories, ports allowed for other
-machines, pinned versions):
+See what is running (processes, the ports that listen, the rules for published ports, shared
+directories, pinned versions):
 
 ```sh
 virtgpu-container status
@@ -282,42 +282,95 @@ this way live on the VM disk, unless the cache is a writable share.
 
 ## Ports and network
 
-- `-p HOST:GUEST` works as with Docker Desktop. Published ports are bound to the Mac's
-  `127.0.0.1` unless you allow them for other machines (below), and host ports below 1024 are
-  not forwarded.
+- `-p HOST:GUEST` works as with Docker Desktop. A published port listens on the Mac's
+  `127.0.0.1` unless a rule says otherwise (below), and host ports below 1024 are not forwarded.
 - From the VM, the Mac's own addresses are blocked (nftables in the guest, applied again on every
   `up`). The rest of your LAN and the Internet are reachable, as from any process of yours.
 
-### Reaching a port from another machine
+### Rules for published ports
 
-A published port listens on the Mac's `127.0.0.1`, so only the Mac itself reaches it. To let
-other machines reach one, for example to call llama.cpp's API from another computer, allow its
-host port:
+Where a published port listens on the Mac is decided by rules. List them with:
 
 ```sh
-virtgpu-container network port allow 8080
+virtgpu-container ports
 ```
 
-Port 8080 then listens on all of the Mac's addresses (`0.0.0.0`) whenever a container publishes
-it.
+With nothing configured there is one rule:
 
-- It takes effect at once, also for a container that is running, and is remembered until
-  `virtgpu-container network port deny 8080` takes it back. `network port ls` and `status` list
-  the allowed ports.
+```
+127.0.0.1:*
+```
+
+It makes every host port that a container publishes listen on the Mac's `127.0.0.1`, where only
+the Mac itself reaches it. A rule is an address and a port:
+
+| rule | what it does |
+|------|--------------|
+| `127.0.0.1:*` | every published port listens on `127.0.0.1` |
+| `127.0.0.1:8080` | port 8080 listens on `127.0.0.1` |
+| `0.0.0.0:8080` | port 8080 listens on all of the Mac's addresses, so other machines reach it |
+
+A port that no rule covers is not published on the Mac: the container runs, and nothing listens
+for it. A port that both a `127.0.0.1` rule and a `0.0.0.0` rule cover listens on all addresses,
+which include `127.0.0.1`.
+
+- `ports --publish` adds a rule and `ports --unpublish` removes one. Both take effect at once,
+  also for a container that is running, and the rules are remembered.
 - What counts is the host port, the first number of `-p 8080:8080`, for TCP and UDP alike. An
   address in `-p` plays no part: `-p 0.0.0.0:8080:8080` does the same as `-p 8080:8080`, so a
-  compose file cannot open a port that you did not allow.
+  compose file cannot open a port to other machines.
+- `virtgpu-container status` shows the rules (`ports`) and what listens now (`listen`).
+
+### Reaching a port from another machine
+
+To let other machines reach a port, for example to call llama.cpp's API from another computer,
+add a rule for it on `0.0.0.0`:
+
+```sh
+virtgpu-container ports --publish 0.0.0.0:8080
+```
+
+Port 8080 then listens on all of the Mac's addresses whenever a container publishes it. Remove
+the rule with:
+
+```sh
+virtgpu-container ports --unpublish 0.0.0.0:8080
+```
+
+- `0.0.0.0` takes a port number. No rule opens every port to other machines.
 - All of the Mac's addresses means every network the Mac is on, a VPN included, and not only
   your LAN.
-- `deny` stops new connections from other machines. Connections that are open stay until they
-  close; restart the container to cut them.
+- For now that includes the Mac's IPv6 addresses. `0.0.0.0` is meant as IPv4, but the network
+  proxy (gvproxy) listens on it with a socket that takes IPv6 as well, and cannot yet be asked
+  for IPv4 alone ([discussed upstream](https://github.com/containers/gvisor-tap-vsock/pull/777)).
+  Where the Mac has a public IPv6 address, the router's IPv6 firewall decides whether the port
+  can be reached from the Internet.
+- Removing the rule stops new connections from other machines. Connections that are open stay
+  until they close; restart the container to cut them.
 - `llama-server` answers every request unless it is started with `--api-key`.
 
-Without allowing a port, an SSH tunnel from the other machine reaches it too, when Remote Login
-is on for the Mac. The port then appears on that machine's `127.0.0.1`:
+Without a rule, an SSH tunnel from the other machine reaches the port too, when Remote Login is
+on for the Mac. The port then appears on that machine's `127.0.0.1`:
 
 ```sh
 ssh -N -L 8080:127.0.0.1:8080 user@mac.local
+```
+
+### Publishing only the ports you name
+
+A port on `127.0.0.1` can be reached by every program on the Mac, a page open in a browser
+included. To publish only the ports that you name, remove the first rule and add a rule for
+each port:
+
+```sh
+virtgpu-container ports --unpublish '127.0.0.1:*'
+virtgpu-container ports --publish 127.0.0.1:8080
+```
+
+The quotes keep the shell from expanding the `*`. Put the first rule back with:
+
+```sh
+virtgpu-container ports --publish '127.0.0.1:*'
 ```
 
 ## VM size

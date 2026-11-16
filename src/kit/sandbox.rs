@@ -176,7 +176,7 @@ fn unit_command(kit: &Kit, unit: Unit, first_boot: bool) -> Result<Command> {
                 .arg(kit.podman_sock())
                 .arg(kit.gv_api_sock())
                 .arg(crate::kit::paths::VM_IP)
-                .arg(kit.network_ports_file());
+                .arg(kit.ports_file());
             c
         }
         Unit::Krunkit => krunkit_command(kit, first_boot)?,

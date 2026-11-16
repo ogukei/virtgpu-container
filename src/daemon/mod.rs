@@ -15,14 +15,12 @@ pub fn main(args: &[String]) -> Result<()> {
         .ctx("starting the runtime")?;
     let strs: Vec<&str> = args.iter().map(String::as_str).collect();
     match strs.as_slice() {
-        ["port-forwarder", podman, gvproxy, vm_ip, allowed] => rt.block_on(forwarder::run(
+        ["port-forwarder", podman, gvproxy, vm_ip, rules] => rt.block_on(forwarder::run(
             Path::new(podman),
             Path::new(gvproxy),
             vm_ip,
-            Path::new(allowed),
+            Path::new(rules),
         )),
-        _ => bail!(
-            "--daemon: port-forwarder <podman.sock> <gvproxy.sock> <vm-ip> <allowed-ports file>"
-        ),
+        _ => bail!("--daemon: port-forwarder <podman.sock> <gvproxy.sock> <vm-ip> <rules file>"),
     }
 }

@@ -1,12 +1,17 @@
-//! port-forwarder <podman.sock> <gvproxy.sock> <vm-ip> <allowed-ports file>
+//! port-forwarder <podman.sock> <gvproxy.sock> <vm-ip> <rules file>
 //!
 //! Make `docker run -p HOST:GUEST` reach the Mac. The guest's podman knows nothing about the
 //! host, so this watches the Docker-compatible events stream on the VM's API socket and asks
-//! gvproxy (host-side unix API, no token needed) to expose / unexpose 127.0.0.1:HOST ->
-//! VM_IP:HOST. A port listed in the allowed-ports file (`network port allow`) is bound on all of
-//! the Mac's addresses instead. The address is chosen here, from that file alone: what the
-//! container asked for (`-p 0.0.0.0:...`) plays no part, since podman reports 0.0.0.0 for a
-//! port published without an address as well.
+//! gvproxy (host-side unix API, no token needed) to expose / unexpose ADDRESS:HOST ->
+//! VM_IP:HOST. The address comes from the rules file (`ports --publish`, src/kit/ports.rs) and
+//! from nothing else: 127.0.0.1, 0.0.0.0, or no forward at all when no rule covers the port.
+//! What the container asked for (`-p 0.0.0.0:...`) plays no part, since podman reports 0.0.0.0
+//! for a port published without an address as well.
+//!
+//! gvproxy listens on 0.0.0.0 with a socket that takes IPv6 as well (Go's listener for a
+//! wildcard address), so a 0.0.0.0 rule opens the port on the Mac's IPv6 addresses too. Its
+//! API has no way to ask for IPv4 alone; the same address is passed on unchanged for the day
+//! gvproxy binds it as IPv4.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -17,11 +22,9 @@ use hyper::Method;
 use serde_json::{Value, json};
 use tokio::signal::unix::{Signal, SignalKind, signal};
 
-use crate::kit::{http, network};
+use crate::kit::http;
+use crate::kit::ports::{self, Address, Rule};
 use crate::ui::{Context, Result, bail};
-
-const LOOPBACK: &str = "127.0.0.1";
-const ALL_ADDRESSES: &str = "0.0.0.0";
 
 fn say(msg: impl std::fmt::Display) {
     eprintln!("virtgpu-container forwarder: {msg}");
@@ -29,15 +32,6 @@ fn say(msg: impl std::fmt::Display) {
 
 fn short(id: &str) -> &str {
     id.get(..12).unwrap_or(id)
-}
-
-/// The Mac address that the forward of `port` listens on.
-fn listen_host(allowed: &[u16], port: u16) -> &'static str {
-    if allowed.contains(&port) {
-        ALL_ADDRESSES
-    } else {
-        LOOPBACK
-    }
 }
 
 /// (protocol, host port) pairs a container publishes, from `NetworkSettings.Ports`.
@@ -93,20 +87,29 @@ struct Forward {
     /// the container that publishes the port
     owner: String,
     /// the Mac address it listens on
-    host: &'static str,
+    host: Address,
 }
 
 struct Forwarder {
     podman: PathBuf,
     gvproxy: PathBuf,
     vm_ip: String,
-    /// the file of `network port allow`
-    allowed: PathBuf,
+    /// the file of `ports --publish`
+    rules: PathBuf,
     /// (protocol, host port) -> its forward
     exposed: HashMap<(String, u16), Forward>,
 }
 
 impl Forwarder {
+    /// The rules as they are now. While the file cannot be read none is in force: nothing is
+    /// published, rather than more than the rules in the file allow.
+    fn rules(&self) -> Vec<Rule> {
+        ports::read(&self.rules).unwrap_or_else(|e| {
+            say(e);
+            Vec::new()
+        })
+    }
+
     async fn container_ports(&self, id: &str) -> Result<Vec<(String, String)>> {
         let (status, body) = http::call(
             &self.podman,
@@ -137,16 +140,16 @@ impl Forwarder {
     }
 
     /// Ask gvproxy for the forward of `key` on `host`, and record it.
-    async fn expose_on(&mut self, id: &str, key: &(String, u16), host: &'static str) -> Result<()> {
-        let (proto, port) = (&key.0, key.1);
+    async fn expose_on(&mut self, id: &str, key: &(String, u16), host: Address) -> Result<()> {
+        let (proto, port, host_ip) = (&key.0, key.1, host.as_str());
         let req = json!({
-            "local": format!("{host}:{port}"),
+            "local": format!("{host_ip}:{port}"),
             "remote": format!("{}:{port}", self.vm_ip),
             "protocol": proto,
         });
         self.gvproxy_post("expose", req).await?;
         say(format!(
-            "published {host}:{port}/{proto} -> {} (container {})",
+            "published {host_ip}:{port}/{proto} -> {} (container {})",
             self.vm_ip,
             short(id)
         ));
@@ -155,10 +158,10 @@ impl Forwarder {
         Ok(())
     }
 
-    async fn expose(&mut self, id: &str, ports: Vec<(String, String)>) {
-        let allowed = network::read(&self.allowed);
-        for (proto, port) in ports {
-            let Some(port) = network::host_port(&port) else {
+    async fn expose(&mut self, id: &str, published: Vec<(String, String)>) {
+        let rules = self.rules();
+        for (proto, port) in published {
+            let Some(port) = ports::host_port(&port) else {
                 say(format!(
                     "refusing to publish host port {port} for container {} (ports below 1024 are not forwarded)",
                     short(id)
@@ -169,10 +172,18 @@ impl Forwarder {
             if self.exposed.contains_key(&key) {
                 continue;
             }
-            let host = listen_host(&allowed, port);
+            let Some(host) = ports::listen_address(&rules, port) else {
+                say(format!(
+                    "host port {port}/{} of container {} is not published: no rule covers it (virtgpu-container ports)",
+                    key.0,
+                    short(id)
+                ));
+                continue;
+            };
             if let Err(e) = self.expose_on(id, &key, host).await {
                 say(format!(
-                    "expose {host}:{port}/{} for {}: {e}",
+                    "expose {}:{port}/{} for {}: {e}",
+                    host.as_str(),
                     key.0,
                     short(id)
                 ));
@@ -185,7 +196,7 @@ impl Forwarder {
         let Some(forward) = self.exposed.get(key) else {
             return Ok(());
         };
-        let (proto, port, host) = (&key.0, key.1, forward.host);
+        let (proto, port, host) = (&key.0, key.1, forward.host.as_str());
         let req = json!({"local": format!("{host}:{port}"), "protocol": proto});
         self.gvproxy_post("unexpose", req).await?;
         say(format!(
@@ -212,35 +223,43 @@ impl Forwarder {
         }
     }
 
-    /// The allowed ports changed: move the forwards that listen on the address they no longer
-    /// should. gvproxy closes the listener only; connections that are open stay until they end.
+    /// The rules changed: move the forwards that listen on an address they no longer should,
+    /// take away those that no rule covers any more, and publish what a rule covers now.
+    /// gvproxy closes the listener only; connections that are open stay until they end.
     ///
     /// A move that fails must not leave a port open that should be closed, nor take away a
     /// port that worked. A forward that gvproxy does not give up stays recorded where it is,
     /// and the next change tries again. A port that cannot be opened on all addresses (another
-    /// program has it there) goes back to 127.0.0.1.
+    /// program has it there) goes back to 127.0.0.1, which 0.0.0.0 includes.
     async fn rebind(&mut self) {
-        let allowed = network::read(&self.allowed);
-        let moved: Vec<((String, u16), String)> = self
+        let rules = self.rules();
+        let stale: Vec<((String, u16), String)> = self
             .exposed
             .iter()
-            .filter(|(key, forward)| forward.host != listen_host(&allowed, key.1))
+            .filter(|(key, forward)| Some(forward.host) != ports::listen_address(&rules, key.1))
             .map(|(key, forward)| (key.clone(), forward.owner.clone()))
             .collect();
-        for (key, owner) in moved {
-            let (host, port, proto) = (listen_host(&allowed, key.1), key.1, &key.0);
+        for (key, owner) in stale {
+            let (port, proto) = (key.1, &key.0);
             if let Err(e) = self.unexpose(&key).await {
-                say(format!("moving {port}/{proto} to {host}: {e}"));
+                say(format!("unpublishing {port}/{proto}: {e}"));
                 continue;
             }
+            let Some(host) = ports::listen_address(&rules, port) else {
+                continue;
+            };
             if let Err(e) = self.expose_on(&owner, &key, host).await {
-                say(format!("moving {port}/{proto} to {host}: {e}"));
-                if host == ALL_ADDRESSES
-                    && let Err(e) = self.expose_on(&owner, &key, LOOPBACK).await
+                say(format!("moving {port}/{proto} to {}: {e}", host.as_str()));
+                if host == Address::All
+                    && let Err(e) = self.expose_on(&owner, &key, Address::Loopback).await
                 {
-                    say(format!("expose {LOOPBACK}:{port}/{proto}: {e}"));
+                    say(format!("expose 127.0.0.1:{port}/{proto}: {e}"));
                 }
             }
+        }
+        // the ports of running containers that no rule covered until now
+        if let Err(e) = self.reconcile().await {
+            say(format!("reconcile: {e}"));
         }
     }
 
@@ -300,7 +319,7 @@ impl Forwarder {
         }
     }
 
-    /// Follow the events stream until it ends, and the allowed ports as `hup` reports changes.
+    /// Follow the events stream until it ends, and the rules as `hup` reports changes.
     async fn watch(&mut self, hup: &mut Signal) -> Result<()> {
         let filters = http::query_escape(
             r#"{"type":["container"],"event":["start","die","stop","kill","remove"]}"#,
@@ -335,22 +354,22 @@ impl Forwarder {
     }
 }
 
-pub async fn run(podman: &Path, gvproxy: &Path, vm_ip: &str, allowed: &Path) -> Result<()> {
+pub async fn run(podman: &Path, gvproxy: &Path, vm_ip: &str, rules: &Path) -> Result<()> {
     let mut f = Forwarder {
         podman: podman.to_path_buf(),
         gvproxy: gvproxy.to_path_buf(),
         vm_ip: vm_ip.to_owned(),
-        allowed: allowed.to_path_buf(),
+        rules: rules.to_path_buf(),
         exposed: HashMap::new(),
     };
     let mut term = signal(SignalKind::terminate()).ctx("SIGTERM handler")?;
     let mut int = signal(SignalKind::interrupt()).ctx("SIGINT handler")?;
     let mut hup = signal(SignalKind::hangup()).ctx("SIGHUP handler")?;
     say(format!(
-        "{} -> gvproxy {} (published ports bind on {LOOPBACK}, those listed in {} on {ALL_ADDRESSES})",
+        "{} -> gvproxy {} (published ports bind where the rules in {} say)",
         podman.display(),
         gvproxy.display(),
-        allowed.display()
+        rules.display()
     ));
     loop {
         let cycle = async {
@@ -378,13 +397,6 @@ pub async fn run(podman: &Path, gvproxy: &Path, vm_ip: &str, allowed: &Path) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_allowed_ports_listen_on_all_addresses() {
-        assert_eq!(listen_host(&[], 8080), "127.0.0.1");
-        assert_eq!(listen_host(&[8080], 8080), "0.0.0.0");
-        assert_eq!(listen_host(&[8080], 8081), "127.0.0.1");
-    }
 
     #[test]
     fn short_ids() {

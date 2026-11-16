@@ -392,7 +392,7 @@ pub fn reset(kit: &Kit) -> Result<()> {
         let _ = fs::remove_file(p);
     }
     log(
-        "machine wiped (FCOS download, ssh key, gvproxy token, shares and allowed ports kept); next 'virtgpu-container up' re-runs Ignition",
+        "machine wiped (FCOS download, ssh key, gvproxy token, shares and port rules kept); next 'virtgpu-container up' re-runs Ignition",
     );
     Ok(())
 }

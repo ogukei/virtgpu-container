@@ -144,7 +144,7 @@
 ;; every address of this host and not only loopback (measured on macOS 26.7: under these two
 ;; rules a process listens on 0.0.0.0 or on a LAN address and is reached there), and SBPL takes
 ;; no other host than "*". So the address of a published port is not enforced here: the port
-;; forwarder chooses it (src/daemon/forwarder.rs, `network port allow`).
+;; forwarder chooses it (src/daemon/forwarder.rs, from the rules of `ports --publish`).
 ;; unix sockets: the state's run/ and tmp/ only.
 (allow network-outbound (remote ip "*:*"))
 (allow network-bind (local ip "localhost:*"))

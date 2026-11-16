@@ -7,11 +7,11 @@ use hyper::Method;
 use crate::cli::{machine, notice};
 use crate::kit::paths::Kit;
 use crate::kit::units::{self, Unit};
-use crate::kit::{http, network, pins, shares};
+use crate::kit::{http, pins, ports, shares};
 use crate::ui::{Context, Result, bail, sanitize};
 
-/// Published ports as gvproxy reports them ("127.0.0.1:8080 -> 192.168.127.2:8080 ...").
-fn published_ports(kit: &Kit) -> Option<String> {
+/// The forwards that gvproxy holds, as it reports them ("127.0.0.1:8080 -> 192.168.127.2:8080 ...").
+fn listening(kit: &Kit) -> Option<String> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -58,7 +58,15 @@ pub fn status(kit: &Kit) {
     };
     println!("api    : {}{avail}", kit.socket_url());
     if kit.gv_api_sock().exists() {
-        println!("ports  : {}", published_ports(kit).unwrap_or_default());
+        println!("listen : {}", listening(kit).unwrap_or_default());
+    }
+    match ports::rules(kit) {
+        Ok(rules) => {
+            for rule in rules {
+                println!("ports  : {rule}");
+            }
+        }
+        Err(e) => println!("ports  : {e}"),
     }
     // while the VM runs, what it was started with; otherwise what the next `up` will share
     let running = units::alive(kit, Unit::Krunkit).is_some();
@@ -72,9 +80,6 @@ pub fn status(kit: &Kit) {
     }
     if machine::shares_pending(kit) {
         println!("share  : `share ls` differs; virtgpu-container down, then up to apply");
-    }
-    for port in network::allowed(kit) {
-        println!("network: port {port} allowed for other machines");
     }
     println!(
         "pins   : llama.cpp {}  virgl {}  libkrun {}  krunkit {}  FCOS {}",

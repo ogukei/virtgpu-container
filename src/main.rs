@@ -22,7 +22,7 @@ under one state directory.
 
   virtgpu-container up                       start the VM
   virtgpu-container down                     stop the VM (clean guest power-off)
-  virtgpu-container status                   processes, published ports, shares, allowed ports, pins
+  virtgpu-container status                   processes, listening ports, port rules, shares, pins
   virtgpu-container socket                   print the API URL (plain string), e.g.
                                                export DOCKER_HOST=\"$(virtgpu-container socket)\"
                                                docker context create virtgpu-container --docker \"host=$(virtgpu-container socket)\"
@@ -34,10 +34,13 @@ under one state directory.
   virtgpu-container share rm DIR             stop sharing DIR
   virtgpu-container share ls                 list the shared directories
 
-  virtgpu-container network port allow PORT  let other machines reach the published port PORT
-                                             (it listens on all of the Mac's addresses, not only 127.0.0.1)
-  virtgpu-container network port deny PORT   back to 127.0.0.1 only
-  virtgpu-container network port ls          list the allowed ports
+  virtgpu-container ports                    list the rules for published ports (at first '127.0.0.1:*':
+                                             every port a container publishes, for this Mac only)
+  virtgpu-container ports --publish ADDRESS:PORT
+                                             add a rule: 0.0.0.0:8080 lets other machines reach port 8080,
+                                             127.0.0.1:8080 this Mac alone
+  virtgpu-container ports --unpublish ADDRESS:PORT
+                                             remove a rule; a port that no rule covers is not published
 
   virtgpu-container update-vm                update the VM's OS to the version this release ships (up does it too)
   virtgpu-container reset                    wipe the VM disk (Ignition runs again on the next up)
@@ -91,7 +94,7 @@ fn run() -> Result<ExitCode> {
     }
     if !matches!(
         cmd,
-        "up" | "down" | "status" | "share" | "network" | "update-vm" | "reset" | "ssh" | "logs"
+        "up" | "down" | "status" | "share" | "ports" | "update-vm" | "reset" | "ssh" | "logs"
     ) {
         bail!("unknown command: {cmd} (try: virtgpu-container help)");
     }
@@ -106,7 +109,7 @@ fn run() -> Result<ExitCode> {
         "reset" => cli::machine::reset(&kit)?,
         "status" => cli::info::status(&kit),
         "share" => cli::machine::share(&kit, rest)?,
-        "network" => cli::network::network(&kit, rest)?,
+        "ports" => cli::ports::ports(&kit, rest)?,
         "logs" => cli::info::logs(&kit, rest)?,
         "ssh" => {
             let code = cli::machine::ssh_cmd(&kit, rest)?;
