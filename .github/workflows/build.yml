@@ -206,6 +206,10 @@ jobs:
           name: bundle-macos-arm64
           path: .work/compile/out/
           if-no-files-found: error
+          # An artifact hands a build to the jobs after it, and to whoever tries the build of a
+          # manual run. What a release publishes is on the Release. Left to the default, each
+          # would be stored for 90 days.
+          retention-days: 3
 
       # Only a complete build, only when there was nothing to restore, and only on main: a cache
       # saved by a tag's run is readable by that tag alone.
@@ -262,6 +266,7 @@ jobs:
           name: bundle-macos-arm64-signed
           path: .work/sign/out/
           if-no-files-found: error
+          retention-days: 3  # as for the bundle of the host job
 
   # What containers need for the GPU is llama.cpp's GGML-VirtGPU frontend, as a library: the VM
   # hands it to every container, and the llama.cpp project's own images load it. This job builds
@@ -296,6 +301,7 @@ jobs:
             .work/compile/out/libggml-virtgpu.so
             .work/compile/out/virglrenderer-venus_hw.h.txt
           if-no-files-found: error
+          retention-days: 3  # as for the bundle of the host job
 
   # Publishing is two writes that cannot be made as one: the assets go into a Release, then the
   # cask that names them goes onto main. Each has a job of its own, so that when only the second
