@@ -289,8 +289,8 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
         "next: export DOCKER_HOST=\"$(virtgpu-container socket)\"; docker run --rm \"{}:$(virtgpu-container image-tag)\" --list-devices",
         pins::LLAMA_CPP_IMAGE
     ));
-    if let Some(tag) = notice::newer_release(kit) {
-        warn(notice::message(&tag));
+    if let Some(message) = notice::message(kit) {
+        warn(message);
     }
     Ok(())
 }

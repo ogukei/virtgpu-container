@@ -25,10 +25,9 @@ brew trust ogukei/virtgpu-container
 brew install ogukei/virtgpu-container/virtgpu-container
 ```
 
-`brew trust` lets Homebrew load what this tap holds, which is two things: the cask
-`virtgpu-container` and the formula `virtgpu-container-fcos`, the Fedora CoreOS image that the VM
-disk is made from. The formula is a dependency of the cask and is installed with it; Homebrew
-downloads it from Fedora (about 1 GB).
+`brew trust` lets Homebrew load what this tap holds: the cask `virtgpu-container` and the formula
+`virtgpu-container-fcos`, the Fedora CoreOS image that the VM disk is made from. The formula is a
+dependency of the cask and is installed with it; Homebrew downloads it from Fedora (about 1 GB).
 
 Upgrade to a new release with:
 
@@ -39,8 +38,20 @@ brew upgrade virtgpu-container
 Stop the VM first (`virtgpu-container down`): an upgrade replaces the files a running VM was
 started from.
 
-The repository doubles as a Homebrew tap: CI writes the cask and the formula for every release,
-with the checksums of what they install. The release archive is an app bundle,
+Development builds, which have tags like `v1.2.3-dev.4`, come before a release and do not reach
+the cask above. To try them, install the cask `virtgpu-container@dev` in its place. It follows
+every build, and each release as well, so it is never behind. It has a formula of its own for
+the Fedora CoreOS image, `virtgpu-container-dev-fcos`. The two casks install the same command, so
+uninstall one before installing the other; the VM, its images and volumes stay as they are.
+
+```sh
+virtgpu-container down
+brew uninstall virtgpu-container virtgpu-container-fcos
+brew install ogukei/virtgpu-container/virtgpu-container@dev
+```
+
+The repository doubles as a Homebrew tap: CI writes the casks and the formulae, with the
+checksums of what they install. The release archive is an app bundle,
 `VirtgpuContainer.app`, with the binaries inside. It is signed with a
 Developer ID certificate and notarized by Apple, and carries the notarization ticket. Homebrew
 keeps the app under its own prefix and links the `virtgpu-container` command; nothing goes into
@@ -450,7 +461,7 @@ Security fixes reach you as releases of virtgpu-container: every component is pi
 
 ```sh
 virtgpu-container down
-brew uninstall virtgpu-container virtgpu-container-fcos
+brew uninstall virtgpu-container virtgpu-container-fcos   # or: virtgpu-container@dev virtgpu-container-dev-fcos
 brew untap ogukei/virtgpu-container
 rm -rf ~/Library/Application\ Support/virtgpu-container
 ```

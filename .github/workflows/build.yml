@@ -229,7 +229,7 @@ jobs:
   # one the Release gets.
   sign:
     name: Developer ID signature and notarization
-    needs: [host-macos, backend]
+    needs: [host-macos, guest-backend]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: macos-26
     timeout-minutes: 30
@@ -267,7 +267,11 @@ jobs:
   # hands it to every container, and the llama.cpp project's own images load it. This job builds
   # the library and checks it against the image of the pinned release from that project's
   # registry, which it only runs. It also verifies the Fedora CoreOS pin.
-  backend:
+  #
+  # The ID is for the graph that GitHub draws of a run. As far as one run shows, a column lists
+  # its jobs by ID in alphabetical order: named `backend`, this job was above the dev container
+  # image, and its line to the signing job crossed that one's line to the checks.
+  guest-backend:
     name: GPU backend for containers + FCOS (ubuntu-24.04-arm)
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
@@ -299,7 +303,10 @@ jobs:
   # Release that exists: it fails, and what was published stays what it was.
   release:
     name: GitHub Release
-    needs: [check, sign, backend]
+    # The backend's artifact is used here too, but that job is not named: the signing job needs
+    # it already, and naming it again draws a line in the run's graph that passes behind the
+    # checks and reads as if they needed the backend.
+    needs: [check, sign]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -321,15 +328,28 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           ls -lR dist
+          # A release is v1.2.3. A development build has a pre-release part (v1.2.3-dev.4) and is
+          # a pre-release. A tag of any other shape is published as neither: as a release it
+          # would reach everyone who installed the cask.
+          if [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            prerelease=()
+          elif [[ "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$ ]]; then
+            prerelease=(--prerelease)
+          else
+            echo "::error::${GITHUB_REF_NAME} is neither a release (v1.2.3) nor a development build (v1.2.3-dev.4)"
+            exit 1
+          fi
           # the frontend library is inside the bundle; the FCOS record is an asset of its own
-          gh release create "${GITHUB_REF_NAME}" --prerelease --title "${GITHUB_REF_NAME}" --notes "Automated build of ${GITHUB_SHA}" \
+          gh release create "${GITHUB_REF_NAME}" "${prerelease[@]}" --title "${GITHUB_REF_NAME}" --notes "Automated build of ${GITHUB_SHA}" \
             dist/bundle-macos-arm64/* dist/backend-arm64/fcos.json
 
   # The tap files name the Release's bundle: its SHA-256 and, while the repository is private,
   # the ID the Release gave it (the cask fetches the bundle through the API, which names an asset
   # by ID). So they are rendered from the Release, attached to it, and committed to main: what
-  # lands on main is what was published with the assets it names. Every step here can run again
-  # (the upload replaces the two files), so re-running this job is the retry. The commit goes
+  # lands on main is what was published with the assets it names. Which files a tag renders is
+  # make-tap-files.sh's: a development build renders the dev cask and its formula only, so the
+  # cask that users install stays at the last release. Every step here can run again
+  # (the upload replaces the files), so re-running this job is the retry. The commit goes
   # through the API rather than `git push`: GitHub signs commits it creates, so main can require
   # signed commits. expectedHeadOid turns a concurrent change to main into a failed step
   # (STALE_DATA) instead of a race.
@@ -339,12 +359,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write        # the two files on the Release, and their commit
+      contents: write        # the files on the Release, and their commit
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Render the cask and the FCOS formula from the Release, and attach them
+      - name: Render the casks and the FCOS formulae from the Release, and attach them
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -354,19 +374,23 @@ jobs:
           gh release download "${GITHUB_REF_NAME}" --pattern "${ASSET}.sha256" --dir .work/release --clobber
           asset_id="$(gh api "repos/${GH_REPO}/releases/tags/${GITHUB_REF_NAME}" | jq -r --arg name "${ASSET}" '.assets[] | select(.name == $name) | .id')"
           BUNDLE_TAG="${GITHUB_REF_NAME}" BUNDLE_ASSET_ID="${asset_id}" bash .github/workflows/ci/make-tap-files.sh
-          ruby -c .work/release/Casks/virtgpu-container.rb
-          ruby -c .work/release/Formula/virtgpu-container-fcos.rb
-          gh release upload "${GITHUB_REF_NAME}" --clobber .work/release/Casks/virtgpu-container.rb .work/release/Formula/virtgpu-container-fcos.rb
+          for f in .work/release/Casks/*.rb .work/release/Formula/*.rb; do ruby -c "$f"; done
+          gh release upload "${GITHUB_REF_NAME}" --clobber .work/release/Casks/*.rb .work/release/Formula/*.rb
       - name: Publish them on main (the repository doubles as the Homebrew tap)
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         with:
           script: |
+            const fs = require('fs');
             const { data: main } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
-            const additions = ['Casks/virtgpu-container.rb', 'Formula/virtgpu-container-fcos.rb'].map((path) => ({
-              path, contents: require('fs').readFileSync(`.work/release/${path}`).toString('base64') }));
+            // whatever make-tap-files.sh rendered for this tag
+            const paths = ['Casks', 'Formula'].flatMap((dir) =>
+              fs.readdirSync(`.work/release/${dir}`).filter((f) => f.endsWith('.rb')).map((f) => `${dir}/${f}`));
+            const additions = paths.map((path) => ({
+              path, contents: fs.readFileSync(`.work/release/${path}`).toString('base64') }));
+            const cask = paths.includes('Casks/virtgpu-container.rb') ? 'cask' : 'dev cask';
             await github.graphql(`mutation($input: CreateCommitOnBranchInput!) {
               createCommitOnBranch(input: $input) { commit { oid } } }`, { input: {
                 branch: { repositoryNameWithOwner: process.env.GITHUB_REPOSITORY, branchName: 'main' },
                 expectedHeadOid: main.object.sha,
-                message: { headline: `Update the cask to ${process.env.GITHUB_REF_NAME}` },
+                message: { headline: `Update the ${cask} to ${process.env.GITHUB_REF_NAME}` },
                 fileChanges: { additions } } });

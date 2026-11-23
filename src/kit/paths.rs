@@ -179,24 +179,46 @@ impl Kit {
     }
 
     // ---- Homebrew
-    /// The Homebrew prefix, if this bundle was installed by the cask:
-    /// <prefix>/Caskroom/virtgpu-container/<version>/VirtgpuContainer.app/Contents -> <prefix>
+    /// <prefix>/Caskroom/<cask>, if this bundle was installed by a cask:
+    /// <prefix>/Caskroom/<cask>/<version>/VirtgpuContainer.app/Contents
+    fn caskroom_dir(&self) -> Option<&Path> {
+        self.bundle.ancestors().find(|p| {
+            p.parent()
+                .and_then(Path::file_name)
+                .is_some_and(|n| n == "Caskroom")
+        })
+    }
+    /// The Homebrew prefix, if this bundle was installed by a cask.
     pub fn brew_prefix(&self) -> Option<&Path> {
-        self.bundle
-            .ancestors()
-            .find(|p| p.file_name().is_some_and(|n| n == "Caskroom"))?
-            .parent()
+        self.caskroom_dir()?.parent()?.parent()
+    }
+    /// The cask that installed this bundle, if one did. The tap has two (a release is
+    /// installed by both: .github/workflows/ci/make-tap-files.sh), and no name is built in: the
+    /// cask is the directory the bundle is in.
+    pub fn cask(&self) -> Option<&str> {
+        self.caskroom_dir()?.file_name()?.to_str()
+    }
+    /// The formula with the Fedora CoreOS image that the cask depends on: each cask has its own,
+    /// named after it. A formula's name cannot have the `@` of `virtgpu-container@dev`.
+    pub fn fcos_formula(&self) -> Option<String> {
+        Some(format!("{}-fcos", self.cask()?.replace('@', "-")))
+    }
+    /// The command that upgrades this installation, if Homebrew made it.
+    pub fn brew_upgrade(&self) -> Option<String> {
+        Some(format!("brew upgrade {}", self.cask()?))
     }
     /// The pinned Fedora CoreOS image that `up` expands into the VM disk. Under Homebrew it is
-    /// the file of the virtgpu-container-fcos formula, whose version is the FCOS release.
-    /// Outside Homebrew it is a file next to the app (nothing can be added inside the app).
+    /// the file of the cask's FCOS formula, whose version is the FCOS release. Outside Homebrew
+    /// it is a file next to the app (nothing can be added inside the app).
     pub fn fcos_image(&self) -> PathBuf {
         let name = format!("fcos-{}.raw.gz", pins::FCOS_RELEASE);
-        match self.brew_prefix() {
-            Some(prefix) => prefix
-                .join("Cellar/virtgpu-container-fcos")
+        match self.brew_prefix().zip(self.fcos_formula()) {
+            Some((prefix, formula)) => prefix
+                .join("Cellar")
+                .join(&formula)
                 .join(pins::FCOS_RELEASE)
-                .join("share/virtgpu-container-fcos")
+                .join("share")
+                .join(&formula)
                 .join(name),
             None => self
                 .bundle
@@ -317,8 +339,31 @@ mod tests {
                 .join("share/virtgpu-container-fcos")
                 .join(&name)
         );
+        assert_eq!(brew.cask(), Some("virtgpu-container"));
+        assert_eq!(
+            brew.brew_upgrade().as_deref(),
+            Some("brew upgrade virtgpu-container")
+        );
+        let dev = kit(
+            "/opt/homebrew/Caskroom/virtgpu-container@dev/0.0.9-dev.1/VirtgpuContainer.app/Contents",
+        );
+        assert_eq!(dev.brew_prefix(), Some(Path::new("/opt/homebrew")));
+        assert_eq!(dev.cask(), Some("virtgpu-container@dev"));
+        assert_eq!(
+            dev.brew_upgrade().as_deref(),
+            Some("brew upgrade virtgpu-container@dev")
+        );
+        assert_eq!(
+            dev.fcos_image(),
+            Path::new("/opt/homebrew/Cellar/virtgpu-container-dev-fcos")
+                .join(pins::FCOS_RELEASE)
+                .join("share/virtgpu-container-dev-fcos")
+                .join(&name)
+        );
         let plain = kit("/Users/me/kit/VirtgpuContainer.app/Contents");
         assert_eq!(plain.brew_prefix(), None);
+        assert_eq!(plain.cask(), None);
+        assert_eq!(plain.brew_upgrade(), None);
         assert_eq!(plain.fcos_image(), Path::new("/Users/me/kit").join(&name));
     }
 

@@ -65,8 +65,10 @@ pub fn sync(kit: &Kit) -> Outcome {
     match version::compare_fcos(&have, want) {
         Some(Ordering::Equal) => Outcome::Current,
         Some(Ordering::Greater) => {
+            let upgrade = kit.brew_upgrade().map(|c| format!(" ({c})"));
             warn(format!(
-                "the VM's OS (Fedora CoreOS {have}) is newer than this release's ({want}); kept as is (brew upgrade virtgpu-container)"
+                "the VM's OS (Fedora CoreOS {have}) is newer than this release's ({want}); kept as is{}",
+                upgrade.unwrap_or_default()
             ));
             Outcome::Kept
         }

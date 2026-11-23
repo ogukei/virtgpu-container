@@ -95,8 +95,8 @@ pub fn status(kit: &Kit) {
         pins::LLAMA_CPP_IMAGE_TAG
     );
     println!("version: {}", pins::VERSION);
-    if let Some(tag) = notice::newer_release(kit) {
-        println!("update : {}", notice::message(&tag));
+    if let Some(message) = notice::message(kit) {
+        println!("update : {message}");
     }
     println!(
         "sandbox: kit.sb per process (profiles in {})",

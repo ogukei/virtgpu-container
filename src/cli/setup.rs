@@ -168,10 +168,14 @@ fn sha256_file(path: &Path) -> Result<String> {
 pub fn prepare_disk(kit: &Kit) -> Result<()> {
     let gz = kit.fcos_image();
     if !gz.is_file() {
+        let formula = kit
+            .fcos_formula()
+            .map(|f| format!(" (the Homebrew formula {f} installs it)"));
         bail!(
-            "Fedora CoreOS {} is missing: {} (the Homebrew formula virtgpu-container-fcos installs it)",
+            "Fedora CoreOS {} is missing: {}{}",
             pins::FCOS_RELEASE,
-            gz.display()
+            gz.display(),
+            formula.unwrap_or_default()
         );
     }
     if sha256_file(&gz)? != pins::FCOS_RAW_GZ_SHA256 {

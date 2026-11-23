@@ -1,6 +1,8 @@
 //! "A newer virtgpu-container is available": the CLI has no network (cli.sb), so it reads the
 //! cask in the local Homebrew tap, which brew itself keeps up to date whenever the user runs
-//! brew (by default at most once a day). Nothing is shown for builds outside Homebrew.
+//! brew (by default at most once a day). It reads the cask it was installed by: the one that
+//! follows development builds is ahead of the other. Nothing is shown for builds outside
+//! Homebrew.
 
 use std::cmp::Ordering;
 use std::fs;
@@ -9,7 +11,7 @@ use std::path::{Path, PathBuf};
 use crate::kit::paths::Kit;
 use crate::kit::{pins, version};
 
-fn tap_casks(prefix: &Path) -> Vec<PathBuf> {
+fn tap_casks(prefix: &Path, cask: &str) -> Vec<PathBuf> {
     let Ok(owners) = fs::read_dir(prefix.join("Library/Taps")) else {
         return Vec::new();
     };
@@ -17,7 +19,8 @@ fn tap_casks(prefix: &Path) -> Vec<PathBuf> {
         .flatten()
         .map(|o| {
             o.path()
-                .join("homebrew-virtgpu-container/Casks/virtgpu-container.rb")
+                .join("homebrew-virtgpu-container/Casks")
+                .join(format!("{cask}.rb"))
         })
         .filter(|p| p.is_file())
         .collect()
@@ -34,9 +37,8 @@ fn cask_tag(text: &str) -> Option<String> {
 }
 
 /// The newest release the local tap knows of, if it is newer than this one.
-pub fn newer_release(kit: &Kit) -> Option<String> {
-    let prefix = kit.brew_prefix()?;
-    tap_casks(prefix)
+fn newer_release(kit: &Kit) -> Option<String> {
+    tap_casks(kit.brew_prefix()?, kit.cask()?)
         .iter()
         .filter_map(|p| fs::read_to_string(p).ok())
         .filter_map(|t| cask_tag(&t))
@@ -44,11 +46,14 @@ pub fn newer_release(kit: &Kit) -> Option<String> {
         .max_by(|a, b| version::compare_release(a, b).unwrap_or(Ordering::Equal))
 }
 
-pub fn message(tag: &str) -> String {
-    format!(
-        "virtgpu-container {tag} is available (this is {}): brew upgrade virtgpu-container",
-        pins::VERSION
-    )
+/// What to say when the local tap knows of a newer release.
+pub fn message(kit: &Kit) -> Option<String> {
+    Some(format!(
+        "virtgpu-container {} is available (this is {}): {}",
+        newer_release(kit)?,
+        pins::VERSION,
+        kit.brew_upgrade()?
+    ))
 }
 
 #[cfg(test)]

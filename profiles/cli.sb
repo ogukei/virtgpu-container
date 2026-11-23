@@ -64,9 +64,10 @@
   (subpath "/private/var/db/timezone") (subpath "/private/var/db/dyld") (subpath "/private/var/db/mds")
   (subpath "/private/var/select") (subpath "/private/preboot") (subpath "/System/Volumes/Preboot") (subpath "/System/Cryptexes")
   (subpath "/dev"))
-;; the "a newer release is available" notice lists the taps and reads this cask's version line
+;; the "a newer release is available" notice lists the taps and reads the version line of the
+;; cask this was installed by: virtgpu-container, or virtgpu-container@dev
 (allow file-read* (literal "/opt/homebrew/Library/Taps")
-  (regex #"^/opt/homebrew/Library/Taps/[^/]+/homebrew-virtgpu-container/Casks/virtgpu-container\.rb$"))
+  (regex #"^/opt/homebrew/Library/Taps/[^/]+/homebrew-virtgpu-container/Casks/virtgpu-container(@dev)?\.rb$"))
 (allow file-map-executable
   (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/Library/Apple")
   (subpath "/private/var/db/dyld") (subpath "/System/Cryptexes")
