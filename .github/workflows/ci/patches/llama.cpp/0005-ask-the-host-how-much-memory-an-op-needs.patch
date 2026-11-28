@@ -1,0 +1,301 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: virtgpu-container <noreply@github.com>
+Date: Mon, 30 Nov 2026 09:00:00 +0900
+Subject: [PATCH] Ask the host how much memory an op needs
+
+ggml plans the memory of a graph before its tensors have buffers, and
+it plans with the size that the buffer type's get_alloc_size returns.
+The GGML-VirtGPU frontend asked the host only for a tensor that already
+had a buffer, and answered ggml_nbytes for the rest, so the plan held
+the size of each result and nothing more.
+
+Metal keeps working data behind the result of some ops and says so in
+its get_alloc_size: TOP_K, CUMSUM, ARGSORT, ARGMAX, MUL_MAT_ID and
+FLASH_ATTN_EXT. With the frontend's answer that space was never
+reserved, and Metal wrote it over whatever came next in the buffer.
+Qwen3-TTS samples its audio codes inside the graph, with TOP_K and
+CUMSUM, and its codes came out as garbage (a float where an integer
+belongs) unless that part ran on the CPU.
+
+Ask the host for every tensor. A backend's get_alloc_size reads what
+its supports_op reads: the type, shape, strides, op and op params of
+the tensor and of its sources. So the question is sent the same way,
+with every pointer cleared, and the answers are kept: the planner asks
+about every node of every graph, several times. What the two questions
+share (the test for a gap in the sources, the key of an answer, the
+encoding) moves into one place.
+
+One answer of Metal does look at pointers: for flash attention it
+compares the view sources of K and V to see whether V is a view of K.
+With the pointers cleared it takes them for two tensors and reserves
+the working copy of V on its own, which is the larger size for any K/V
+of more than a few dozen rows.
+
+Both caches of answers now have a limit. Shapes follow the length of a
+prompt, so a long-running server keeps meeting new keys; past 16384
+entries a cache starts again from empty.
+
+An op whose sources have a gap cannot be described to the host and
+keeps the answer ggml_nbytes. supports_op refuses such an op, so the
+host never computes it.
+
+Only the frontend changes. The host side already answers this request.
+---
+ ggml/src/ggml-virtgpu/ggml-backend-buffer-type.cpp | 43 ++++++++++++++++++++--
+ ggml/src/ggml-virtgpu/ggml-backend-device.cpp      | 28 ++++----------
+ ggml/src/ggml-virtgpu/ggml-remoting.h              | 40 ++++++++++++++++++++
+ .../ggml-virtgpu/virtgpu-forward-buffer-type.cpp   |  5 ++-
+ ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp   | 31 ++++++++++------
+ ggml/src/ggml-virtgpu/virtgpu-forward-impl.h       |  3 ++
+ 6 files changed, 114 insertions(+), 36 deletions(-)
+
+diff --git a/ggml/src/ggml-virtgpu/ggml-backend-buffer-type.cpp b/ggml/src/ggml-virtgpu/ggml-backend-buffer-type.cpp
+index d105a2f46..3cc7b9400 100644
+--- a/ggml/src/ggml-virtgpu/ggml-backend-buffer-type.cpp
++++ b/ggml/src/ggml-virtgpu/ggml-backend-buffer-type.cpp
+@@ -1,5 +1,8 @@
+ #include "ggml-remoting.h"
+ 
++#include <mutex>
++#include <unordered_map>
++
+ static ggml_backend_buffer_t ggml_backend_remoting_buffer_type_alloc_buffer(ggml_backend_buffer_type_t buft,
+                                                                             size_t                     size) {
+     virtgpu * gpu = BUFT_TO_GPU(buft);
+@@ -54,12 +57,46 @@ static size_t ggml_backend_remoting_buffer_type_get_alloc_size(ggml_backend_buff
+                                                                const ggml_tensor *        tensor) {
+     virtgpu * gpu = BUFT_TO_GPU(buft);
+ 
+-    if (tensor->buffer == NULL || !tensor->buffer->context ||
+-        !buft->device->iface.supports_buft(buft->device, tensor->buffer->buft)) {
++    // MODIFIED by virtgpu-container: from here to the end of the function.
++    // ggml plans a graph's memory before its tensors have buffers, and it plans with this size.
++    // Upstream answered ggml_nbytes for a tensor without a buffer, so what the host's backend
++    // needs beyond the tensor itself was never reserved: Metal keeps working data behind the
++    // result of TOP_K, CUMSUM, ARGSORT, ARGMAX, MUL_MAT_ID and FLASH_ATTN_EXT, and wrote it over
++    // whatever came next in the buffer. Ask the host for every tensor.
++    //
++    // An op whose sources have a gap cannot be described to the host. supports_op refuses such
++    // an op, so the scheduler does not give it to the host.
++    if (ggml_remoting_op_has_src_gap(tensor)) {
+         return ggml_nbytes(tensor);
+     }
+ 
+-    return apir_buffer_type_get_alloc_size(gpu, gpu->cached_buffer_type.host_handle, tensor);
++    // The planner asks about every node of every graph, several times. The host's answer depends
++    // only on what is in the key, so each distinct question costs one round trip.
++    const std::string key = ggml_remoting_op_key(tensor);
++
++    static std::mutex                              cache_mutex;
++    static std::unordered_map<std::string, size_t> cache;
++    {
++        std::lock_guard<std::mutex> lock(cache_mutex);
++        auto                        it = cache.find(key);
++        if (it != cache.end()) {
++            return it->second;
++        }
++    }
++
++    size_t size = apir_buffer_type_get_alloc_size(gpu, gpu->cached_buffer_type.host_handle, tensor);
++    if (size < ggml_nbytes(tensor)) {
++        size = ggml_nbytes(tensor);
++    }
++    {
++        std::lock_guard<std::mutex> lock(cache_mutex);
++        if (cache.size() >= GGML_REMOTING_ANSWER_CACHE_MAX) {
++            cache.clear();
++        }
++        cache[key] = size;
++    }
++
++    return size;
+ }
+ 
+ const ggml_backend_buffer_type_i ggml_backend_remoting_buffer_type_interface = {
+diff --git a/ggml/src/ggml-virtgpu/ggml-backend-device.cpp b/ggml/src/ggml-virtgpu/ggml-backend-device.cpp
+index bd1acb4ec..ed635b6ff 100644
+--- a/ggml/src/ggml-virtgpu/ggml-backend-device.cpp
++++ b/ggml/src/ggml-virtgpu/ggml-backend-device.cpp
+@@ -44,31 +44,14 @@ static bool ggml_backend_remoting_device_supports_op(ggml_backend_dev_t dev, con
+     return true;
+ #else
+     // MODIFIED by virtgpu-container: from here to the #endif.
+-    // An op whose sources have a gap cannot be described to the host (apir_device_supports_op).
+-    // Flash attention over K/V rows is one: it fills src[5] and leaves src[4] empty.
+-    bool src_ended = false;
+-    for (int i = 0; i < GGML_MAX_SRC; i++) {
+-        if (!op->src[i]) {
+-            src_ended = true;
+-        } else if (src_ended) {
+-            return false;
+-        }
++    // An op whose sources have a gap cannot be described to the host (ggml-remoting.h).
++    if (ggml_remoting_op_has_src_gap(op)) {
++        return false;
+     }
+ 
+     // The scheduler asks about every node each time it splits a graph. The host's answer depends
+     // only on what is in the key, so each distinct question costs one round trip.
+-    std::string key;
+-    auto        add = [&key](const void * data, size_t size) { key.append((const char *) data, size); };
+-    add(&op->op, sizeof(op->op));
+-    add(&op->type, sizeof(op->type));
+-    add(op->ne, sizeof(op->ne));
+-    add(op->nb, sizeof(op->nb));
+-    add(op->op_params, sizeof(op->op_params));
+-    for (int i = 0; i < GGML_MAX_SRC && op->src[i]; i++) {
+-        add(&op->src[i]->type, sizeof(op->src[i]->type));
+-        add(op->src[i]->ne, sizeof(op->src[i]->ne));
+-        add(op->src[i]->nb, sizeof(op->src[i]->nb));
+-    }
++    const std::string key = ggml_remoting_op_key(op);
+ 
+     static std::mutex                            cache_mutex;
+     static std::unordered_map<std::string, bool> cache;
+@@ -84,6 +67,9 @@ static bool ggml_backend_remoting_device_supports_op(ggml_backend_dev_t dev, con
+     bool      supported = apir_device_supports_op(gpu, op);
+     {
+         std::lock_guard<std::mutex> lock(cache_mutex);
++        if (cache.size() >= GGML_REMOTING_ANSWER_CACHE_MAX) {
++            cache.clear();
++        }
+         cache[key] = supported;
+     }
+ 
+diff --git a/ggml/src/ggml-virtgpu/ggml-remoting.h b/ggml/src/ggml-virtgpu/ggml-remoting.h
+index a76ace6a2..49e8bedab 100644
+--- a/ggml/src/ggml-virtgpu/ggml-remoting.h
++++ b/ggml/src/ggml-virtgpu/ggml-remoting.h
+@@ -18,6 +18,46 @@
+ #define USE_ALWAYS_TRUE_SUPPORTS_OP 0
+ #define USE_METAL_GUEST_SUPPORTS_OP 0
+ 
++// MODIFIED by virtgpu-container: from here to DEV_TO_GPU.
++// An op is sent to the host as its own struct, followed by one struct per source for as long as
++// the source slots are not empty (apir_encode_op_shape in virtgpu-forward-device.cpp). An op
++// whose sources have a gap cannot be described this way. Flash attention over K/V rows is one: it fills src[5] and leaves
++// src[4] empty.
++static inline bool ggml_remoting_op_has_src_gap(const ggml_tensor * op) {
++    bool src_ended = false;
++    for (int i = 0; i < GGML_MAX_SRC; i++) {
++        if (!op->src[i]) {
++            src_ended = true;
++        } else if (src_ended) {
++            return true;
++        }
++    }
++    return false;
++}
++
++// What the host's answers about an op depend on (supports_op, get_alloc_size): the op, its type,
++// shape, strides and params, and the type, shape and strides of its sources.
++static inline std::string ggml_remoting_op_key(const ggml_tensor * op) {
++    std::string key;
++    auto        add = [&key](const void * data, size_t size) { key.append((const char *) data, size); };
++    add(&op->op, sizeof(op->op));
++    add(&op->type, sizeof(op->type));
++    add(op->ne, sizeof(op->ne));
++    add(op->nb, sizeof(op->nb));
++    add(op->op_params, sizeof(op->op_params));
++    for (int i = 0; i < GGML_MAX_SRC && op->src[i]; i++) {
++        add(&op->src[i]->type, sizeof(op->src[i]->type));
++        add(op->src[i]->ne, sizeof(op->src[i]->ne));
++        add(op->src[i]->nb, sizeof(op->src[i]->nb));
++    }
++    return key;
++}
++
++// The answers are kept by that key. Shapes follow the length of a prompt, so a server that runs
++// for long meets new keys for as long as it meets new lengths. Past this many, a cache starts
++// again from empty: a question is then asked once more, nothing else changes.
++#define GGML_REMOTING_ANSWER_CACHE_MAX 16384
++
+ #define DEV_TO_GPU(name) ((ggml_backend_remoting_device_context *) (name)->context)->gpu
+ 
+ #define BUFFER_TO_GGML_CONTEXT(name) ((ggml_backend_remoting_buffer_context *) (name)->context)
+diff --git a/ggml/src/ggml-virtgpu/virtgpu-forward-buffer-type.cpp b/ggml/src/ggml-virtgpu/virtgpu-forward-buffer-type.cpp
+index 38f8ec945..d8ac36e25 100644
+--- a/ggml/src/ggml-virtgpu/virtgpu-forward-buffer-type.cpp
++++ b/ggml/src/ggml-virtgpu/virtgpu-forward-buffer-type.cpp
+@@ -97,7 +97,10 @@ size_t apir_buffer_type_get_alloc_size(virtgpu *                      gpu,
+ 
+     apir_encode_apir_buffer_type_host_handle(encoder, host_handle);
+ 
+-    apir_encode_ggml_tensor_inline(encoder, op);
++    // MODIFIED by virtgpu-container: what the host's get_alloc_size reads of a tensor is its op,
++    // type and shape and those of its sources, as with supports_op. Sent this way, a tensor
++    // that has no buffer yet can be asked about, which is when the question matters.
++    apir_encode_op_shape(encoder, op);
+ 
+     REMOTE_CALL(gpu, encoder, decoder, ret);
+ 
+diff --git a/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp b/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp
+index 1e9e94da6..016201add 100644
+--- a/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp
++++ b/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp
+@@ -104,10 +104,15 @@ void apir_device_get_memory(virtgpu * gpu, size_t * free, size_t * total) {
+     return;
+ }
+ 
+-// MODIFIED by virtgpu-container: what a backend's supports_op reads of a tensor is its type, shape,
+-// strides, op and op params. Pointers mean nothing on the host, and when the scheduler asks (graph
+-// reserve) a tensor's buffer has no host handle yet, which made apir_encode_ggml_tensor_inline
+-// abort. Send the tensor with its pointers cleared.
++// MODIFIED by virtgpu-container: what a backend's supports_op and get_alloc_size read of a tensor
++// is its type, shape, strides, op and op params. Pointers mean nothing on the host, and when the
++// scheduler and the planner ask (graph reserve) a tensor's buffer has no host handle yet, which
++// made apir_encode_ggml_tensor_inline abort. Send the tensor with its pointers cleared.
++//
++// One answer of Metal does look at pointers: for flash attention it compares the view sources of
++// K and V, to see whether V is a view of K. With the pointers cleared it takes them for two
++// tensors and reserves the working copy of V on its own, which is the larger size for any K/V
++// of more than a few dozen rows.
+ static ggml_tensor apir_tensor_shape_only(const ggml_tensor * tensor, bool keep_src) {
+     ggml_tensor shape = *tensor;
+ 
+@@ -127,13 +132,7 @@ static ggml_tensor apir_tensor_shape_only(const ggml_tensor * tensor, bool keep_
+ // The host reads the op, then one tensor per source for as long as the op's source slots are not
+ // empty (apir_decode_ggml_tensor_inplace). It stops at the first empty slot, so the caller must
+ // not ask about an op whose sources have a gap.
+-bool apir_device_supports_op(virtgpu * gpu, const ggml_tensor * op) {
+-    apir_encoder *        encoder;
+-    apir_decoder *        decoder;
+-    ApirForwardReturnCode ret;
+-
+-    REMOTE_CALL_PREPARE(gpu, encoder, APIR_COMMAND_TYPE_DEVICE_SUPPORTS_OP);
+-
++void apir_encode_op_shape(apir_encoder * encoder, const ggml_tensor * op) {
+     const size_t tensor_size = sizeof(ggml_tensor);
+ 
+     ggml_tensor op_shape = apir_tensor_shape_only(op, true);
+@@ -143,6 +142,16 @@ bool apir_device_supports_op(virtgpu * gpu, const ggml_tensor * op) {
+         ggml_tensor src_shape = apir_tensor_shape_only(op->src[i], false);
+         apir_encoder_write(encoder, tensor_size, &src_shape, tensor_size);
+     }
++}
++
++bool apir_device_supports_op(virtgpu * gpu, const ggml_tensor * op) {
++    apir_encoder *        encoder;
++    apir_decoder *        decoder;
++    ApirForwardReturnCode ret;
++
++    REMOTE_CALL_PREPARE(gpu, encoder, APIR_COMMAND_TYPE_DEVICE_SUPPORTS_OP);
++
++    apir_encode_op_shape(encoder, op);
+ 
+     REMOTE_CALL(gpu, encoder, decoder, ret);
+ 
+diff --git a/ggml/src/ggml-virtgpu/virtgpu-forward-impl.h b/ggml/src/ggml-virtgpu/virtgpu-forward-impl.h
+index 4d0b6e05c..75525fe27 100644
+--- a/ggml/src/ggml-virtgpu/virtgpu-forward-impl.h
++++ b/ggml/src/ggml-virtgpu/virtgpu-forward-impl.h
+@@ -6,6 +6,9 @@
+ #include "backend/shared/apir_backend.h"
+ #include "backend/shared/apir_cs_ggml.h"
+ #include "ggml-backend-impl.h"
++
++// MODIFIED by virtgpu-container: virtgpu-forward-device.cpp
++void apir_encode_op_shape(apir_encoder * encoder, const ggml_tensor * op);
+ // clang-format on
+ 
+ #define REMOTE_CALL_PREPARE(gpu_dev_name, encoder_name, apir_command_type__)                                           \
