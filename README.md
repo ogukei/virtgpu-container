@@ -5,7 +5,7 @@ GPU in containers on macOS: llama.cpp (GGML) at near-native speed.
 Containers on a Mac normally cannot use the GPU, so llama.cpp in a container runs on the CPU.
 virtgpu-container gives it the GPU.
 
-- Fast: llama.cpp generates at 0.97x its native speed.
+- Fast: llama.cpp generates text at 0.97x its native speed (Llama 3.2 3B on an M4 Pro).
 - Isolated: containers run in a small VM, inside a macOS sandbox (Seatbelt), and see only the
   directories you allow.
 - Familiar: use the `docker` or `podman` CLI you already have, with the llama.cpp project's
@@ -27,11 +27,12 @@ brew install ogukei/virtgpu-container/virtgpu-container
 virtgpu-container up
 ```
 
-The first `up` takes a few minutes: it creates the VM's disk and boots it.
+`brew trust` lets Homebrew load what this tap holds: virtgpu-container and the OS image of its
+VM. The first `up` takes a few minutes: it creates the VM's disk and boots it.
 
 Point `docker` at the VM and list the GPU from inside a container. The image is the llama.cpp
-project's own; `virtgpu-container image-tag` prints the tag of the release that this version
-pairs with:
+project's own; `virtgpu-container image-tag` prints the tag of the llama.cpp release that this
+version was built for:
 
 ```sh
 export DOCKER_HOST="$(virtgpu-container socket)"
@@ -41,7 +42,8 @@ docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" --li
 The first run pulls the image (about 290 MB). It prints `Available devices:` followed by the
 Mac's GPU, for example `[virtgpu] MTL0: Apple M4 Pro (53084 MiB, 53083 MiB free)`.
 
-`DOCKER_HOST` applies to this shell only; for podman or a docker context see
+`DOCKER_HOST` applies to this shell only. The VM is a second engine: Docker Desktop, if you have
+it, keeps working beside it. For podman or a docker context see
 [Connecting your CLI](docs/usage.md#connecting-your-cli).
 
 Details: [docs/usage.md](docs/usage.md).
@@ -63,7 +65,8 @@ docker compose logs -f
 ```
 
 The first start pulls the image and downloads the model (2.5 GB). When the log says "listening on
-http://0.0.0.0:8080", open http://127.0.0.1:8080.
+http://0.0.0.0:8080", open http://127.0.0.1:8080. The API is at `http://127.0.0.1:8080/v1` and
+asks for no key.
 
 Stop the server with:
 
@@ -74,7 +77,8 @@ docker compose down
 The model stays in a volume.
 
 More, including a program that calls the API from a container of its own, larger models and
-llama.cpp from Python: [examples/](examples/README.md).
+llama.cpp from Python: [examples/](examples/README.md). To use model files that are already on
+the Mac, see [Models](docs/usage.md#models).
 
 ## Stopping
 
@@ -83,11 +87,13 @@ virtgpu-container down
 ```
 
 The VM's disk stays, with its images, volumes and downloaded models, and the next `up` uses it
+again. The VM does not start by itself: after the Mac restarts, run `virtgpu-container up`
 again. To remove everything, see [Uninstall](docs/usage.md#uninstall).
 
 ## Limitations
 
-- Only llama.cpp uses the GPU. Ollama, PyTorch and other programs that want one run on the CPU.
+- Only llama.cpp uses the GPU. Ollama, PyTorch and other programs that want one run on the CPU;
+  they can call llama.cpp's server through its OpenAI-compatible API.
 - Use the llama.cpp project's image at the tag `virtgpu-container image-tag` prints. Other
   versions are not supported.
 - Nothing fails without the GPU: llama.cpp falls back to the CPU. `--list-devices` shows whether
@@ -116,7 +122,7 @@ Details: [docs/usage.md](docs/usage.md#limitations).
 - Releases: signed with a Developer ID certificate and notarized by Apple.
 
 Code in a container is two layers away from the rest of the Mac: the VM, then the macOS
-sandbox. This lowers the risk but does not remove it, so prefer models and images you trust.
+sandbox. A bad model or image can still do harm, but it can reach much less of the Mac.
 
 Details: [sharing directories](docs/usage.md#sharing-directories),
 [ports and network](docs/usage.md#ports-and-network), [sandboxing](docs/usage.md#sandboxing).
@@ -126,8 +132,8 @@ Details: [sharing directories](docs/usage.md#sharing-directories),
 - [docs/usage.md](docs/usage.md): requirements, connecting `docker` and `podman`, running
   llama.cpp, the limitations in detail, sharing models, ports, VM size, updates, uninstalling,
   the state directory, the sandbox.
-- [docs/memory.md](docs/memory.md): how much memory a model needs, the 64 GiB limit, what
-  Activity Monitor shows.
+- [docs/memory.md](docs/memory.md): how much memory a model needs, models larger than 64 GiB,
+  what Activity Monitor shows.
 - [examples/](examples/README.md): ready-made compose files.
 
 ## Acknowledgements
