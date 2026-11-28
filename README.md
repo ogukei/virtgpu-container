@@ -106,22 +106,20 @@ Details: [docs/usage.md](docs/usage.md#limitations).
 
 ## Security
 
-- Only what you share is visible: containers see the Mac's files only in the directories you
-  add with `share add`, read-only unless you ask for writing.
-- Sandboxed by macOS (Seatbelt): the CLI and every process it starts run under deny-default
-  profiles. They write only in the state directory and the directories you share as writable,
-  and only the network proxy uses the network.
-- The Mac's own addresses are blocked: containers reach the Internet and your LAN, but not
-  services on the Mac.
-- Published ports stay on the Mac: they listen on `127.0.0.1`, unless you open a port to
-  other machines.
-- Signed and notarized: releases carry a Developer ID signature and Apple's notarization.
+- Files: containers see only the directories you allow, read-only by default.
+- Network: containers reach the Internet and your LAN but not the Mac itself, and published
+  ports stay on `127.0.0.1` unless you open them.
+- GPU: only llama.cpp's operations reach the Mac, and the Mac checks each request before
+  running it.
+- macOS sandbox (Seatbelt): each process on the Mac side (the CLI, the VM, the network proxy)
+  runs in its own deny-by-default sandbox and gets only what its job needs.
+- Releases: signed with a Developer ID certificate and notarized by Apple.
 
-These limit what a mistake or a misbehaving container can do to the Mac. They are not a boundary
-for workloads you do not trust: GPU forwarding lets the VM call into a library on the Mac. Run
-only models and images you trust.
+Code in a container is two layers away from the rest of the Mac: the VM, then the macOS
+sandbox. This lowers the risk but does not remove it, so prefer models and images you trust.
 
-Details: [docs/usage.md](docs/usage.md#sandboxing).
+Details: [sharing directories](docs/usage.md#sharing-directories),
+[ports and network](docs/usage.md#ports-and-network), [sandboxing](docs/usage.md#sandboxing).
 
 ## Documentation
 

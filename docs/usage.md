@@ -497,10 +497,17 @@ it starts. The CLI never trusts what those processes could have written: its con
 files and generated profiles live in `machine/`, which they cannot write. There is no switch to
 run anything unsandboxed.
 
-The sandbox limits what a mistake or a misbehaving container can do to the Mac. It does not make
-virtgpu-container a place for workloads you do not trust: GPU forwarding lets the guest call into
-a library that runs in the VM's host process, and containers in the VM are not isolated from each
-other on the GPU. Run only models and images you trust.
+On the GPU path, requests from the VM are carried out by libraries in the VM's host process:
+virglrenderer and the Mac side of llama.cpp's GGML-VirtGPU backend. virtgpu-container builds
+both with patches (`.github/workflows/ci/patches/`) that check what a request names before it is
+used: buffer and buffer type handles, the ranges that are read and written, the size of the
+shared memory, and the types, operations and tensor ids of a graph, which is decoded from a copy
+that the VM cannot change. What the operations of a graph do with its shapes is not checked.
+
+The sandbox and these checks limit what a mistake or a misbehaving container can do to the Mac.
+They do not make virtgpu-container a place for workloads you do not trust: on the GPU path the
+guest still has a library in the VM's host process work for it, and containers in the VM are
+not isolated from each other on the GPU. Run only models and images you trust.
 
 `profiles/tests.sh` is the acceptance test: commands that must be denied, and a few that must
 work. After `virtgpu-container up`, `profiles/tests.sh --profiles <bundle> <state>` (from a
