@@ -1,0 +1,380 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: virtgpu-container <noreply@github.com>
+Date: Sun, 29 Nov 2026 18:00:00 +0900
+Subject: [PATCH] Check what the guest sends before the host uses it
+
+The host side of GGML-VirtGPU runs inside the VMM and takes its requests
+from the guest. It used several things from a request as they came:
+
+- A buffer type handle is a host pointer that the guest sends back, and
+  the host called through it. Buffer handles were already checked
+  against the buffers the host made; buffer type handles were not. Take
+  only the one that the device gave out.
+- A tensor whose buffer handle is unknown lost its buffer and kept its
+  data field, which is an offset when there is a buffer and was then
+  used as an address. Such a tensor now has no data, and reading,
+  writing and copying take only tensors that lie in the buffer the
+  request names, for a range that lies inside the tensor.
+- A tensor that arrives as the guest's own struct (supports_op,
+  get_alloc_size) keeps guest addresses in its pointers, and its type
+  and op index tables on the host. Clear the pointers, read the sources
+  up to the first empty slot and empty the slots after it, and take
+  only a type and an op that exist.
+- A graph may name tensor ids that were not sent, or types and ops that
+  do not exist. Such a graph is refused as a whole.
+- A buffer over guest memory took its size from the guest, and the host
+  cannot check it. The frontend does not use such buffers; refuse them.
+
+A request that fails a check returns an error to the guest.
+
+Not covered: the size of the shared memory a request reads from or
+writes to is still the guest's word (the callback into virglrenderer
+gives a pointer and no size), and a graph's shapes and strides are not
+checked against what its ops need.
+---
+ .../ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp | 31 ++++++++++++-
+ .../backend/backend-dispatched-buffer-type.cpp     | 39 ++++++++++++++---
+ .../backend/backend-dispatched-buffer.cpp          | 29 ++++++++++--
+ .../backend/backend-dispatched-device.cpp          | 36 +++++----------
+ .../src/ggml-virtgpu/backend/shared/apir_cs_ggml.h | 51 +++++++++++++++++++++-
+ 5 files changed, 149 insertions(+), 37 deletions(-)
+
+diff --git a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
+index 60a8a93bf..463173438 100644
+--- a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
++++ b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
+@@ -28,6 +28,12 @@ std::unordered_set<ggml_backend_buffer_t> apir_get_track_backend_buffers() {
+ }
+ 
+ ggml_tensor * apir_deserialize_tensor(ggml_context * ctx, const apir_rpc_tensor * tensor) {
++    // MODIFIED by virtgpu-container: the type and the op index tables on the host
++    if (tensor->type >= GGML_TYPE_COUNT || tensor->op >= GGML_OP_COUNT) {
++        GGML_LOG_WARN("ggml-virtgpu-backend: %s: Invalid type or op from guest\n", __func__);
++        return nullptr;
++    }
++
+     ggml_tensor * result =
+         ggml_new_tensor_4d(ctx, (ggml_type) tensor->type, tensor->ne[0], tensor->ne[1], tensor->ne[2], tensor->ne[3]);
+     for (uint32_t i = 0; i < GGML_MAX_DIMS; i++) {
+@@ -51,6 +57,9 @@ ggml_tensor * apir_deserialize_tensor(ggml_context * ctx, const apir_rpc_tensor
+ 
+         GGML_ASSERT(tensor_data + tensor_size >= tensor_data);  // check for overflow
+         GGML_ASSERT(tensor_data >= buffer_start && tensor_data + tensor_size <= buffer_start + buffer_size);
++    } else {
++        // MODIFIED by virtgpu-container: without a buffer the guest's offset would be a host address
++        tensor_data = 0;
+     }
+ 
+     result->op = (ggml_op) tensor->op;
+@@ -73,7 +82,7 @@ ggml_tensor * apir_create_node(uint64_t
+     if (tensor_map.find(id) != tensor_map.end()) {
+         return tensor_map[id];
+     }
+-    const apir_rpc_tensor * tensor = tensor_ptrs.at(id);
++    const apir_rpc_tensor * tensor = tensor_ptrs.at(id);  // ids are checked in apir_deserialize_graph
+     ggml_tensor *           result = apir_deserialize_tensor(ctx, tensor);
+     if (result == nullptr) {
+         return nullptr;
+@@ -104,6 +113,26 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
+     for (uint32_t i = 0; i < n_tensors; i++) {
+         tensor_ptrs[tensors[i].id] = &tensors[i];
+     }
++
++    // MODIFIED by virtgpu-container: every id must name a tensor that was sent, and every tensor
++    // must be one that apir_deserialize_tensor takes. Otherwise there is no graph.
++    auto known = [&tensor_ptrs](uint64_t id) { return id == 0 || tensor_ptrs.find(id) != tensor_ptrs.end(); };
++    bool valid = true;
++    for (uint32_t i = 0; i < n_tensors && valid; i++) {
++        valid = tensors[i].type < GGML_TYPE_COUNT && tensors[i].op < GGML_OP_COUNT && known(tensors[i].view_src);
++        for (int j = 0; j < GGML_MAX_SRC && valid; j++) {
++            valid = known(tensors[i].src[j]);
++        }
++    }
++    for (uint32_t i = 0; i < n_nodes && valid; i++) {
++        valid = nodes[i] != 0 && known(nodes[i]);
++    }
++    if (!valid) {
++        GGML_LOG_WARN("ggml-virtgpu-backend: %s: Invalid graph from guest\n", __func__);
++        ggml_free(ctx);
++        return nullptr;
++    }
++
+     std::unordered_map<uint64_t, ggml_tensor *> tensor_map;
+     for (uint32_t i = 0; i < n_nodes; i++) {
+         int64_t id;
+diff --git a/ggml/src/ggml-virtgpu/backend/backend-dispatched-buffer-type.cpp b/ggml/src/ggml-virtgpu/backend/backend-dispatched-buffer-type.cpp
+index c66dbaa9e..d35db5b8e 100644
+--- a/ggml/src/ggml-virtgpu/backend/backend-dispatched-buffer-type.cpp
++++ b/ggml/src/ggml-virtgpu/backend/backend-dispatched-buffer-type.cpp
+@@ -6,10 +6,27 @@
+ 
+ #include <cstdint>
+ 
++// MODIFIED by virtgpu-container: a buffer type handle is a host pointer that the guest sends back,
++// and the functions below call through it. Take only the one that this device gave out.
++static ggml_backend_buffer_type_t decode_buffer_type(apir_decoder * dec) {
++    ggml_backend_buffer_type_t buft = apir_decode_ggml_buffer_type(dec);
++
++    if (apir_decoder_get_fatal(dec) || buft != dev->iface.get_buffer_type(dev)) {
++        GGML_LOG_WARN(GGML_VIRTGPU_BCK "%s: Invalid buffer type handle from guest\n", __func__);
++        apir_decoder_set_fatal(dec);
++        return NULL;
++    }
++
++    return buft;
++}
++
+ uint32_t backend_buffer_type_get_name(apir_encoder * enc, apir_decoder * dec, virgl_apir_context * ctx) {
+     GGML_UNUSED(ctx);
+     ggml_backend_buffer_type_t buft;
+-    buft = apir_decode_ggml_buffer_type(dec);
++    buft = decode_buffer_type(dec);
++    if (!buft) {
++        return 1;
++    }
+ 
+     const char * string = buft->iface.get_name(buft);
+ 
+@@ -23,7 +40,10 @@ uint32_t backend_buffer_type_get_name(apir_encoder * enc, apir_decoder * dec, vi
+ uint32_t backend_buffer_type_get_alignment(apir_encoder * enc, apir_decoder * dec, virgl_apir_context * ctx) {
+     GGML_UNUSED(ctx);
+     ggml_backend_buffer_type_t buft;
+-    buft = apir_decode_ggml_buffer_type(dec);
++    buft = decode_buffer_type(dec);
++    if (!buft) {
++        return 1;
++    }
+ 
+     size_t value = buft->iface.get_alignment(buft);
+     apir_encode_size_t(enc, &value);
+@@ -34,7 +54,10 @@ uint32_t backend_buffer_type_get_alignment(apir_encoder * enc, apir_decoder * de
+ uint32_t backend_buffer_type_get_max_size(apir_encoder * enc, apir_decoder * dec, virgl_apir_context * ctx) {
+     GGML_UNUSED(ctx);
+     ggml_backend_buffer_type_t buft;
+-    buft = apir_decode_ggml_buffer_type(dec);
++    buft = decode_buffer_type(dec);
++    if (!buft) {
++        return 1;
++    }
+ 
+     size_t value = SIZE_MAX;
+     if (buft->iface.get_max_size) {
+@@ -60,7 +83,10 @@ uint32_t backend_buffer_type_is_host(apir_encoder * enc, apir_decoder * dec, vir
+ uint32_t backend_buffer_type_alloc_buffer(apir_encoder * enc, apir_decoder * dec, virgl_apir_context * ctx) {
+     GGML_UNUSED(ctx);
+     ggml_backend_buffer_type_t buft;
+-    buft = apir_decode_ggml_buffer_type(dec);
++    buft = decode_buffer_type(dec);
++    if (!buft) {
++        return 1;
++    }
+ 
+     size_t size;
+     apir_decode_size_t(dec, &size);
+@@ -81,7 +107,10 @@ uint32_t backend_buffer_type_alloc_buffer(apir_encoder * enc, apir_decoder * dec
+ uint32_t backend_buffer_type_get_alloc_size(apir_encoder * enc, apir_decoder * dec, virgl_apir_context * ctx) {
+     GGML_UNUSED(ctx);
+     ggml_backend_buffer_type_t buft;
+-    buft = apir_decode_ggml_buffer_type(dec);
++    buft = decode_buffer_type(dec);
++    if (!buft) {
++        return 1;
++    }
+ 
+     const ggml_tensor * op = apir_decode_ggml_tensor_inplace(dec);
+ 
+diff --git a/ggml/src/ggml-virtgpu/backend/backend-dispatched-buffer.cpp b/ggml/src/ggml-virtgpu/backend/backend-dispatched-buffer.cpp
+index 3ade8d99b..16f6719eb 100644
+--- a/ggml/src/ggml-virtgpu/backend/backend-dispatched-buffer.cpp
++++ b/ggml/src/ggml-virtgpu/backend/backend-dispatched-buffer.cpp
+@@ -16,6 +16,22 @@ static uint32_t validate_buffer_operation(size_t offset, size_t size, const char
+     return 0;  // Valid
+ }
+ 
++// MODIFIED by virtgpu-container: a tensor that is copied to or from must lie in the buffer that
++// the command names (apir_deserialize_tensor has checked that it lies inside its own buffer), and
++// the range must lie inside the tensor.
++static uint32_t validate_tensor_range(ggml_backend_buffer_t buffer,
++                                      const ggml_tensor *   tensor,
++                                      size_t                offset,
++                                      size_t                size,
++                                      const char *          operation) {
++    if (!tensor || tensor->buffer != buffer || offset + size > ggml_nbytes(tensor)) {
++        GGML_LOG_ERROR(GGML_VIRTGPU_BCK "%s: Invalid tensor or range from guest\n", operation);
++        return 1;
++    }
++
++    return 0;  // Valid
++}
++
+ uint32_t backend_buffer_get_base(apir_encoder * enc, apir_decoder * dec, virgl_apir_context * ctx) {
+     GGML_UNUSED(ctx);
+     ggml_backend_buffer_t buffer;
+@@ -57,7 +73,8 @@ uint32_t backend_buffer_set_tensor(apir_encoder * enc, apir_decoder * dec, virgl
+     size_t size;
+     apir_decode_size_t(dec, &size);
+ 
+-    if (validate_buffer_operation(offset, size, __func__) != 0) {
++    if (validate_buffer_operation(offset, size, __func__) != 0 ||
++        validate_tensor_range(buffer, tensor, offset, size, __func__) != 0) {
+         return 1;
+     }
+ 
+@@ -98,7 +115,8 @@ uint32_t backend_buffer_get_tensor(apir_encoder * enc, apir_decoder * dec, virgl
+     size_t size;
+     apir_decode_size_t(dec, &size);
+ 
+-    if (validate_buffer_operation(offset, size, __func__) != 0) {
++    if (validate_buffer_operation(offset, size, __func__) != 0 ||
++        validate_tensor_range(buffer, tensor, offset, size, __func__) != 0) {
+         return 1;
+     }
+ 
+@@ -129,7 +147,12 @@ uint32_t backend_buffer_cpy_tensor(apir_encoder * enc, apir_decoder * dec, virgl
+     src               = apir_decode_ggml_tensor(dec);
+     ggml_tensor * dst = (ggml_tensor *) (uintptr_t) apir_decode_ggml_tensor(dec);
+ 
+-    bool ret = buffer->iface.cpy_tensor(buffer, src, (ggml_tensor *) dst);
++    // MODIFIED by virtgpu-container: both tensors must be in buffers of this backend, the
++    // destination in the buffer that the command names, and it must hold what the source holds
++    bool ret = false;
++    if (src && dst && src->buffer && dst->buffer == buffer && ggml_nbytes(src) <= ggml_nbytes(dst)) {
++        ret = buffer->iface.cpy_tensor(buffer, src, (ggml_tensor *) dst);
++    }
+ 
+     apir_encode_bool_t(enc, &ret);
+ 
+diff --git a/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp b/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp
+index 87872df1c..167619b6d 100644
+--- a/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp
++++ b/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp
+@@ -81,6 +81,9 @@ uint32_t backend_device_supports_op(apir_encoder * enc, apir_decoder * dec, virg
+     GGML_UNUSED(ctx);
+ 
+     const ggml_tensor * op = apir_decode_ggml_tensor_inplace(dec);
++    if (!op) {
++        return 1;
++    }
+ 
+     bool supports_op = dev->iface.supports_op(dev, op);
+ 
+@@ -117,33 +120,14 @@ uint32_t backend_device_get_props(apir_encoder * enc, apir_decoder * dec, virgl_
+ }
+ 
+ uint32_t backend_device_buffer_from_ptr(apir_encoder * enc, apir_decoder * dec, virgl_apir_context * ctx) {
++    GGML_UNUSED(enc);
+     GGML_UNUSED(ctx);
+-    GGML_UNUSED(dec);
+-
+-    uint32_t shmem_res_id;
+-    apir_decode_virtgpu_shmem_res_id(dec, &shmem_res_id);
+-
+-    void * shmem_ptr = ctx->iface->get_shmem_ptr(ctx->ctx_id, shmem_res_id);
+-    if (!shmem_ptr) {
+-        GGML_LOG_ERROR(GGML_VIRTGPU_BCK "%s: Couldn't get the shmem addr from virgl\n", __func__);
+-        apir_decoder_set_fatal(dec);
+-        return 1;
+-    }
+-
+-    size_t size;
+-    apir_decode_size_t(dec, &size);
+-    size_t max_tensor_size;
+-    apir_decode_size_t(dec, &max_tensor_size);
+-
+-    ggml_backend_buffer_t buffer;
+-    buffer = dev->iface.buffer_from_host_ptr(dev, shmem_ptr, size, max_tensor_size);
+ 
+-    apir_encode_ggml_buffer(enc, buffer);
+-    apir_encode_ggml_buffer_type(enc, buffer->buft);
++    // MODIFIED by virtgpu-container: refused. The buffer would lie over guest memory with a size
++    // that the guest names and that cannot be checked here, and the frontend does not use it
++    // (it reports buffer_from_host_ptr = false).
++    GGML_LOG_ERROR(GGML_VIRTGPU_BCK "%s: not available\n", __func__);
++    apir_decoder_set_fatal(dec);
+ 
+-    if (buffer) {
+-        apir_track_backend_buffer(buffer);
+-    }
+-
+-    return 0;
++    return 1;
+ }
+diff --git a/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h b/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h
+index fabe3e401..06fe16372 100644
+--- a/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h
++++ b/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h
+@@ -207,25 +207,72 @@ static inline void apir_encode_ggml_tensor_inline(apir_encoder * enc, const ggml
+     }
+ }
+ 
++// MODIFIED by virtgpu-container: from here to the end of apir_decode_ggml_tensor_inplace.
++// The tensor arrives as the guest's own struct, so every field is the guest's choice. The type
++// and the op index tables on the host, and the pointers are guest addresses.
++
++static inline bool apir_tensor_enums_in_range(const ggml_tensor * tensor) {
++    return (uint32_t) tensor->type < GGML_TYPE_COUNT && (uint32_t) tensor->op < GGML_OP_COUNT;
++}
++
++// A tensor that came along with the op (a source, or the view source). The host looks at its
++// type, shape and strides. view_src stays as it is: it is compared, never followed.
++static inline bool apir_attached_tensor_ok(ggml_tensor * tensor) {
++    if (!tensor) {
++        return false;
++    }
++
++    tensor->buffer = NULL;
++    tensor->data   = NULL;
++    tensor->extra  = NULL;
++    for (int i = 0; i < GGML_MAX_SRC; i++) {
++        tensor->src[i] = NULL;
++    }
++
++    return apir_tensor_enums_in_range(tensor);
++}
++
+ static inline const ggml_tensor * apir_decode_ggml_tensor_inplace(apir_decoder * dec) {
+     // it safe to remove the `const` qualifier here, we *do* want to
+     // modify the shared memory data to fix the `src` pointers.
+     ggml_tensor * tensor = (ggml_tensor *) (uintptr_t) apir_decoder_use_inplace(dec, sizeof(ggml_tensor));
++    if (!tensor) {
++        return NULL;
++    }
++
++    bool ok = apir_tensor_enums_in_range(tensor);
+ 
+-    // tensor->data is a pointer inside the device buffer. No need to touch it
+     // tensor->buffer is a pointer to a buffer. Decode the buffer handle encoded in sequence.
+     if (tensor->buffer) {
+         tensor->buffer = apir_decode_ggml_buffer(dec);
+     }
++    tensor->data  = NULL;
++    tensor->extra = NULL;
+ 
+     if (tensor->view_src) {
+         ggml_tensor * tensor_view_src = (ggml_tensor *) (uintptr_t) apir_decoder_use_inplace(dec, sizeof(ggml_tensor));
+         tensor->view_src              = tensor_view_src;
++        ok                            = apir_attached_tensor_ok(tensor_view_src) && ok;
+     }
+ 
+-    for (int i = 0; tensor->src[i]; i++) {
++    // one tensor follows for each source up to the first empty slot; the slots after it are not
++    // sent, so what they hold is a guest address
++    bool src_ended = false;
++    for (int i = 0; i < GGML_MAX_SRC; i++) {
++        if (src_ended || !tensor->src[i]) {
++            src_ended      = true;
++            tensor->src[i] = NULL;
++            continue;
++        }
+         ggml_tensor * tensor_src = (ggml_tensor *) (uintptr_t) apir_decoder_use_inplace(dec, sizeof(ggml_tensor));
+         tensor->src[i] = tensor_src;  // overwrite op->src[i] pointer with the actual location of the src tensor
++        ok             = apir_attached_tensor_ok(tensor_src) && ok;
++    }
++
++    if (!ok || apir_decoder_get_fatal(dec)) {
++        GGML_LOG_WARN("ggml-virtgpu-backend: %s: Invalid tensor from guest\n", __func__);
++        apir_decoder_set_fatal(dec);
++        return NULL;
+     }
+ 
+     return tensor;

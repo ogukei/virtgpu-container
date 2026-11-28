@@ -24,16 +24,21 @@ MacOS/, libraries in Frameworks/, everything else in Resources/ (this file and l
 llama.cpp / ggml                                   MIT      licenses/llama.cpp.txt
   Frameworks/libggml-base.dylib, Frameworks/libggml-metal.dylib, Frameworks/libggml-virtgpu-backend.dylib
   https://github.com/ggml-org/llama.cpp  (commit LLAMA_CPP_COMMIT in VERSIONS)
-  Copyright (c) 2023-2026 The ggml authors. Built unmodified; the Metal shader library is
-  embedded in libggml-metal.
+  Copyright (c) 2023-2026 The ggml authors. The Metal shader library is embedded in
+  libggml-metal.
+  MODIFIED: built with the patches in .github/workflows/ci/patches/llama.cpp/ applied. One of
+  them changes these libraries, in ggml/src/ggml-virtgpu/backend/:
+    0002-check-what-the-guest-sends.patch      libggml-virtgpu-backend checks what the guest
+                                               sends before it uses it
+  Each change is marked in the source with a comment starting "MODIFIED by virtgpu-container".
 
 llama.cpp, GGML-VirtGPU frontend for containers    MIT      licenses/llama.cpp.txt
   Resources/libggml-virtgpu.so
   A Linux arm64 library: `virtgpu-container up` copies it into the VM, and the VM gives it to
   every container. Built from the same llama.cpp commit by guest/backend.Containerfile on
   BACKEND_BASE_IMAGE (in VERSIONS).
-  MODIFIED: built with the patch in .github/workflows/ci/patches/llama.cpp/ applied to
-  ggml/src/ggml-virtgpu/:
+  MODIFIED: built with the patches in .github/workflows/ci/patches/llama.cpp/ applied. One of
+  them changes this library, in ggml/src/ggml-virtgpu/:
     0001-ask-the-host-which-ops-it-runs.patch  ask the host which ops its backend runs instead
                                                of taking every op
   Each change is marked in the source with a comment starting "MODIFIED by virtgpu-container".

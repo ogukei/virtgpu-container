@@ -6,7 +6,15 @@ source "$(dirname "$0")/common.sh"
 require_macos
 
 LLAMA_SRC="$SRC/llama.cpp"; LLAMA_BUILD="$BUILD/ggml"
+# the cached checkout carries the previous run's patches: drop them before moving to the commit
+[[ -d "$LLAMA_SRC/.git" ]] && git -C "$LLAMA_SRC" reset --quiet --hard
 checkout_ref "$LLAMA_SRC" "$LLAMA_CPP_REPO" "master" "$LLAMA_CPP_COMMIT"
+# .github/workflows/ci/patches/llama.cpp: changes not upstream; see each patch's message. The
+# guest frontend is built from the same patched source (guest/backend.Containerfile).
+for p in "$ROOT"/.github/workflows/ci/patches/llama.cpp/*.patch; do
+  git -C "$LLAMA_SRC" apply "$p" || die "patch does not apply: $p"
+  log "llama.cpp patch: $(basename "$p")"
+done
 
 # GGML_VIRTGPU=ON + GGML_VIRTGPU_BACKEND=ONLY -> host-side APIR backend only (no guest frontend)
 # GGML_METAL_EMBED_LIBRARY=ON -> metallib embedded (inside krunkit there is no default.metallib nearby)
