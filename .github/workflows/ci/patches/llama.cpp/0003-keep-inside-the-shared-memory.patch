@@ -96,12 +96,12 @@ index 16f6719eb..bf22667fe 100644
  
      return 0;
 diff --git a/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp b/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp
-index 6e80dbb7a..bb0da7796 100644
+index b3502a2a6..d8a164386 100644
 --- a/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp
 +++ b/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp
-@@ -138,6 +138,13 @@ uint32_t backend_device_buffer_from_ptr(apir_encoder * enc, apir_decoder * dec,
-     size_t max_tensor_size;
-     apir_decode_size_t(dec, &max_tensor_size);
+@@ -153,6 +153,13 @@ uint32_t backend_device_buffer_from_ptr(apir_encoder * enc, apir_decoder * dec,
+         return 1;
+     }
  
 +    // MODIFIED by virtgpu-container: the buffer lies over the shared memory, for `size` bytes
 +    if (size > ctx->iface->get_shmem_size(ctx->ctx_id, shmem_res_id) || max_tensor_size > size) {

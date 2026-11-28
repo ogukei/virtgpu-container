@@ -38,6 +38,16 @@ from the guest. It used several things from a request as they came:
   can), so the request itself stays; its size is checked by
   0003-keep-inside-the-shared-memory.
 
+- A buffer over shared memory could have any size. Metal cuts one that
+  is larger than its largest buffer into views, by a step that it works
+  out from max_tensor_size, and puts them into an array of 64 without
+  counting them. A buffer must now fit in one buffer of the backend,
+  counted in whole pages from the start of a page, as Metal counts it.
+  ggml splits what it allocates by the buffer type's maximum size, which
+  the frontend takes from the host, so the frontend does not ask for
+  more. Where a backend's maximum is not a whole number of pages, a
+  buffer that ends in its last, partial page is refused as well.
+
 A request that fails one of these checks returns an error to the
 guest. Not changed: a tensor that lies outside its buffer still stops
 the process, in an assertion that upstream has in
@@ -52,9 +62,9 @@ checked against what its ops need.
  .../backend/backend-dispatched-backend.cpp         |  7 ++-
  .../backend/backend-dispatched-buffer-type.cpp     | 39 ++++++++++++--
  .../backend/backend-dispatched-buffer.cpp          | 29 +++++++++--
- .../backend/backend-dispatched-device.cpp          | 13 +++--
+ .../backend/backend-dispatched-device.cpp          | 28 ++++++++--
  .../src/ggml-virtgpu/backend/shared/apir_cs_ggml.h | 60 ++++++++++++++++++++--
- 6 files changed, 168 insertions(+), 17 deletions(-)
+ 6 files changed, 183 insertions(+), 17 deletions(-)
 
 diff --git a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
 index 60a8a93bf..3546ed3d2 100644
@@ -300,10 +310,19 @@ index 3ade8d99b..16f6719eb 100644
      apir_encode_bool_t(enc, &ret);
  
 diff --git a/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp b/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp
-index 87872df1c..6e80dbb7a 100644
+index 87872df1c..b3502a2a6 100644
 --- a/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp
 +++ b/ggml/src/ggml-virtgpu/backend/backend-dispatched-device.cpp
-@@ -81,6 +81,9 @@ uint32_t backend_device_supports_op(apir_encoder * enc, apir_decoder * dec, virg
+@@ -6,6 +6,8 @@
+ 
+ #include <cstdint>
+ 
++#include <unistd.h>
++
+ uint32_t backend_device_get_device_count(apir_encoder * enc, apir_decoder * dec, virgl_apir_context * ctx) {
+     GGML_UNUSED(ctx);
+     GGML_UNUSED(ctx);
+@@ -81,6 +83,9 @@ uint32_t backend_device_supports_op(apir_encoder * enc, apir_decoder * dec, virg
      GGML_UNUSED(ctx);
  
      const ggml_tensor * op = apir_decode_ggml_tensor_inplace(dec);
@@ -313,7 +332,23 @@ index 87872df1c..6e80dbb7a 100644
  
      bool supports_op = dev->iface.supports_op(dev, op);
  
-@@ -138,12 +141,16 @@ uint32_t backend_device_buffer_from_ptr(apir_encoder * enc, apir_decoder * dec,
+@@ -135,15 +140,32 @@ uint32_t backend_device_buffer_from_ptr(apir_encoder * enc, apir_decoder * dec,
+     size_t max_tensor_size;
+     apir_decode_size_t(dec, &max_tensor_size);
+ 
++    // MODIFIED by virtgpu-container: the buffer must fit in one buffer of the backend, counted in
++    // whole pages from the start of a page, as Metal counts it. Metal cuts a larger one into
++    // views, by a step that it works out from max_tensor_size and with no limit on their number.
++    // ggml splits what it allocates by the buffer type's maximum size, so the frontend does not
++    // ask for more.
++    const size_t size_page = sysconf(_SC_PAGESIZE);
++    const size_t size_max  = ggml_backend_buft_get_max_size(dev->iface.get_buffer_type(dev));
++    if (size > size_max || GGML_PAD(size + (uintptr_t) shmem_ptr % size_page, size_page) > size_max) {
++        GGML_LOG_ERROR(GGML_VIRTGPU_BCK "%s: Buffer larger than the backend's largest\n", __func__);
++        apir_decoder_set_fatal(dec);
++        return 1;
++    }
++
      ggml_backend_buffer_t buffer;
      buffer = dev->iface.buffer_from_host_ptr(dev, shmem_ptr, size, max_tensor_size);
  
