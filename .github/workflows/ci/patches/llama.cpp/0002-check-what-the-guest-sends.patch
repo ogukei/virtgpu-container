@@ -21,26 +21,37 @@ from the guest. It used several things from a request as they came:
   up to the first empty slot and empty the slots after it, and take
   only a type and an op that exist.
 - A graph may name tensor ids that were not sent, or types and ops that
-  do not exist. Such a graph is refused as a whole.
+  do not exist, or start with counts that do not fit what was sent.
+  Such a graph is refused as a whole.
+- A graph arrives in shared memory, and the host decoded it where it
+  lay. The guest can write to that memory while the host reads it, so
+  a value could change between a check and the use that follows it.
+  Copy the graph into host memory and decode the copy. The other
+  requests are not affected: the VMM hands their bytes over in a
+  buffer of its own.
 - A buffer over guest memory took its size from the guest, and the host
   cannot check it. The frontend does not use such buffers; refuse them.
 
-A request that fails a check returns an error to the guest.
+A request that fails one of these checks returns an error to the
+guest. Not changed: a tensor that lies outside its buffer still stops
+the process, in an assertion that upstream has in
+apir_deserialize_tensor.
 
 Not covered: the size of the shared memory a request reads from or
 writes to is still the guest's word (the callback into virglrenderer
 gives a pointer and no size), and a graph's shapes and strides are not
 checked against what its ops need.
 ---
- .../ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp | 31 ++++++++++++-
+ .../ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp | 37 +++++++++++++++-
+ .../backend/backend-dispatched-backend.cpp         |  7 ++-
  .../backend/backend-dispatched-buffer-type.cpp     | 39 ++++++++++++++---
  .../backend/backend-dispatched-buffer.cpp          | 29 ++++++++++--
  .../backend/backend-dispatched-device.cpp          | 36 +++++----------
  .../src/ggml-virtgpu/backend/shared/apir_cs_ggml.h | 51 +++++++++++++++++++++-
- 5 files changed, 149 insertions(+), 37 deletions(-)
+ 6 files changed, 161 insertions(+), 38 deletions(-)
 
 diff --git a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
-index 60a8a93bf..463173438 100644
+index 60a8a93bf..3546ed3d2 100644
 --- a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
 +++ b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
 @@ -28,6 +28,12 @@ std::unordered_set<ggml_backend_buffer_t> apir_get_track_backend_buffers() {
@@ -75,7 +86,20 @@ index 60a8a93bf..463173438 100644
      ggml_tensor *           result = apir_deserialize_tensor(ctx, tensor);
      if (result == nullptr) {
          return nullptr;
-@@ -104,6 +113,26 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
+@@ -91,6 +100,12 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
+                                      uint32_t                n_tensors,
+                                      const apir_rpc_tensor * tensors,
+                                      const uint64_t *        nodes) {
++    // MODIFIED by virtgpu-container: counts that do not fit what was sent leave no arrays to read
++    if (!nodes || !tensors) {
++        GGML_LOG_WARN("ggml-virtgpu-backend: %s: Invalid graph from guest\n", __func__);
++        return nullptr;
++    }
++
+     size_t buf_size = ggml_tensor_overhead() * (n_nodes + n_tensors) + ggml_graph_overhead_custom(n_nodes, false);
+     ggml_init_params params = {
+         /*.mem_size   =*/buf_size,
+@@ -104,6 +119,26 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
      for (uint32_t i = 0; i < n_tensors; i++) {
          tensor_ptrs[tensors[i].id] = &tensors[i];
      }
@@ -102,6 +126,31 @@ index 60a8a93bf..463173438 100644
      std::unordered_map<uint64_t, ggml_tensor *> tensor_map;
      for (uint32_t i = 0; i < n_nodes; i++) {
          int64_t id;
+diff --git a/ggml/src/ggml-virtgpu/backend/backend-dispatched-backend.cpp b/ggml/src/ggml-virtgpu/backend/backend-dispatched-backend.cpp
+index 03a037f1c..03bb57d0c 100644
+--- a/ggml/src/ggml-virtgpu/backend/backend-dispatched-backend.cpp
++++ b/ggml/src/ggml-virtgpu/backend/backend-dispatched-backend.cpp
+@@ -6,6 +6,7 @@
+ #include "shared/apir_backend.h"
+ 
+ #include <cstdint>
++#include <vector>
+ 
+ static uint32_t validate_graph_operation(size_t cgraph_size, uint32_t shmem_res_id, const char * operation) {
+     if (cgraph_size == 0) {
+@@ -51,7 +52,11 @@ uint32_t backend_backend_graph_compute(apir_encoder * enc, apir_decoder * dec, v
+         return 1;
+     }
+ 
+-    apir_decoder secondary_dec = apir_new_decoder((const char *) shmem_data, cgraph_size);
++    // MODIFIED by virtgpu-container: the guest can write to the shared memory while the host
++    // reads it, so what was checked there could differ from what is used. Decode a copy.
++    const std::vector<char> cgraph_copy((const char *) shmem_data, (const char *) shmem_data + cgraph_size);
++
++    apir_decoder secondary_dec = apir_new_decoder(cgraph_copy.data(), cgraph_size);
+ 
+     ggml_cgraph * cgraph = apir_decode_ggml_cgraph(&secondary_dec, cgraph_size);
+ 
 diff --git a/ggml/src/ggml-virtgpu/backend/backend-dispatched-buffer-type.cpp b/ggml/src/ggml-virtgpu/backend/backend-dispatched-buffer-type.cpp
 index c66dbaa9e..d35db5b8e 100644
 --- a/ggml/src/ggml-virtgpu/backend/backend-dispatched-buffer-type.cpp

@@ -173,7 +173,7 @@ llama() {
   set_pin review LLAMA_CPP_TAG "$tag"
   set_pin review LLAMA_CPP_COMMIT "$commit"
   set_pin review LLAMA_CPP_BUILD "$build"
-  note review "llama.cpp $LLAMA_CPP_TAG -> $tag (${commit:0:8}, build $build; the host side, the frontend library and the llama.cpp project's images move together: test on hardware. The host and backend jobs stop if a patch in .github/workflows/ci/patches/llama.cpp no longer applies: rebase it, or drop it if llama.cpp made the change. BACKEND_BASE_IMAGE follows UBUNTU_VERSION in its .devops/cpu.Dockerfile)"
+  note review "llama.cpp $LLAMA_CPP_TAG -> $tag (${commit:0:8}, build $build; the host side, the frontend library and the llama.cpp project's images move together: test on hardware. The host and backend jobs stop if a patch in .github/workflows/ci/patches/llama.cpp no longer applies: rebase it, or drop it if llama.cpp made the change. struct virgl_apir_callbacks (llama.cpp) and struct apir_callbacks (virglrenderer) must keep the same members in the same order. BACKEND_BASE_IMAGE follows UBUNTU_VERSION in its .devops/cpu.Dockerfile)"
 }
 
 # ---- dev container tools (.devcontainer/; nothing here ships) --------------------------------------
@@ -219,7 +219,7 @@ review_pins() {
   head="$(curl -fsSL "https://gitlab.freedesktop.org/api/v4/projects/kpouget%2Fvirglrenderer/repository/branches/$VIRGL_BRANCH" | jq -r '.commit.id // empty')"
   if [[ -n "$head" && "$head" != "$VIRGL_COMMIT" ]]; then
     set_pin review VIRGL_COMMIT "$head"
-    note review "virglrenderer ${VIRGL_COMMIT:0:8} -> ${head:0:8} ($VIRGL_BRANCH head; the host job stops if .github/workflows/ci/patches/virglrenderer no longer applies: rebase it, or drop it if the branch made the change)"
+    note review "virglrenderer ${VIRGL_COMMIT:0:8} -> ${head:0:8} ($VIRGL_BRANCH head; the host job stops if .github/workflows/ci/patches/virglrenderer no longer applies: rebase it, or drop it if the branch made the change. struct apir_callbacks must keep the same members in the same order as struct virgl_apir_callbacks in llama.cpp)"
   fi
   mr="$(curl -fsSL "https://gitlab.freedesktop.org/api/v4/projects/virgl%2Fvirglrenderer/merge_requests/1590" | jq -r '.state // empty')"
   [[ -z "$mr" || "$mr" == "opened" ]] || manual "virglrenderer MR 1590 (APIR) is now '$mr': consider the upstream branch"

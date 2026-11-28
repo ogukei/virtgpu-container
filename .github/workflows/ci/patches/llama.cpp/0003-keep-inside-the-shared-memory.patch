@@ -23,12 +23,12 @@ callback, which an unpatched virglrenderer does not have.
  3 files changed, 26 insertions(+), 5 deletions(-)
 
 diff --git a/ggml/src/ggml-virtgpu/backend/backend-dispatched-backend.cpp b/ggml/src/ggml-virtgpu/backend/backend-dispatched-backend.cpp
-index 03a037f1c..c9950af98 100644
+index 03bb57d0c..4f1fed0e4 100644
 --- a/ggml/src/ggml-virtgpu/backend/backend-dispatched-backend.cpp
 +++ b/ggml/src/ggml-virtgpu/backend/backend-dispatched-backend.cpp
-@@ -7,15 +7,20 @@
- 
+@@ -8,15 +8,20 @@
  #include <cstdint>
+ #include <vector>
  
 -static uint32_t validate_graph_operation(size_t cgraph_size, uint32_t shmem_res_id, const char * operation) {
 +static uint32_t validate_graph_operation(virgl_apir_context * ctx,
@@ -51,7 +51,7 @@ index 03a037f1c..c9950af98 100644
  
      return 0;  // Valid
  }
-@@ -46,7 +51,7 @@ uint32_t backend_backend_graph_compute(apir_encoder * enc, apir_decoder * dec, v
+@@ -47,7 +52,7 @@ uint32_t backend_backend_graph_compute(apir_encoder * enc, apir_decoder * dec, v
      size_t cgraph_size;
      apir_decode_size_t(dec, &cgraph_size);
  
