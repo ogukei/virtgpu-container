@@ -56,9 +56,7 @@ on the Mac shared with `share add` (see "Models" in [docs/usage.md](../docs/usag
 they then survive `virtgpu-container reset` and use no VM disk.
 
 Gemma 4 reasons before it answers. The web UI shows the reasoning apart from the answer, and
-the API returns it as `reasoning_content` next to `content`. Gemma 4 E2B, the smallest, needs
-`-fa off` on this GPU: see
-[Limitations](../docs/usage.md#some-models-need-flash-attention-off).
+the API returns it as `reasoning_content` next to `content`.
 
 ## llama-api
 

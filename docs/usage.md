@@ -185,8 +185,9 @@ library, `/opt/virtgpu-container/libggml-virtgpu.so`, with `GGML_BACKEND_PATH` n
 llama.cpp loads the backend named by that variable. Every container gets both, whatever its
 image; a program that is not llama.cpp ignores them.
 
-The library is built from one llama.cpp commit, the one the Mac side is built from, and fits a
-llama.cpp of that commit:
+The library is built from one llama.cpp commit, the one the Mac side is built from, with one
+change: it asks the Mac which operations the GPU runs, where llama.cpp's own takes every
+operation (`.github/workflows/ci/patches/llama.cpp/`). It fits a llama.cpp of that commit:
 
 | Image | GPU |
 | --- | --- |
@@ -221,21 +222,19 @@ W ggml-virtgpu: Host minor (1) and guest minor (2) version differ
 The two ends compare protocol versions when they connect. The virglrenderer branch pinned on
 the Mac side is one minor revision behind llama.cpp's, and the two work together.
 
-### Some models need flash attention off
+### Flash attention over K/V rows is not used
 
-llama.cpp uses flash attention when the backend can do it (`-fa auto`, the default). Metal does
-it in certain forms only, and the backend in the container cannot tell llama.cpp which: it says
-yes to every operation. A model that needs another form then answers nonsense. Gemma 4 E2B,
-whose layers share their keys and values, repeats one token (`<unused49>`). Gemma 4 26B A4B and
-Gemma 3 answer correctly.
+Two lines are expected when a model starts:
 
-Turn flash attention off for such a model, with `-fa off` on the command line or
-`LLAMA_ARG_FLASH_ATTN=off` in the environment:
-
-```sh
-docker run --rm -p 8080:8080 -v /mnt/models:/models:ro \
-  "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" -m /models/model.gguf -fa off
 ```
+W resolve_fused_ops: layer 0 is assigned to device [virtgpu] MTL0 but Flash Attention over K/V rows is assigned to device CPU (usually due to missing support)
+W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+```
+
+llama.cpp asks the backend in the container which operations the GPU runs, and the backend asks
+the Mac. One form of flash attention, the one over rows of the key and value cache, cannot be
+put to the Mac, so the backend declines it and llama.cpp uses plain flash attention in its
+place. The model runs on the GPU.
 
 ### The images are not part of virtgpu-container
 
