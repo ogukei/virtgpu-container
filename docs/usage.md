@@ -164,6 +164,27 @@ programs can use them is under [Limitations](#limitations).
 
 A ready-made chat server with a web UI is in [examples/](../examples/README.md).
 
+## Speed
+
+The figure in the README, 0.98x, compares llama.cpp in a container with llama.cpp on macOS
+itself, on the same Mac (M4 Pro, 64 GB) and with the same release of llama.cpp.
+
+| tokens per second | on macOS | in a container |
+|-------------------|----------|----------------|
+| text generation   | 96.7     | 94.7           |
+| prompt processing | 890      | 890            |
+
+The model is Llama 3.2 3B Instruct (Q4_K_M), measured with
+`llama-bench -p 512 -n 128 -r 5 -ngl 99`. To measure the container side on your Mac:
+
+```sh
+docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag full)" \
+  --bench -hf bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M -p 512 -n 128 -r 5 -ngl 99
+```
+
+This pulls the `full` image (about 920 MB) and downloads the model (2.0 GB) into the container,
+which is removed when the run ends.
+
 ## Limitations
 
 The short list is in the [README](../README.md#limitations). This section has the reasons and

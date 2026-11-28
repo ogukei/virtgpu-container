@@ -130,8 +130,8 @@ Details: [sharing directories](docs/usage.md#sharing-directories),
 ## Documentation
 
 - [docs/usage.md](docs/usage.md): requirements, connecting `docker` and `podman`, running
-  llama.cpp, the limitations in detail, sharing models, ports, VM size, updates, uninstalling,
-  the state directory, the sandbox.
+  llama.cpp, how the speed was measured, the limitations in detail, sharing models, ports, VM
+  size, updates, uninstalling, the state directory, the sandbox.
 - [docs/memory.md](docs/memory.md): how much memory a model needs, models larger than 64 GiB,
   what Activity Monitor shows.
 - [examples/](examples/README.md): ready-made compose files.
