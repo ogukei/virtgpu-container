@@ -17,7 +17,7 @@ right after computing: at most one graph's context stays allocated.
  1 file changed, 12 insertions(+)
 
 diff --git a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
-index 3546ed3d2..1c58e4046 100644
+index 83a578b99..9a5ad927d 100644
 --- a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
 +++ b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
 @@ -96,10 +96,20 @@ ggml_tensor * apir_create_node(uint64_t
@@ -41,8 +41,8 @@ index 3546ed3d2..1c58e4046 100644
      // MODIFIED by virtgpu-container: counts that do not fit what was sent leave no arrays to read
      if (!nodes || !tensors) {
          GGML_LOG_WARN("ggml-virtgpu-backend: %s: Invalid graph from guest\n", __func__);
-@@ -146,5 +156,7 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
-         graph->nodes[i] = apir_create_node(id, ctx, tensor_ptrs, tensor_map);
+@@ -185,5 +195,7 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
+         }
      }
  
 +    last_graph_ctx = ctx;

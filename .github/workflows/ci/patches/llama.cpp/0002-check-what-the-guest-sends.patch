@@ -37,7 +37,6 @@ from the guest. It used several things from a request as they came:
   makes every buffer this way when the backend can map memory (Metal
   can), so the request itself stays; its size is checked by
   0003-keep-inside-the-shared-memory.
-
 - A buffer over shared memory could have any size. Metal cuts one that
   is larger than its largest buffer into views, by a step that it works
   out from max_tensor_size, and puts them into an array of 64 without
@@ -47,27 +46,45 @@ from the guest. It used several things from a request as they came:
   the frontend takes from the host, so the frontend does not ask for
   more. Where a backend's maximum is not a whole number of pages, a
   buffer that ends in its last, partial page is refused as well.
+- A node of a graph could lie at the end of its buffer, with room for
+  its result and none for the working data that the backend keeps
+  behind it (Metal does for TOP_K, CUMSUM, ARGSORT, ARGMAX, MUL_MAT_ID
+  and FLASH_ATTN_EXT). The backend then wrote past the buffer. What the
+  backend asks for through get_alloc_size must lie in the buffer too.
+  ggml plans every node with that size, and the frontend passes the
+  question on (0005-ask-the-host-how-much-memory-an-op-needs), so the
+  graphs of the frontend fit. Metal looks a node up in the buffer of
+  its view source when it has one, so a node whose view source is in
+  another buffer is refused: ggml gives a view the buffer of its
+  source. The size is worked out from the node's shape and strides,
+  which are not checked (below): this covers a node of an honest shape
+  in a dishonest place.
 
 A request that fails one of these checks returns an error to the
 guest. Not changed: a tensor that lies outside its buffer still stops
 the process, in an assertion that upstream has in
 apir_deserialize_tensor.
 
+Nor is a graph checked for the sources that its ops need. The backend
+reads them when it sizes a node, so a node of an op whose size depends
+on its sources (TOP_K, ARGMAX, MUL_MAT_ID, FLASH_ATTN_EXT) and that
+lacks them stops the process there.
+
 Not covered: the size of the shared memory a request reads from or
 writes to is still the guest's word (the callback into virglrenderer
 gives a pointer and no size), and a graph's shapes and strides are not
 checked against what its ops need.
 ---
- .../ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp | 37 ++++++++++++-
- .../backend/backend-dispatched-backend.cpp         |  7 ++-
- .../backend/backend-dispatched-buffer-type.cpp     | 39 ++++++++++++--
- .../backend/backend-dispatched-buffer.cpp          | 29 +++++++++--
- .../backend/backend-dispatched-device.cpp          | 28 ++++++++--
- .../src/ggml-virtgpu/backend/shared/apir_cs_ggml.h | 60 ++++++++++++++++++++--
- 6 files changed, 183 insertions(+), 17 deletions(-)
+ .../ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp | 76 +++++++++++++++++++++-
+ .../backend/backend-dispatched-backend.cpp         |  7 +-
+ .../backend/backend-dispatched-buffer-type.cpp     | 39 +++++++++--
+ .../backend/backend-dispatched-buffer.cpp          | 29 ++++++++-
+ .../backend/backend-dispatched-device.cpp          | 28 +++++++-
+ .../src/ggml-virtgpu/backend/shared/apir_cs_ggml.h | 60 +++++++++++++++--
+ 6 files changed, 222 insertions(+), 17 deletions(-)
 
 diff --git a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
-index 60a8a93bf..3546ed3d2 100644
+index 60a8a93bf..83a578b99 100644
 --- a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
 +++ b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
 @@ -28,6 +28,12 @@ std::unordered_set<ggml_backend_buffer_t> apir_get_track_backend_buffers() {
@@ -142,6 +159,51 @@ index 60a8a93bf..3546ed3d2 100644
      std::unordered_map<uint64_t, ggml_tensor *> tensor_map;
      for (uint32_t i = 0; i < n_nodes; i++) {
          int64_t id;
+@@ -111,5 +146,44 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
+         graph->nodes[i] = apir_create_node(id, ctx, tensor_ptrs, tensor_map);
+     }
+ 
++    // MODIFIED by virtgpu-container: a backend may keep working data behind the result of an op and
++    // write it there when it computes the node (Metal does for TOP_K, CUMSUM, ARGSORT, ARGMAX,
++    // MUL_MAT_ID and FLASH_ATTN_EXT). apir_deserialize_tensor checked that the result lies in its
++    // buffer, so the working data of a node at the end of a buffer went past the buffer. What the
++    // backend asks for through get_alloc_size must lie in the buffer too. ggml plans every node
++    // with that size, so a graph that ggml planned passes.
++    //
++    // The size comes from the node's own shape and strides, which are the guest's and are not
++    // checked: this covers a node of an honest shape in a dishonest place, not a dishonest shape.
++    for (uint32_t i = 0; i < n_nodes; i++) {
++        const ggml_tensor * node = graph->nodes[i];
++        if (!node) {
++            continue;
++        }
++        // Metal looks a tensor up in the buffer of its view source when it has one, so the node
++        // must be checked against that buffer. ggml gives a view the buffer of its source
++        // (ggml_backend_view_init): a node for which the two differ is not one that ggml made.
++        if (node->view_src && node->view_src->buffer != node->buffer) {
++            GGML_LOG_WARN("ggml-virtgpu-backend: %s: A node and its view source are in different buffers\n", __func__);
++            ggml_free(ctx);
++            return nullptr;
++        }
++        if (!node->buffer) {
++            continue;
++        }
++        ggml_backend_buffer_type_t buft = ggml_backend_buffer_get_type(node->buffer);
++        const uint64_t need = buft->iface.get_alloc_size ? buft->iface.get_alloc_size(buft, node) : ggml_nbytes(node);
++        const uint64_t size = ggml_backend_buffer_get_size(node->buffer);
++        const uint64_t base = (uint64_t) ggml_backend_buffer_get_base(node->buffer);
++        const uint64_t data = (uint64_t) node->data;
++        // in this order, so that neither subtraction can wrap: data is not before base, and need
++        // is not larger than size
++        if (data < base || need > size || data - base > size - need) {
++            GGML_LOG_WARN("ggml-virtgpu-backend: %s: A node's working data does not fit its buffer\n", __func__);
++            ggml_free(ctx);
++            return nullptr;
++        }
++    }
++
+     return graph;
+ }
 diff --git a/ggml/src/ggml-virtgpu/backend/backend-dispatched-backend.cpp b/ggml/src/ggml-virtgpu/backend/backend-dispatched-backend.cpp
 index 03a037f1c..03bb57d0c 100644
 --- a/ggml/src/ggml-virtgpu/backend/backend-dispatched-backend.cpp
