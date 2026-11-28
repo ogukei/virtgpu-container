@@ -3,9 +3,13 @@
 GPU in containers on macOS: llama.cpp (GGML) at near-native speed.
 
 A container on a Mac normally cannot use the GPU, so llama.cpp falls back to the CPU.
-virtgpu-container gives it the GPU: llama.cpp generates at 0.97x its native speed. You keep using
-the `docker` and `podman` CLIs you already have, and you run the llama.cpp project's own
-container images; they run in a small VM that virtgpu-container starts.
+virtgpu-container gives it the GPU.
+
+- Fast: llama.cpp generates at 0.97x its native speed.
+- Isolated: containers run in a small VM and see only the directories you share. The VM's
+  processes on the Mac are sandboxed by macOS (Seatbelt).
+- Familiar: you keep using the `docker` and `podman` CLIs you already have, and you run the
+  llama.cpp project's own container images.
 
 ## Requirements
 
@@ -102,6 +106,8 @@ Details: [docs/usage.md](docs/usage.md#limitations).
 
 ## Security
 
+- Only what you share is visible: containers see the Mac's files only in the directories you
+  add with `share add`, read-only unless you ask for writing.
 - Sandboxed by macOS (Seatbelt): the CLI and every process it starts run under deny-default
   profiles. They write only in the state directory and the directories you share as writable,
   and only the network proxy uses the network.
@@ -111,8 +117,9 @@ Details: [docs/usage.md](docs/usage.md#limitations).
   other machines.
 - Signed and notarized: releases carry a Developer ID signature and Apple's notarization.
 
-This is not a boundary for workloads you do not trust: GPU forwarding lets the VM call into a
-library on the Mac. Run only models and images you trust.
+These limit what a mistake or a misbehaving container can do to the Mac. They are not a boundary
+for workloads you do not trust: GPU forwarding lets the VM call into a library on the Mac. Run
+only models and images you trust.
 
 Details: [docs/usage.md](docs/usage.md#sandboxing).
 
