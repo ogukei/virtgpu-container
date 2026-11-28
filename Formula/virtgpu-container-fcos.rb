@@ -7,6 +7,10 @@
 # and rarely changes: an upgrade of virtgpu-container leaves it alone. Fetching it from Fedora
 # also means that this project does not redistribute Fedora's image.
 #
+# The tap has two formulae of this template, one for each cask: a development build that moves
+# the pin must not change the image under a release. They are separate downloads of the same
+# kind of file.
+#
 # The version is the FCOS release, and virtgpu-container looks for the file under that version:
 #   <prefix>/Cellar/virtgpu-container-fcos/<release>/share/virtgpu-container-fcos/fcos-<release>.raw.gz
 class VirtgpuContainerFcos < Formula
