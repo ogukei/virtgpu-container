@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: virtgpu-container <noreply@github.com>
+Date: Mon, 30 Nov 2026 06:00:00 +0900
+Subject: [PATCH] Free the graph of the last request
+
+The host builds a ggml context for every graph it is asked to compute,
+and nothing freed it: ggml/src/ggml-virtgpu has no call to ggml_free.
+A server computes one graph per token, so the VMM grew with every token
+(about 770 kB per token with Gemma 4 E2B on an M4 Pro, 1.1 GiB for a
+reply of 1500 tokens) until the VM was stopped.
+
+Keep the context of the last graph and free it when the next graph
+arrives. By then its computation is over, which is why it is not freed
+right after computing: at most one graph's context stays allocated.
+---
+ ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
+index 3546ed3d2..1c58e4046 100644
+--- a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
++++ b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
+@@ -96,10 +96,20 @@ ggml_tensor * apir_create_node(uint64_t
+     return result;
+ }
+ 
++// MODIFIED by virtgpu-container: the context that holds the graph of the last request. Nothing
++// freed these contexts, so the host grew with every graph it computed. The one before is freed
++// when the next graph arrives: by then its computation is over.
++static ggml_context * last_graph_ctx = nullptr;
++
+ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
+                                      uint32_t                n_tensors,
+                                      const apir_rpc_tensor * tensors,
+                                      const uint64_t *        nodes) {
++    if (last_graph_ctx) {
++        ggml_free(last_graph_ctx);
++        last_graph_ctx = nullptr;
++    }
++
+     // MODIFIED by virtgpu-container: counts that do not fit what was sent leave no arrays to read
+     if (!nodes || !tensors) {
+         GGML_LOG_WARN("ggml-virtgpu-backend: %s: Invalid graph from guest\n", __func__);
+@@ -146,5 +156,7 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
+         graph->nodes[i] = apir_create_node(id, ctx, tensor_ptrs, tensor_map);
+     }
+ 
++    last_graph_ctx = ctx;
++
+     return graph;
+ }
