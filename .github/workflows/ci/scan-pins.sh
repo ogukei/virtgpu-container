@@ -219,7 +219,7 @@ review_pins() {
   head="$(curl -fsSL "https://gitlab.freedesktop.org/api/v4/projects/kpouget%2Fvirglrenderer/repository/branches/$VIRGL_BRANCH" | jq -r '.commit.id // empty')"
   if [[ -n "$head" && "$head" != "$VIRGL_COMMIT" ]]; then
     set_pin review VIRGL_COMMIT "$head"
-    note review "virglrenderer ${VIRGL_COMMIT:0:8} -> ${head:0:8} ($VIRGL_BRANCH head)"
+    note review "virglrenderer ${VIRGL_COMMIT:0:8} -> ${head:0:8} ($VIRGL_BRANCH head; the host job stops if .github/workflows/ci/patches/virglrenderer no longer applies: rebase it, or drop it if the branch made the change)"
   fi
   mr="$(curl -fsSL "https://gitlab.freedesktop.org/api/v4/projects/virgl%2Fvirglrenderer/merge_requests/1590" | jq -r '.state // empty')"
   [[ -z "$mr" || "$mr" == "opened" ]] || manual "virglrenderer MR 1590 (APIR) is now '$mr': consider the upstream branch"

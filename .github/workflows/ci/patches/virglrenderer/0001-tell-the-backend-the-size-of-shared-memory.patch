@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: virtgpu-container <noreply@github.com>
+Date: Sun, 29 Nov 2026 21:00:00 +0900
+Subject: [PATCH] Tell the backend library the size of a shared memory
+
+The backend library reads from and writes to shared memory that the
+guest names, for a length that the guest names too. It asks APIR for
+the memory with get_shmem_ptr and gets a pointer; the size, which APIR
+keeps with the resource, did not reach it, so it could not keep the
+length inside the memory.
+
+Add a third callback, get_shmem_size, that returns the size of the
+same resource, and 0 where get_shmem_ptr returns NULL. The backend
+library has to be built with the same three callbacks: it is in
+virtgpu-container (patches/llama.cpp).
+
+Also refuse a reply stream that is smaller than its notification word:
+the size of the stream is what is left after it.
+---
+ src/apir/apir-codec.c    |  6 ++++++
+ src/apir/apir-lib-impl.h |  3 +++
+ src/apir/apir-resource.c | 22 ++++++++++++++++++++++
+ src/apir/apir-resource.h |  1 +
+ src/apir/apir.c          |  9 +++++++--
+ 5 files changed, 39 insertions(+), 2 deletions(-)
+
+diff --git a/src/apir/apir-codec.c b/src/apir/apir-codec.c
+index 4c553e5..fa6f73c 100644
+--- a/src/apir/apir-codec.c
++++ b/src/apir/apir-codec.c
+@@ -27,6 +27,12 @@ get_response_stream(struct apir_context *ctx, volatile uint32_t **atomic_reply_n
+ 
+    struct apir_resource *reply_res = apir_resource_get(ctx, reply_res_id);
+ 
++   /* MODIFIED by virtgpu-container: the size below is what is left after the notification word */
++   if (reply_res->size < sizeof(**atomic_reply_notif_p)) {
++      APIR_ERROR("%s: reply stream too small",  __func__);
++      return NULL;
++   }
++
+    /*
+     * Prepare the reply encoder and notif bit
+     */
+diff --git a/src/apir/apir-lib-impl.h b/src/apir/apir-lib-impl.h
+index f10364a..befae8a 100644
+--- a/src/apir/apir-lib-impl.h
++++ b/src/apir/apir-lib-impl.h
+@@ -18,6 +18,9 @@ struct apir_context;
+ struct apir_callbacks {
+    const char *(*get_config)(uint32_t virgl_ctx_id, const char *key);
+    volatile uint32_t *(*get_shmem_ptr)(uint32_t virgl_ctx_id, uint32_t res_id);
++   /* MODIFIED by virtgpu-container: the size of what get_shmem_ptr returns, 0 when it returns
++    * NULL. The backend library must be built with the same three members. */
++   size_t (*get_shmem_size)(uint32_t virgl_ctx_id, uint32_t res_id);
+ };
+ 
+ /*** *** ***/
+diff --git a/src/apir/apir-resource.c b/src/apir/apir-resource.c
+index 9c2c000..490c8db 100644
+--- a/src/apir/apir-resource.c
++++ b/src/apir/apir-resource.c
+@@ -47,6 +47,28 @@ apir_resource_get_shmem_ptr(struct apir_context *ctx, uint32_t res_id) {
+    return (volatile uint32_t *) res->u.data;
+ }
+ 
++/* MODIFIED by virtgpu-container: the size of the memory that apir_resource_get_shmem_ptr returns
++ * for the same resource, so that the backend library can keep what it reads and writes inside
++ * it. 0 for a resource that has no such memory. */
++size_t
++apir_resource_get_shmem_size(struct apir_context *ctx, uint32_t res_id) {
++   struct apir_resource *res = apir_resource_get(ctx, res_id);
++
++   if (!res || !res->u.data) {
++      return 0;
++   }
++
++   if (res->fd_type != VIRGL_RESOURCE_FD_SHM
++#ifdef __APPLE__
++       && res->fd_type != VIRGL_RESOURCE_OPAQUE_HANDLE
++#endif
++       ) {
++      return 0;
++   }
++
++   return res->size;
++}
++
+ bool
+ apir_resource_create_blob(uint64_t blob_id,
+                           uint64_t blob_size,
+diff --git a/src/apir/apir-resource.h b/src/apir/apir-resource.h
+index cd3f1ec..a9dcc08 100644
+--- a/src/apir/apir-resource.h
++++ b/src/apir/apir-resource.h
+@@ -44,6 +44,7 @@ apir_resource_get(struct apir_context *ctx, uint32_t res_id)
+ void apir_resource_destroy(struct apir_context *ctx, uint32_t res_id);
+ void apir_resource_destroy_locked(struct apir_resource *res);
+ volatile uint32_t *apir_resource_get_shmem_ptr(struct apir_context *ctx, uint32_t res_id);
++size_t apir_resource_get_shmem_size(struct apir_context *ctx, uint32_t res_id);
+ 
+ bool apir_resource_create_blob(uint64_t blob_id,
+                                uint64_t blob_size,
+diff --git a/src/apir/apir.c b/src/apir/apir.c
+index adc0f38..c7ae5e3 100644
+--- a/src/apir/apir.c
++++ b/src/apir/apir.c
+@@ -26,9 +26,14 @@ static volatile uint32_t *apir_cb_get_shmem_ptr(uint32_t virgl_ctx_id, uint32_t
+    return apir_resource_get_shmem_ptr(apir_context_lookup(virgl_ctx_id), res_id);
+ }
+ 
++static size_t apir_cb_get_shmem_size(uint32_t virgl_ctx_id, uint32_t res_id) {
++   return apir_resource_get_shmem_size(apir_context_lookup(virgl_ctx_id), res_id);
++}
++
+ static struct apir_callbacks apir_callbacks = {
+-   /* get_config    = */ apir_cb_get_config,
+-   /* get_shmem_ptr = */ apir_cb_get_shmem_ptr,
++   /* get_config     = */ apir_cb_get_config,
++   /* get_shmem_ptr  = */ apir_cb_get_shmem_ptr,
++   /* get_shmem_size = */ apir_cb_get_shmem_size,
+ };
+ 
+ void

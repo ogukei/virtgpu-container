@@ -12,7 +12,14 @@ log "build inputs from Homebrew: libepoxy $libepoxy_version, molten-vk $moltenvk
 command -v meson >/dev/null || die "meson missing (workflow creates .work/compile/venv with meson + pyyaml)"
 
 VIRGL_SRC="$SRC/virglrenderer"; VIRGL_BUILD="$BUILD/virglrenderer"
+# the cached checkout carries the previous run's patches: drop them before moving to the commit
+[[ -d "$VIRGL_SRC/.git" ]] && git -C "$VIRGL_SRC" reset --quiet --hard
 checkout_ref "$VIRGL_SRC" "$VIRGL_REPO" "$VIRGL_BRANCH" "$VIRGL_COMMIT"
+# .github/workflows/ci/patches/virglrenderer: changes not upstream; see each patch's message
+for p in "$ROOT"/.github/workflows/ci/patches/virglrenderer/*.patch; do
+  git -C "$VIRGL_SRC" apply "$p" || die "patch does not apply: $p"
+  log "virglrenderer patch: $(basename "$p")"
+done
 
 export PKG_CONFIG_PATH="$BREW_PREFIX/lib/pkgconfig:$BREW_PREFIX/share/pkgconfig:${PKG_CONFIG_PATH:-}"
 export LDFLAGS="-L$BREW_PREFIX/lib ${LDFLAGS:-}"
