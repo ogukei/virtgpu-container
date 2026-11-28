@@ -1,0 +1,169 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: virtgpu-container <noreply@github.com>
+Date: Sun, 29 Nov 2026 12:00:00 +0900
+Subject: [PATCH] Ask the host which ops its backend runs
+
+The GGML-VirtGPU frontend answers every supports_op question with true
+(USE_ALWAYS_TRUE_SUPPORTS_OP), so the scheduler and llama.cpp's fused-op
+checks send the host ops that its backend cannot run. Gemma 4 E2B then
+answers with one repeated token unless flash attention is turned off.
+
+The frontend can ask the host instead, but that path aborted during
+graph reserve: the question carried the host handle of the op's buffer,
+and at that point the buffer has none. A backend's supports_op reads
+the type, shape, strides, op and op params of the op and of its
+sources, and no pointer. Send those with every pointer cleared, and
+keep the answers, since the scheduler asks about every node each time
+it splits a graph.
+
+The host reads the sources up to the first empty slot, so an op whose
+sources have a gap cannot be described to it. Such an op is refused
+without asking. Flash attention over K/V rows is one (src[5] without
+src[4]); llama.cpp then keeps the plain flash attention.
+
+Only the frontend changes. The host side is built unmodified.
+---
+ ggml/src/ggml-virtgpu/ggml-backend-device.cpp    | 53 +++++++++++++++++++++++-
+ ggml/src/ggml-virtgpu/ggml-remoting.h            |  4 +-
+ ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp | 33 ++++++++++++++-
+ 3 files changed, 86 insertions(+), 4 deletions(-)
+
+diff --git a/ggml/src/ggml-virtgpu/ggml-backend-device.cpp b/ggml/src/ggml-virtgpu/ggml-backend-device.cpp
+index 86df4cc5f..bd1acb4ec 100644
+--- a/ggml/src/ggml-virtgpu/ggml-backend-device.cpp
++++ b/ggml/src/ggml-virtgpu/ggml-backend-device.cpp
+@@ -1,6 +1,8 @@
+ #include "ggml-remoting.h"
+ 
+ #include <mutex>
++#include <string>
++#include <unordered_map>
+ 
+ static const char * ggml_backend_remoting_device_get_name(ggml_backend_dev_t dev) {
+     virtgpu * gpu = DEV_TO_GPU(dev);
+@@ -41,9 +43,56 @@ static bool ggml_backend_remoting_device_supports_op(ggml_backend_dev_t dev, con
+ 
+     return true;
+ #else
+-    virtgpu * gpu = DEV_TO_GPU(dev);
++    // MODIFIED by virtgpu-container: from here to the #endif.
++    // An op whose sources have a gap cannot be described to the host (apir_device_supports_op).
++    // Flash attention over K/V rows is one: it fills src[5] and leaves src[4] empty.
++    bool src_ended = false;
++    for (int i = 0; i < GGML_MAX_SRC; i++) {
++        if (!op->src[i]) {
++            src_ended = true;
++        } else if (src_ended) {
++            return false;
++        }
++    }
+ 
+-    return apir_device_supports_op(gpu, op);
++    // The scheduler asks about every node each time it splits a graph. The host's answer depends
++    // only on what is in the key, so each distinct question costs one round trip.
++    std::string key;
++    auto        add = [&key](const void * data, size_t size) { key.append((const char *) data, size); };
++    add(&op->op, sizeof(op->op));
++    add(&op->type, sizeof(op->type));
++    add(op->ne, sizeof(op->ne));
++    add(op->nb, sizeof(op->nb));
++    add(op->op_params, sizeof(op->op_params));
++    for (int i = 0; i < GGML_MAX_SRC && op->src[i]; i++) {
++        add(&op->src[i]->type, sizeof(op->src[i]->type));
++        add(op->src[i]->ne, sizeof(op->src[i]->ne));
++        add(op->src[i]->nb, sizeof(op->src[i]->nb));
++    }
++
++    static std::mutex                            cache_mutex;
++    static std::unordered_map<std::string, bool> cache;
++    {
++        std::lock_guard<std::mutex> lock(cache_mutex);
++        auto                        it = cache.find(key);
++        if (it != cache.end()) {
++            return it->second;
++        }
++    }
++
++    virtgpu * gpu       = DEV_TO_GPU(dev);
++    bool      supported = apir_device_supports_op(gpu, op);
++    {
++        std::lock_guard<std::mutex> lock(cache_mutex);
++        cache[key] = supported;
++    }
++
++    if (!supported) {
++        GGML_LOG_INFO(GGML_VIRTGPU "the host does not run %s (%s) in this form\n", ggml_op_desc(op),
++                      ggml_type_name(op->type));
++    }
++
++    return supported;
+ #endif
+ }
+ 
+diff --git a/ggml/src/ggml-virtgpu/ggml-remoting.h b/ggml/src/ggml-virtgpu/ggml-remoting.h
+index 4f70326be..a76ace6a2 100644
+--- a/ggml/src/ggml-virtgpu/ggml-remoting.h
++++ b/ggml/src/ggml-virtgpu/ggml-remoting.h
+@@ -12,8 +12,10 @@
+ #define GGML_VIRTGPU      "ggml-virtgpu: "
+ 
+ // USE_ALWAYS_TRUE_SUPPORTS_OP: 1 is fast, 0 avoid micro-benchmark crashes
++// MODIFIED by virtgpu-container: 0. With 1 the scheduler and llama.cpp's fused-op checks send the
++// host ops that its backend cannot run, and the result is wrong output or an abort on the host.
+ 
+-#define USE_ALWAYS_TRUE_SUPPORTS_OP 1
++#define USE_ALWAYS_TRUE_SUPPORTS_OP 0
+ #define USE_METAL_GUEST_SUPPORTS_OP 0
+ 
+ #define DEV_TO_GPU(name) ((ggml_backend_remoting_device_context *) (name)->context)->gpu
+diff --git a/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp b/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp
+index 864264f21..1e9e94da6 100644
+--- a/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp
++++ b/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp
+@@ -104,6 +104,29 @@ void apir_device_get_memory(virtgpu * gpu, size_t * free, size_t * total) {
+     return;
+ }
+ 
++// MODIFIED by virtgpu-container: what a backend's supports_op reads of a tensor is its type, shape,
++// strides, op and op params. Pointers mean nothing on the host, and when the scheduler asks (graph
++// reserve) a tensor's buffer has no host handle yet, which made apir_encode_ggml_tensor_inline
++// abort. Send the tensor with its pointers cleared.
++static ggml_tensor apir_tensor_shape_only(const ggml_tensor * tensor, bool keep_src) {
++    ggml_tensor shape = *tensor;
++
++    shape.buffer   = NULL;
++    shape.view_src = NULL;
++    shape.data     = NULL;
++    shape.extra    = NULL;
++    if (!keep_src) {
++        for (int i = 0; i < GGML_MAX_SRC; i++) {
++            shape.src[i] = NULL;
++        }
++    }
++
++    return shape;
++}
++
++// The host reads the op, then one tensor per source for as long as the op's source slots are not
++// empty (apir_decode_ggml_tensor_inplace). It stops at the first empty slot, so the caller must
++// not ask about an op whose sources have a gap.
+ bool apir_device_supports_op(virtgpu * gpu, const ggml_tensor * op) {
+     apir_encoder *        encoder;
+     apir_decoder *        decoder;
+@@ -111,7 +134,15 @@ bool apir_device_supports_op(virtgpu * gpu, const ggml_tensor * op) {
+ 
+     REMOTE_CALL_PREPARE(gpu, encoder, APIR_COMMAND_TYPE_DEVICE_SUPPORTS_OP);
+ 
+-    apir_encode_ggml_tensor_inline(encoder, op);
++    const size_t tensor_size = sizeof(ggml_tensor);
++
++    ggml_tensor op_shape = apir_tensor_shape_only(op, true);
++    apir_encoder_write(encoder, tensor_size, &op_shape, tensor_size);
++
++    for (int i = 0; i < GGML_MAX_SRC && op->src[i]; i++) {
++        ggml_tensor src_shape = apir_tensor_shape_only(op->src[i], false);
++        apir_encoder_write(encoder, tensor_size, &src_shape, tensor_size);
++    }
+ 
+     REMOTE_CALL(gpu, encoder, decoder, ret);
+ 

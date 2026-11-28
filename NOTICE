@@ -30,8 +30,14 @@ llama.cpp / ggml                                   MIT      licenses/llama.cpp.t
 llama.cpp, GGML-VirtGPU frontend for containers    MIT      licenses/llama.cpp.txt
   Resources/libggml-virtgpu.so
   A Linux arm64 library: `virtgpu-container up` copies it into the VM, and the VM gives it to
-  every container. Built unmodified from the same llama.cpp commit by guest/backend.Containerfile
-  on BACKEND_BASE_IMAGE (in VERSIONS). It contains the venus_hw.h header from virglrenderer (MIT,
+  every container. Built from the same llama.cpp commit by guest/backend.Containerfile on
+  BACKEND_BASE_IMAGE (in VERSIONS).
+  MODIFIED: built with the patch in .github/workflows/ci/patches/llama.cpp/ applied to
+  ggml/src/ggml-virtgpu/:
+    0001-ask-the-host-which-ops-it-runs.patch  ask the host which ops its backend runs instead
+                                               of taking every op
+  Each change is marked in the source with a comment starting "MODIFIED by virtgpu-container".
+  It contains the venus_hw.h header from virglrenderer (MIT,
   Copyright 2020 Chromium; licenses/virglrenderer-venus_hw.h.txt, taken from the header at build
   time; in the bundle). It links libdrm and the C and C++ run-time libraries of the container it
   is loaded in; none of them is in the bundle.

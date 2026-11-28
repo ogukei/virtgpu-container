@@ -173,7 +173,7 @@ llama() {
   set_pin review LLAMA_CPP_TAG "$tag"
   set_pin review LLAMA_CPP_COMMIT "$commit"
   set_pin review LLAMA_CPP_BUILD "$build"
-  note review "llama.cpp $LLAMA_CPP_TAG -> $tag (${commit:0:8}, build $build; the host side, the frontend library and the llama.cpp project's images move together: test on hardware. BACKEND_BASE_IMAGE follows UBUNTU_VERSION in its .devops/cpu.Dockerfile)"
+  note review "llama.cpp $LLAMA_CPP_TAG -> $tag (${commit:0:8}, build $build; the host side, the frontend library and the llama.cpp project's images move together: test on hardware. The backend job stops if .github/workflows/ci/patches/llama.cpp no longer applies: rebase it, or drop it if llama.cpp made the change. BACKEND_BASE_IMAGE follows UBUNTU_VERSION in its .devops/cpu.Dockerfile)"
 }
 
 # ---- dev container tools (.devcontainer/; nothing here ships) --------------------------------------

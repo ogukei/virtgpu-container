@@ -15,6 +15,7 @@ BACKEND="$BUILD/backend"
 rm -rf "${BACKEND:?}"
 podman build \
   --file "$ROOT/guest/backend.Containerfile" \
+  --build-context patches="$ROOT/.github/workflows/ci/patches/llama.cpp" \
   --build-arg BACKEND_BASE_IMAGE="$BACKEND_BASE_IMAGE" \
   --build-arg LLAMA_CPP_REPO="$LLAMA_CPP_REPO" \
   --build-arg LLAMA_CPP_COMMIT="$LLAMA_CPP_COMMIT" \

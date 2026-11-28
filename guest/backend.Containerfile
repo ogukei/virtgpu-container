@@ -39,6 +39,12 @@ RUN git clone --filter=blob:none "${LLAMA_CPP_REPO}" src \
  && git -C src fetch --quiet origin "${LLAMA_CPP_COMMIT}" \
  && git -C src checkout --quiet --detach "${LLAMA_CPP_COMMIT}"
 
+# Changes to the frontend that are not upstream; see each patch's message. They come from
+# .github/workflows/ci/patches/llama.cpp, which build-backend.sh hands over as the build context
+# "patches". The host side (build-ggml.sh) is built without them.
+COPY --from=patches . patches/
+RUN for p in patches/*.patch; do git -C src apply "../$p" || exit 1; echo "llama.cpp patch: $(basename "$p")"; done
+
 # Only the frontend is built. The configure step downloads venus_hw.h from gitlab.freedesktop.org
 # (ExternalProject): network needed, and the header is checked against the pin. Its license text
 # goes out with the library; llama.cpp's own is in the repository's licenses/.
