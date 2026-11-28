@@ -2,14 +2,14 @@
 
 GPU in containers on macOS: llama.cpp (GGML) at near-native speed.
 
-A container on a Mac normally cannot use the GPU, so llama.cpp falls back to the CPU.
+Containers on a Mac normally cannot use the GPU, so llama.cpp in a container runs on the CPU.
 virtgpu-container gives it the GPU.
 
 - Fast: llama.cpp generates at 0.97x its native speed.
-- Isolated: containers run in a small VM and see only the directories you share. The VM's
-  processes on the Mac are sandboxed by macOS (Seatbelt).
-- Familiar: you keep using the `docker` and `podman` CLIs you already have, and you run the
-  llama.cpp project's own container images.
+- Isolated: containers run in a small VM, inside a macOS sandbox (Seatbelt), and see only the
+  directories you allow.
+- Familiar: use the `docker` or `podman` CLI you already have, with the llama.cpp project's
+  own images.
 
 ## Requirements
 
