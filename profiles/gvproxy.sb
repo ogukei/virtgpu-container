@@ -5,7 +5,7 @@
 (deny network-outbound (remote ip "localhost:*") (with message "virtgpu-container-kit-loopback"))
 ;; The Mac's own LAN addresses cannot be expressed here (SBPL accepts only "*" or "localhost" as
 ;; the host of a remote ip filter); `virtgpu-container up` installs an nftables output filter in the guest
-;; instead (lib/machine.sh guest_block_host_ips).
+;; instead (src/cli/guest.rs block_host_ips).
 ;; the only kit process that reads secrets: the gateway API token and the ssh identity it uses
 ;; to forward the podman socket (file-read* on the same operation name as the deny -> last wins)
 (allow file-read* file-read-metadata

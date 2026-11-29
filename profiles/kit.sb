@@ -1,6 +1,5 @@
 ;; kit.sb — base Seatbelt profile for the processes `virtgpu-container` starts (gvproxy, krunkit, and the
-;; CLI's own port forwarder). Deny-default allowlist, narrower than dev.sb and
-;; nested inside it on the development Mac. Each unit gets this profile plus its fragment
+;; CLI's own port forwarder). Deny-default allowlist. Each unit gets this profile plus its fragment
 ;; (gvproxy.sb, krunkit.sb, forwarder.sb).
 ;;
 ;; Parameters (passed by the CLI, src/kit/sandbox.rs launch()):
@@ -116,7 +115,7 @@
 ;; file-read* regardless of order; same-operation rules: last match wins. Re-allow on both names.
 (allow file-read* (subpath (param "BUNDLE")) (subpath (param "STATE")) (subpath (param "MODELS")))
 (allow file-read-metadata (subpath (param "BUNDLE")) (subpath (param "STATE")) (subpath (param "MODELS")))
-;; secrets (gvproxy token, ssh key, GitHub PAT) are for the CLI; gvproxy re-allows its two files
+;; secrets (gvproxy token, ssh key) are for the CLI; gvproxy re-allows its two files
 (deny file-read* (subpath (string-append (param "STATE") "/secrets")) (with message "virtgpu-container-kit-secrets"))
 (deny file-read-metadata (subpath (string-append (param "STATE") "/secrets")) (with message "virtgpu-container-kit-secrets"))
 

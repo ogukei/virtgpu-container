@@ -1,7 +1,8 @@
 #!/bin/bash
-# profiles/tests.sh — acceptance tests for the Seatbelt profiles (dev.sb / kit.sb).
-# Default mode: run INSIDE the sandbox (e.g. over ssh as agent under dev.sb). kit.sb no longer
-# lets a process start shell tools, so the generated kit profiles are checked with --profiles.
+# profiles/tests.sh — acceptance tests for the Seatbelt profiles.
+# Default mode: run INSIDE a sandbox. kit.sb lets a process start no shell tool, so this mode
+# needs a copy of kit.sb that also allows the commands below; the generated profiles themselves
+# are checked with --profiles.
 # Every "must fail" command must fail; every "must work" command must succeed.
 # Exit status 1 if any expectation is violated. No test leaves files behind on success.
 set -u
@@ -62,7 +63,7 @@ expect_ok() {
 }
 
 echo "sandbox acceptance tests  KIT=$KIT  STATE=$STATE  OWNER_HOME=$OWNER_HOME  sandbox=${VIRTGPU_CONTAINER_SANDBOX:-?}"
-echo "(run under the base kit.sb or dev.sb; per-process fragments deny the network on purpose)"
+echo "(run under a profile made from the base kit.sb; per-process fragments deny the network on purpose)"
 echo "-- must fail"
 expect_fail "read owner file"            cat "$OWNER_HOME/.ssh/known_hosts"
 expect_fail "list owner home"            ls "$OWNER_HOME"
