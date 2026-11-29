@@ -165,6 +165,23 @@ containers you name, see [Keeping a container off the GPU](#keeping-a-container-
 
 A ready-made chat server with a web UI is in [examples/](../examples/README.md).
 
+## What has been run
+
+llama.cpp does more than chat. These kinds of model were run on the GPU, in the llama.cpp
+project's images, with the llama.cpp of this release (v1.0.0):
+
+| Kind | Model | With |
+| --- | --- | --- |
+| Text generation | Gemma 3 4B, Gemma 4 E2B, Gemma 4 26B A4B, Llama 3.2 3B | `llama-server`, `llama-bench` |
+| Image input | Gemma 3 4B with its projector (`mmproj`) | `llama-server` |
+| Embeddings | EmbeddingGemma 300M | `llama-server --embedding` |
+| Text to speech | Qwen3-TTS | `llama-tts`, in the `full` image |
+
+Image input is about 18x faster with the GPU: the part of a model that reads an image runs on
+it too, and a prompt with one image took 2.4 seconds against 43 with that part on the VM's CPU
+(`--no-mmproj-offload`; Gemma 3 4B on an M4 Pro, one run each, the same answer). The examples
+pass `--no-mmproj`, for text alone: leave it out to send images.
+
 ## Speed
 
 The figure in the README, 0.98x, compares llama.cpp in a container with llama.cpp on macOS
