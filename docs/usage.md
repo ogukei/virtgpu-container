@@ -525,6 +525,9 @@ used: buffer and buffer type handles, the ranges that are read and written, the 
 shared memory, and the types, operations and tensor ids of a graph, which is decoded from a copy
 that the VM cannot change. What the operations of a graph do with its shapes is not checked.
 
+Past these checks, what keeps work on the GPU from the rest of the Mac is macOS itself: the GPU
+keeps each process's memory apart. That is Apple's to maintain, so keep macOS up to date.
+
 The sandbox and these checks limit what a mistake or a misbehaving container can do to the Mac.
 They do not make virtgpu-container a place for workloads you do not trust: on the GPU path the
 guest still has a library in the VM's host process work for it, and containers in the VM are
