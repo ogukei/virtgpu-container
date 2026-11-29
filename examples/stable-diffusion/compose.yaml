@@ -1,0 +1,34 @@
+# Image generation (stable-diffusion.cpp with Qwen-Image 2.1 Turbo) on the Apple GPU via
+# virtgpu-container.
+#
+#   virtgpu-container up
+#   export DOCKER_HOST="$(virtgpu-container socket)"
+#   export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+#   docker compose build
+#   docker compose run --rm models
+#   docker compose run --rm -T generate "a lovely cat holding a sign that says hello" > cat.png
+#
+# The model is under the Qwen Research License: non-commercial use only (examples/README.md).
+services:
+  # downloads the model's three files into the volume (9.9 GB) and checks them
+  models:
+    build: &build
+      context: .
+      args:
+        # the image is built against the llama.cpp of this release, named by the tag's last part
+        LLAMA_CPP_TAG: ${LLAMA_CPP_TAG:?set it first with  export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"}
+    image: virtgpu-container-stable-diffusion
+    entrypoint: ["models"]
+    volumes:
+      - models:/models
+
+  # one picture on standard output: run it with -T, so that no terminal gets in the way
+  generate:
+    build: *build
+    image: virtgpu-container-stable-diffusion
+    entrypoint: ["generate"]
+    volumes:
+      - models:/models
+
+volumes:
+  models:

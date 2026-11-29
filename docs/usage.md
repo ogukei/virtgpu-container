@@ -182,6 +182,9 @@ it too, and a prompt with one image took 2.4 seconds against 43 with that part o
 (`--no-mmproj-offload`; Gemma 3 4B on an M4 Pro, one run each, the same answer). The examples
 pass `--no-mmproj`, for text alone: leave it out to send images.
 
+Image generation runs on the GPU too, with stable-diffusion.cpp built for this release: the
+[stable-diffusion example](../examples/README.md#stable-diffusion).
+
 ## Speed
 
 The figure in the README, 0.98x, compares llama.cpp in a container with llama.cpp on macOS
@@ -222,7 +225,7 @@ run, on the CPU.
 The VM gives every container two things: the GPU device (`/dev/dri`) and the backend as a
 library, `/opt/virtgpu-container/libggml-virtgpu.so`, with `GGML_BACKEND_PATH` naming it.
 llama.cpp loads the backend named by that variable. Every container gets both, whatever its
-image; a program that is not llama.cpp ignores them. (With `virtgpu-container gpu --on-request`
+image; a program that is not built on ggml ignores them. (With `virtgpu-container gpu --on-request`
 a container gets the device only when it asks for it: see
 [Keeping a container off the GPU](#keeping-a-container-off-the-gpu).)
 
@@ -236,6 +239,7 @@ llama.cpp's own reserves the size of its result. It fits a llama.cpp of that com
 | The llama.cpp project's image at the tag `virtgpu-container image-tag` prints (`server`, `light` or `full`) | yes |
 | An image built `FROM` one of these | yes: the backend comes from the VM, not from the image |
 | Another program with llama.cpp inside (for example `llama-cpp-python`), built with `GGML_BACKEND_DL`, in an image with libdrm, whose llama.cpp has the ggml of this release | yes, when the program loads the backends: see the [llama-python example](../examples/README.md#llama-python) |
+| A program on ggml that is not llama.cpp (for example stable-diffusion.cpp), built against the ggml of this release with `GGML_BACKEND_DL`, in an image with libdrm | yes: see the [stable-diffusion example](../examples/README.md#stable-diffusion) |
 | A llama.cpp image of another release, or a moving tag such as `server` | not supported: it may load the backend and then fail or give wrong results |
 | llama.cpp built without `GGML_BACKEND_DL` (backends loaded at run time), or in an image without libdrm | no: it runs on the CPU |
 
@@ -487,7 +491,8 @@ without the device still starts. llama.cpp in it finds no GPU, says so in lines 
   running VM uses.
 - `virtgpu-container gpu --all` goes back to giving every container the device.
 - The examples in this repository name no device: with `--on-request`, add `devices` to the
-  service that runs llama.cpp (in `llama-python`, the `python` service).
+  service that runs llama.cpp (in `llama-python`, the `python` service; in `stable-diffusion`,
+  the `generate` service).
 - This is about the GPU alone. A container still reaches the Internet and your LAN, and sees
   what is mounted into it.
 

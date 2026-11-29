@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: virtgpu-container <noreply@github.com>
+Date: Sun, 29 Nov 2026 19:30:00 +0900
+Subject: [PATCH] Build with tensor names of 64 characters
+
+stable-diffusion.cpp refuses to build unless ggml's tensor names hold
+160 characters (GGML_MAX_NAME). It ships a ggml that is built that way.
+
+Here it is built against the ggml of llama.cpp, whose names hold 64. The
+length is part of struct ggml_tensor, and the GPU backend of
+virtgpu-container sends that structure to the Mac as it is, so both
+ends have to agree on it, and the Mac side is llama.cpp's.
+
+Take the check out. Names are then cut at 63 characters: a model whose
+weights differ only after the 63rd character of their names would be
+loaded wrongly.
+---
+ src/core/ggml_extend.h | 2 --
+ 1 file changed, 2 deletions(-)
+
+diff --git a/src/core/ggml_extend.h b/src/core/ggml_extend.h
+index 1f0a42c..8514b6f 100644
+--- a/src/core/ggml_extend.h
++++ b/src/core/ggml_extend.h
+@@ -15,8 +15,6 @@ constexpr uint32_t GGML_PRECISION_F32_ROCM   = 1u << 1;
+ 
+ #define EPS 1e-05f
+ 
+-static_assert(GGML_MAX_NAME >= 160, "GGML_MAX_NAME must be at least 160");
+-
+ ggml_tensor* ggml_ext_cont(GGMLRunnerContext* runner_ctx, ggml_tensor* x);
+ 
+ // torch like permute

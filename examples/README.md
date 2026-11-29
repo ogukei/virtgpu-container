@@ -9,10 +9,18 @@ compose reaches Docker Desktop, where the containers run without the GPU.
 | [llama-chat](llama-chat/compose.yaml) | `llama-server` with Gemma 3 4B: chat in the browser at http://127.0.0.1:8080, and an OpenAI-compatible API. 16 GB Mac or more. |
 | [llama-api](llama-api/compose.yaml) | A Python program in a container of its own asks `llama-server` one question through that API, with the OpenAI SDK. |
 | [llama-python](llama-python/compose.yaml) | llama.cpp from Python: `llama-cpp-python` in a venv asks Gemma 3 4B one question. |
+| [stable-diffusion](stable-diffusion/compose.yaml) | Image generation: stable-diffusion.cpp, built for the GPU of this release, makes a picture from a prompt with Qwen-Image 2.1 Turbo. |
 
 The examples download Gemma 3 4B, which Google provides under the
 [Gemma Terms of Use](https://ai.google.dev/gemma/terms). Gemma 4, named below for a larger
 model, is Apache-2.0.
+
+The stable-diffusion example downloads Qwen-Image 2.1 Turbo and its VAE, which are under the
+[Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE):
+for non-commercial use, that is research or evaluation, and nothing else. Its text encoder,
+Qwen3-VL 8B, is Apache-2.0. That license is the model's; it has nothing to do with the license
+of virtgpu-container. The files come from three repositories on Hugging Face: the model as
+quantized by Unsloth, the VAE as repackaged by Comfy-Org, and the text encoder from Qwen.
 
 In llama-chat and llama-api the image is the llama.cpp project's, at the tag of the release that
 this version of virtgpu-container pairs with. The compose files take the tag from
@@ -120,3 +128,66 @@ Three things make a program on `llama-cpp-python` use the GPU:
   [Limitations](../docs/usage.md#it-has-to-be-the-llamacpp-of-this-release)). The pinned one was
   tried with the llama.cpp that this release is built for (v1.0.0); another may load the backend
   and then fail or give wrong results.
+
+## stable-diffusion
+
+llama.cpp does not make pictures. [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)
+does, on the same ggml, and this example builds it so that it runs on the GPU here.
+
+```sh
+virtgpu-container up
+export DOCKER_HOST="$(virtgpu-container socket)"
+export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+cd examples/stable-diffusion
+docker compose build
+docker compose run --rm models
+docker compose run --rm -T generate "a lovely cat holding a sign that says hello" > cat.png
+```
+
+- `build` compiles ggml and stable-diffusion.cpp in the VM, two files at a time so that the
+  compiler fits the VM's memory: about five minutes on an M4 Pro.
+- `models` downloads the model's three files into a volume, 9.9 GB of the VM's disk, and checks
+  each against its SHA-256. Run again, it only checks.
+- `generate` writes one picture, a PNG of 1024x1024, to its standard output, and
+  stable-diffusion.cpp's log to the terminal. `-T` keeps a terminal from getting in the way of
+  the picture. On an M4 Pro it takes about four minutes.
+
+The log says where each part of the model runs:
+
+```
+auto-fit: --backend "diffusion=[virtgpu] MTL0,te=[virtgpu] MTL0,vae=[virtgpu] MTL0"
+```
+
+What follows the prompt goes to `sd-cli`, after the options of
+[generate.sh](stable-diffusion/generate.sh). A smaller picture is quicker, 384x384 took 31
+seconds, and the seed is 42 unless you name one (a negative one is random):
+
+```sh
+docker compose run --rm -T generate "a lighthouse at dusk, oil painting" -W 384 -H 384 -s 7 > lighthouse.png
+```
+
+What makes stable-diffusion.cpp use the GPU, and what to know about it:
+
+- It is built against the ggml of the llama.cpp that this release of virtgpu-container is built
+  for, with backends loaded at run time ([Dockerfile](stable-diffusion/Dockerfile)). The commit
+  comes from `LLAMA_CPP_TAG`: after an upgrade of virtgpu-container, build again. The image of
+  the stable-diffusion.cpp project itself does not run on the GPU here.
+- The build applies two patches to stable-diffusion.cpp's source
+  ([patches/](stable-diffusion/patches/)), each of which says what it changes and why. One of
+  them cuts the names of a model's weights at 63 characters. Qwen-Image 2.1 Turbo loads
+  correctly that way.
+- The image is stable-diffusion.cpp's `sd-cli` as a whole, and `generate` is only a set of
+  options for this model. Another model that stable-diffusion.cpp supports can be tried by
+  running `sd-cli` yourself (`docker compose run --rm --entrypoint sd-cli generate ...`), with
+  its files and its output (`-o`) under `/models`, the volume. None was tried on the GPU: a
+  model whose weights have long names may load wrongly, and one that needs an operation the
+  Mac's GPU does not run in that form may stop the VM.
+- The model's weights take about 9 GB of the Mac's memory. The example was tried on a Mac with
+  64 GB.
+- It was tried with llama.cpp v1.0.0 and stable-diffusion.cpp `master-1104-5dcfa79`, the commit
+  the Dockerfile names.
+- The picture is not the same, pixel for pixel, as the one a CPU makes from the same prompt and
+  seed: the two compute in a different order. On the GPU the same prompt and seed give the same
+  picture again.
+- With `virtgpu-container gpu --on-request`, add `devices: ["/dev/dri"]` to the `generate`
+  service.
