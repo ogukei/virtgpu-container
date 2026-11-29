@@ -118,4 +118,5 @@ Three things make a program on `llama-cpp-python` use the GPU:
 - The version of `llama-cpp-python` is pinned. It compiles the llama.cpp that it vendors, which
   has to fit the GPU backend of this release of virtgpu-container (see
   [Limitations](../docs/usage.md#it-has-to-be-the-llamacpp-of-this-release)). The pinned one was
-  tried with v0.0.7-dev.19; another may load the backend and then fail or give wrong results.
+  tried with the llama.cpp that this release is built for (v1.0.0); another may load the backend
+  and then fail or give wrong results.

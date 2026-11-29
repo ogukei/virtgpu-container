@@ -206,9 +206,10 @@ library, `/opt/virtgpu-container/libggml-virtgpu.so`, with `GGML_BACKEND_PATH` n
 llama.cpp loads the backend named by that variable. Every container gets both, whatever its
 image; a program that is not llama.cpp ignores them.
 
-The library is built from one llama.cpp commit, the one the Mac side is built from, with one
-change: it asks the Mac which operations the GPU runs, where llama.cpp's own takes every
-operation (`.github/workflows/ci/patches/llama.cpp/`). It fits a llama.cpp of that commit:
+The library is built from one llama.cpp commit, the one the Mac side is built from, with two
+changes (`.github/workflows/ci/patches/llama.cpp/`): it asks the Mac which operations the GPU
+runs, where llama.cpp's own takes every operation, and how much memory an operation needs, where
+llama.cpp's own reserves the size of its result. It fits a llama.cpp of that commit:
 
 | Image | GPU |
 | --- | --- |
