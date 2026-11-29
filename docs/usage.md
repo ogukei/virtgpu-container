@@ -175,7 +175,7 @@ The GPU does more than chat. These kinds of model were run on it with this relea
 | Text generation | Gemma 3 4B, Gemma 4 E2B, Gemma 4 26B A4B, Llama 3.2 3B | `llama-server`, `llama-bench` |
 | Image input | Gemma 3 4B with its projector (`mmproj`) | `llama-server` |
 | Embeddings | EmbeddingGemma 300M | `llama-server --embedding` |
-| Text to speech | Qwen3-TTS | `llama-tts`, in the `full` image |
+| Text to speech | Qwen3-TTS | `llama-server` (the [llama-tts example](../examples/README.md#llama-tts)); `llama-tts`, in the `full` image |
 | Image generation | Qwen-Image 2.1, Qwen-Image 2.1 Turbo | `sd-cli` of stable-diffusion.cpp, built as in the [stable-diffusion example](../examples/README.md#stable-diffusion) |
 
 Image input is about 18x faster with the GPU: the part of a model that reads an image runs on

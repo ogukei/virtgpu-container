@@ -8,12 +8,13 @@ compose reaches Docker Desktop, where the containers run without the GPU.
 |---------|------|
 | [llama-chat](llama-chat/compose.yaml) | `llama-server` with Gemma 3 4B: chat in the browser at http://127.0.0.1:8080, with pictures as well as text, and an OpenAI-compatible API. 16 GB Mac or more. |
 | [llama-api](llama-api/compose.yaml) | A Python program in a container of its own asks `llama-server` one question through that API, with the OpenAI SDK. |
+| [llama-tts](llama-tts/compose.yaml) | Text to speech: `llama-server` with Qwen3-TTS turns a sentence into a WAV file, through the OpenAI-compatible API. |
 | [llama-python](llama-python/compose.yaml) | llama.cpp from Python: `llama-cpp-python` in a venv asks Gemma 3 4B one question. |
 | [stable-diffusion](stable-diffusion/compose.yaml) | Image generation: stable-diffusion.cpp, built for the GPU of this release, makes a picture from a prompt with Qwen-Image 2.1 Turbo. |
 
 The examples download Gemma 3 4B, which Google provides under the
 [Gemma Terms of Use](https://ai.google.dev/gemma/terms). Gemma 4, named below for a larger
-model, is Apache-2.0.
+model, is Apache-2.0. So is Qwen3-TTS, the model of the llama-tts example.
 
 The stable-diffusion example downloads Qwen-Image 2.1 Turbo and its VAE, which are under the
 [Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE):
@@ -22,7 +23,7 @@ Qwen3-VL 8B, is Apache-2.0. That license is the model's; it has nothing to do wi
 of virtgpu-container. The files come from three repositories on Hugging Face: the model as
 quantized by Unsloth, the VAE as repackaged by Comfy-Org, and the text encoder from Qwen.
 
-In llama-chat and llama-api the image is the llama.cpp project's, at the tag of the release that
+In llama-chat, llama-api and llama-tts the image is the llama.cpp project's, at the tag of the release that
 this version of virtgpu-container pairs with. The compose files take the tag from
 `LLAMA_CPP_TAG`:
 
@@ -97,6 +98,46 @@ environment:
 An application that already talks to OpenAI needs the same two settings, with the service name
 of the server in the URL; `llama-server` asks for no key. A program on the Mac reaches the
 server of llama-chat at `http://127.0.0.1:8080/v1`.
+
+## llama-tts
+
+Text to speech. `llama-server`, in the same image as llama-chat, loads
+[Qwen3-TTS](https://huggingface.co/ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF) and answers a
+sentence with a WAV file.
+
+```sh
+virtgpu-container up
+export DOCKER_HOST="$(virtgpu-container socket)"
+export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+cd examples/llama-tts
+docker compose up -d
+docker compose logs -f
+```
+
+The first start downloads the model (1.5 GB). When the log says "listening on
+http://0.0.0.0:8080", from another shell on the Mac:
+
+```sh
+curl http://127.0.0.1:8081/v1/audio/speech -H 'Content-Type: application/json' \
+  -d '{"input": "Hello from a container."}' -o hello.wav
+afplay hello.wav
+```
+
+The port on the Mac is 8081, so that this example runs next to llama-chat. `docker compose down`
+stops the server.
+
+- `/v1/audio/speech` is the endpoint of the OpenAI API. The answer is a WAV file (24 kHz, mono),
+  where OpenAI's answers with MP3.
+- Another language goes next to the sentence: `{"input": "こんにちは。", "lang": "ja"}`. The
+  model speaks ten, listed in
+  [llama.cpp's notes on text to speech](https://github.com/ggml-org/llama.cpp/blob/master/tools/tts/README.md).
+- The server answers one request at a time (`-np 1` in the compose file), a short sentence in
+  a little over a second on an M4 Pro. With llama-server's usual four slots, each slot that has
+  spoken holds about 1.2 GB of the VM's memory, which a VM of 4 GiB does not have for more than
+  two: the server is then killed (the container exits with 137).
+- The voice changes from one request to the next. `"seed": 42` gives the same voice each time.
+  A recording gives its voice, through the server's own endpoint:
+  `curl http://127.0.0.1:8081/tts -F "input=Hello." -F "speaker_ref=@voice.wav;type=audio/wav" -o hello.wav`
 
 ## llama-python
 

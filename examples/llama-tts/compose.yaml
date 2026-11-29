@@ -1,0 +1,31 @@
+# Text to speech: llama.cpp's server with Qwen3-TTS on the Apple GPU via virtgpu-container.
+#
+#   virtgpu-container up
+#   export DOCKER_HOST="$(virtgpu-container socket)"
+#   export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+#   docker compose up -d
+#   curl http://127.0.0.1:8081/v1/audio/speech -H 'Content-Type: application/json' \
+#     -d '{"input": "Hello from a container."}' -o hello.wav
+#   afplay hello.wav
+services:
+  llama:
+    image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG:?set it first with  export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"}
+    command:
+      - -hf
+      - ${LLAMA_HF_REPO:-ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF}
+      - -ngl
+      - "99"
+      # One request at a time. llama-server otherwise keeps four slots, and each one that has
+      # spoken holds about 1.2 GB of the VM's memory: the third request gets the server killed
+      # in a VM of 4 GiB.
+      - -np
+      - "1"
+    environment:
+      LLAMA_CACHE: /cache
+    volumes:
+      - llama-cache:/cache
+    ports:
+      - "8081:8080"               # 8081 on the Mac, so that it runs next to llama-chat
+
+volumes:
+  llama-cache:
