@@ -167,8 +167,8 @@ A ready-made chat server with a web UI is in [examples/](../examples/README.md).
 
 ## What has been run
 
-llama.cpp does more than chat. These kinds of model were run on the GPU, in the llama.cpp
-project's images, with the llama.cpp of this release (v1.0.0):
+The GPU does more than chat. These kinds of model were run on it with this release
+(llama.cpp v1.0.0), all but the last in the llama.cpp project's images:
 
 | Kind | Model | With |
 | --- | --- | --- |
@@ -176,15 +176,13 @@ project's images, with the llama.cpp of this release (v1.0.0):
 | Image input | Gemma 3 4B with its projector (`mmproj`) | `llama-server` |
 | Embeddings | EmbeddingGemma 300M | `llama-server --embedding` |
 | Text to speech | Qwen3-TTS | `llama-tts`, in the `full` image |
+| Image generation | Qwen-Image 2.1, Qwen-Image 2.1 Turbo | `sd-cli` of stable-diffusion.cpp, built as in the [stable-diffusion example](../examples/README.md#stable-diffusion) |
 
 Image input is about 18x faster with the GPU: the part of a model that reads an image runs on
 it too, and a prompt with one image took 2.4 seconds against 43 with that part on the VM's CPU
 (`--no-mmproj-offload`; Gemma 3 4B on an M4 Pro, one run each, the same answer). The
 [llama-chat example](../examples/README.md#llama-chat) runs that way: attach a picture in its
 web UI.
-
-Image generation runs on the GPU too, with stable-diffusion.cpp built for this release: the
-[stable-diffusion example](../examples/README.md#stable-diffusion).
 
 ## Speed
 
