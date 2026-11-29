@@ -1,5 +1,6 @@
 //! The command-line side: what a user runs.
 
+pub mod gpu;
 pub mod guest;
 pub mod info;
 pub mod machine;

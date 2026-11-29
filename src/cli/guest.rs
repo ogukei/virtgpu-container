@@ -3,6 +3,7 @@
 use std::net::IpAddr;
 use std::process::Stdio;
 
+use crate::kit::gpu::Gpu;
 use crate::kit::paths::Kit;
 use crate::kit::{shares, ssh};
 use crate::ui::{log, sanitize, warn};
@@ -147,6 +148,29 @@ pub fn install_backend(kit: &Kit) {
     if !ssh::run(kit, &[], "systemctl --user try-restart podman.service") {
         warn("guest: could not restart podman's API service; containers may lack the GPU backend");
     }
+}
+
+/// Runs in the guest as root; $1 = all | on-request. The device is a default of the VM's podman
+/// when every container gets it, in a file of its own, and there is no such file otherwise:
+/// podman adds a container's own devices to its defaults and has no way to take a default away
+/// from one container.
+const APPLY_GPU: &str = r#"set -e
+if [ "$1" = all ]; then
+  printf '[containers]\ndevices = ["/dev/dri"]\n' > /etc/containers/containers.conf.d/10-virtgpu-container.conf
+else
+  rm -f /etc/containers/containers.conf.d/10-virtgpu-container.conf
+fi"#;
+
+/// Give the GPU device to the containers that `gpu` names, and to no other. True when the VM
+/// does so from here on: the file is as chosen, and podman's API service read it (it is
+/// restarted if it runs, for the reason given at `install_backend`).
+///
+/// A container keeps the devices it was created with, so this is about containers created from
+/// now on. That includes the time before this runs: the API is reachable as soon as the VM is,
+/// and until here podman has the choice of the VM's last start.
+pub fn apply_gpu(kit: &Kit, gpu: Gpu) -> bool {
+    let remote = format!("sudo sh -c {} sh {}", sh_quote(APPLY_GPU), gpu.as_str());
+    ssh::run(kit, &[], &remote) && ssh::run(kit, &[], "systemctl --user try-restart podman.service")
 }
 
 /// One line about the guest: kernel, GPU device nodes, podman socket state.

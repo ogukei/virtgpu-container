@@ -22,7 +22,7 @@ under one state directory.
 
   virtgpu-container up                       start the VM
   virtgpu-container down                     stop the VM (clean guest power-off)
-  virtgpu-container status                   processes, listening ports, port rules, shares, pins
+  virtgpu-container status                   processes, listening ports, port rules, shares, gpu, pins
   virtgpu-container socket                   print the API URL (plain string), e.g.
                                                export DOCKER_HOST=\"$(virtgpu-container socket)\"
                                                docker context create virtgpu-container --docker \"host=$(virtgpu-container socket)\"
@@ -41,6 +41,11 @@ under one state directory.
                                              127.0.0.1:8080 this Mac alone
   virtgpu-container ports --unpublish ADDRESS:PORT
                                              remove a rule; a port that no rule covers is not published
+
+  virtgpu-container gpu                      print which containers get the GPU (at first 'all')
+  virtgpu-container gpu --on-request         only a container started with --device /dev/dri gets the GPU,
+                                             so one that runs what it is told to can be kept off it
+  virtgpu-container gpu --all                every container gets the GPU
 
   virtgpu-container update-vm                update the VM's OS to the version this release ships (up does it too)
   virtgpu-container reset                    wipe the VM disk (Ignition runs again on the next up)
@@ -94,7 +99,15 @@ fn run() -> Result<ExitCode> {
     }
     if !matches!(
         cmd,
-        "up" | "down" | "status" | "share" | "ports" | "update-vm" | "reset" | "ssh" | "logs"
+        "up" | "down"
+            | "status"
+            | "share"
+            | "ports"
+            | "gpu"
+            | "update-vm"
+            | "reset"
+            | "ssh"
+            | "logs"
     ) {
         bail!("unknown command: {cmd} (try: virtgpu-container help)");
     }
@@ -110,6 +123,7 @@ fn run() -> Result<ExitCode> {
         "status" => cli::info::status(&kit),
         "share" => cli::machine::share(&kit, rest)?,
         "ports" => cli::ports::ports(&kit, rest)?,
+        "gpu" => cli::gpu::gpu(&kit, rest)?,
         "logs" => cli::info::logs(&kit, rest)?,
         "ssh" => {
             let code = cli::machine::ssh_cmd(&kit, rest)?;

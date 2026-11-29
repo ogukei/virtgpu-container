@@ -88,9 +88,7 @@ const IGNITION_TAIL: &str = r#""]}]},
   "storage": {
     "files": [
       {"path": "/etc/hostname", "mode": 420, "overwrite": true, "contents": {"source": "data:,virtgpu-container"}},
-      {"path": "/var/lib/systemd/linger/core", "mode": 420, "overwrite": true, "contents": {"source": "data:,"}},
-      {"path": "/etc/containers/containers.conf.d/10-virtgpu-container.conf", "mode": 420, "overwrite": true,
-       "contents": {"source": "data:,%5Bcontainers%5D%0Adevices%20%3D%20%5B%22%2Fdev%2Fdri%22%5D%0A"}}
+      {"path": "/var/lib/systemd/linger/core", "mode": 420, "overwrite": true, "contents": {"source": "data:,"}}
     ],
     "links": [
       {"path": "/etc/systemd/user/sockets.target.wants/podman.socket", "target": "/usr/lib/systemd/user/podman.socket", "overwrite": true, "hard": false}

@@ -74,7 +74,7 @@ it and configures it. Every `up` also puts the GPU backend that containers load 
 pulls no image: docker does that where an image is first used.
 
 See what is running (processes, the ports that listen, the rules for published ports, shared
-directories, pinned versions):
+directories, which containers get the GPU, pinned versions):
 
 ```sh
 virtgpu-container status
@@ -160,7 +160,8 @@ image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG}
 
 Every container in the VM gets the GPU device (`/dev/dri`) and llama.cpp's GPU backend by
 default, so no `--device` flag is needed: the VM's podman is configured to hand them over. Which
-programs can use them is under [Limitations](#limitations).
+programs can use them is under [Limitations](#limitations). To give the device only to the
+containers you name, see [Keeping a container off the GPU](#keeping-a-container-off-the-gpu).
 
 A ready-made chat server with a web UI is in [examples/](../examples/README.md).
 
@@ -204,7 +205,9 @@ run, on the CPU.
 The VM gives every container two things: the GPU device (`/dev/dri`) and the backend as a
 library, `/opt/virtgpu-container/libggml-virtgpu.so`, with `GGML_BACKEND_PATH` naming it.
 llama.cpp loads the backend named by that variable. Every container gets both, whatever its
-image; a program that is not llama.cpp ignores them.
+image; a program that is not llama.cpp ignores them. (With `virtgpu-container gpu --on-request`
+a container gets the device only when it asks for it: see
+[Keeping a container off the GPU](#keeping-a-container-off-the-gpu).)
 
 The library is built from one llama.cpp commit, the one the Mac side is built from, with two
 changes (`.github/workflows/ci/patches/llama.cpp/`): it asks the Mac which operations the GPU
@@ -421,6 +424,56 @@ The quotes keep the shell from expanding the `*`. Put the first rule back with:
 virtgpu-container ports --publish '127.0.0.1:*'
 ```
 
+## Keeping a container off the GPU
+
+At first every container gets the GPU device. That suits containers that run llama.cpp. It also
+gives the device to a container that runs what it is told to, such as an agent with a shell
+that carries out the commands a model proposes; and a container that has the device can send
+requests over the GPU path to the Mac (see [Sandboxing](#sandboxing)).
+
+To give the device only to the containers that ask for it:
+
+```sh
+virtgpu-container gpu --on-request
+```
+
+A change applies when the VM starts: if it is running, run `virtgpu-container down` and then
+`virtgpu-container up`. The choice is remembered. A container keeps the devices it was created
+with, so one that was created before the change has to be created again (`docker compose up
+--force-recreate`, or remove it and run it again).
+
+From then on a container gets the GPU when it is started with the device:
+
+```sh
+docker run --rm --device /dev/dri "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" --list-devices
+```
+
+In a compose file, name the device in the service that runs llama.cpp and in no other:
+
+```yaml
+services:
+  llama:
+    image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG}
+    devices:
+      - /dev/dri
+  agent:
+    image: my-agent
+    environment:
+      OPENAI_BASE_URL: http://llama:8080/v1
+```
+
+Here `agent` reaches the model through llama.cpp's API and has no GPU device. A container
+without the device still starts. llama.cpp in it finds no GPU, says so in lines that start with
+`ggml-virtgpu`, and runs on the CPU: `--list-devices` shows which it is.
+
+- `virtgpu-container gpu` prints the choice, `all` or `on-request`, and `status` shows what the
+  running VM uses.
+- `virtgpu-container gpu --all` goes back to giving every container the device.
+- The examples in this repository name no device: with `--on-request`, add `devices` to the
+  service that runs llama.cpp (in `llama-python`, the `python` service).
+- This is about the GPU alone. A container still reaches the Internet and your LAN, and sees
+  what is mounted into it.
+
 ## VM size
 
 Three variables set the size of the VM at `virtgpu-container up`. They are not saved: the next
@@ -532,7 +585,9 @@ keeps each process's memory apart. That is Apple's to maintain, so keep macOS up
 The sandbox and these checks limit what a mistake or a misbehaving container can do to the Mac.
 They do not make virtgpu-container a place for workloads you do not trust: on the GPU path the
 guest still has a library in the VM's host process work for it, and containers in the VM are
-not isolated from each other on the GPU. Run only models and images you trust.
+not isolated from each other on the GPU. Run only models and images you trust. A container can
+be kept off the GPU path altogether: see
+[Keeping a container off the GPU](#keeping-a-container-off-the-gpu).
 
 `profiles/tests.sh` is the acceptance test: commands that must be denied, and a few that must
 work. After `virtgpu-container up`, `profiles/tests.sh --profiles <bundle> <state>` (from a

@@ -11,6 +11,7 @@ use rustix::fs::{FlockOperation, flock};
 use rustix::process::Signal;
 
 use crate::cli::{guest, notice, setup, vmos};
+use crate::kit::gpu::{self, Gpu};
 use crate::kit::paths::Kit;
 use crate::kit::sandbox::launch;
 use crate::kit::units::{self, Unit};
@@ -184,12 +185,18 @@ fn require_disk_free(kit: &Kit) -> Result<()> {
     Ok(())
 }
 
-const RESTART_TO_APPLY: &str = "virtgpu-container down, then up to apply";
+pub const RESTART_TO_APPLY: &str = "virtgpu-container down, then up to apply";
 
 /// The running VM was started with other shares than the user has configured since. virtio-fs
 /// devices and krunkit's profile are fixed at start.
 pub fn shares_pending(kit: &Kit) -> bool {
     units::alive(kit, Unit::Krunkit).is_some() && shares::configured(kit) != shares::active(kit)
+}
+
+/// The running VM was started with another choice of `gpu` than the user has made since. podman
+/// reads its defaults when its API service starts.
+pub fn gpu_pending(kit: &Kit) -> bool {
+    units::alive(kit, Unit::Krunkit).is_some() && gpu::configured(kit).ok() != gpu::active(kit).ok()
 }
 
 /// `share add DIR[:w]` / `share rm DIR` / `share ls`.
@@ -247,6 +254,11 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
                 "the shares changed since it started: {RESTART_TO_APPLY}"
             ));
         }
+        if gpu_pending(kit) {
+            log(format!(
+                "`gpu` changed since it started: {RESTART_TO_APPLY}"
+            ));
+        }
         return Ok(());
     }
     if krunkit || gvproxy {
@@ -254,6 +266,7 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
         down(kit);
     }
     let _lock = up_lock(kit)?;
+    let gpu = gpu::activate(kit)?;
     shares::activate(kit)?;
     rotate_logs(kit);
     remove_run_files(kit);
@@ -272,6 +285,21 @@ pub fn up(kit: &Kit, args: &[String]) -> Result<()> {
         log("restarting the VM into the updated OS");
         down(kit);
         start_vm(kit, false)?;
+    }
+    // before anything else in the guest: until this is done, podman has the choice of the last start
+    if guest::apply_gpu(kit, gpu) {
+        if gpu == Gpu::OnRequest {
+            log(format!("gpu: {}", gpu.describe()));
+        }
+    } else if gpu == Gpu::OnRequest {
+        // not a warning: the VM may still hand the device to every container
+        down(kit);
+        bail!(
+            "could not apply `gpu --on-request` in the VM, so the VM was stopped: its containers \
+             might have got the GPU. Try `virtgpu-container up` again"
+        );
+    } else {
+        warn("guest: could not give containers the GPU device");
     }
     guest::block_host_ips(kit);
     guest::mount_shares(kit);

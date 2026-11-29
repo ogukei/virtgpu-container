@@ -1,6 +1,7 @@
 //! Shared by the command-line side and the long-running processes: state layout, pid tokens,
 //! Seatbelt profiles, pins, ssh to the guest, HTTP over unix sockets.
 
+pub mod gpu;
 pub mod http;
 pub mod paths;
 pub mod pins;

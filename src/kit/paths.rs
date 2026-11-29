@@ -115,6 +115,12 @@ impl Kit {
     pub fn ports_file(&self) -> PathBuf {
         self.machine().join("ports")
     }
+    pub fn gpu_file(&self) -> PathBuf {
+        self.machine().join("gpu")
+    }
+    pub fn active_gpu_file(&self) -> PathBuf {
+        self.machine().join("gpu.active")
+    }
     pub fn firstboot_mark(&self) -> PathBuf {
         self.machine().join(".ignition-pending")
     }

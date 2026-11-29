@@ -7,7 +7,7 @@ use hyper::Method;
 use crate::cli::{machine, notice};
 use crate::kit::paths::Kit;
 use crate::kit::units::{self, Unit};
-use crate::kit::{http, pins, ports, shares};
+use crate::kit::{gpu, http, pins, ports, shares};
 use crate::ui::{Context, Result, bail, sanitize};
 
 /// The forwards that gvproxy holds, as it reports them ("127.0.0.1:8080 -> 192.168.127.2:8080 ...").
@@ -80,6 +80,19 @@ pub fn status(kit: &Kit) {
     }
     if machine::shares_pending(kit) {
         println!("share  : `share ls` differs; virtgpu-container down, then up to apply");
+    }
+    // the same for the GPU: what the running VM was started with, or what the next `up` uses
+    let gpu = if running {
+        gpu::active(kit)
+    } else {
+        gpu::configured(kit)
+    };
+    match gpu {
+        Ok(gpu) => println!("gpu    : {}", gpu.describe()),
+        Err(e) => println!("gpu    : {e}"),
+    }
+    if machine::gpu_pending(kit) {
+        println!("gpu    : `gpu` differs; virtgpu-container down, then up to apply");
     }
     println!(
         "pins   : llama.cpp {}  virgl {}  libkrun {}  krunkit {}  FCOS {}",
