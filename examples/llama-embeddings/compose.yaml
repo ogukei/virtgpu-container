@@ -1,0 +1,38 @@
+# Search a text by meaning: embeddings from llama.cpp's server on the Apple GPU via
+# virtgpu-container.
+#
+#   virtgpu-container up
+#   export DOCKER_HOST="$(virtgpu-container socket)"
+#   export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+#   cat ../../docs/*.md | docker compose run --rm -T search "How do I keep a container off the GPU?"
+#   docker compose down
+services:
+  llama:
+    image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG:?set it first with  export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"}
+    command:
+      - -hf
+      - ${LLAMA_HF_REPO:-ggml-org/embeddinggemma-300M-GGUF}
+      - --embedding               # serve /v1/embeddings
+      - -ngl
+      - "99"
+      # A text is embedded in one piece. llama-server otherwise takes 512 tokens at a time and
+      # refuses a longer text; 2048 is as much as this model reads.
+      - -ub
+      - "2048"
+    environment:
+      LLAMA_CACHE: /cache
+    volumes:
+      - llama-cache:/cache
+
+  # Only `llama` uses the GPU. The text comes in on standard input, since a container sees no
+  # file of the Mac's: run it with -T, so that no terminal gets in the way.
+  search:
+    build: .
+    depends_on:
+      - llama
+    environment:
+      OPENAI_BASE_URL: http://llama:8080/v1
+      OPENAI_API_KEY: unused      # llama-server asks for no key; the SDK wants one to be set
+
+volumes:
+  llama-cache:

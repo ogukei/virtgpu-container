@@ -9,11 +9,12 @@ compose reaches Docker Desktop, where the containers run without the GPU.
 | [llama-chat](llama-chat/compose.yaml) | `llama-server` with Gemma 3 4B: chat in the browser at http://127.0.0.1:8080, with pictures as well as text, and an OpenAI-compatible API. 16 GB Mac or more. |
 | [llama-api](llama-api/compose.yaml) | A Python program in a container of its own asks `llama-server` one question through that API, with the OpenAI SDK. |
 | [llama-tts](llama-tts/compose.yaml) | Text to speech: `llama-server` with Qwen3-TTS turns a sentence into a WAV file, through the OpenAI-compatible API. |
+| [llama-embeddings](llama-embeddings/compose.yaml) | Search by meaning: `llama-server` with EmbeddingGemma embeds a text, and a Python program finds the passages that answer a question. |
 | [llama-python](llama-python/compose.yaml) | llama.cpp from Python: `llama-cpp-python` in a venv asks Gemma 3 4B one question. |
 | [stable-diffusion](stable-diffusion/compose.yaml) | Image generation: stable-diffusion.cpp, built for the GPU of this release, makes a picture from a prompt with Qwen-Image 2.1 Turbo. |
 
-The examples download Gemma 3 4B, which Google provides under the
-[Gemma Terms of Use](https://ai.google.dev/gemma/terms). Gemma 4, named below for a larger
+The examples download Gemma 3 4B, and llama-embeddings downloads EmbeddingGemma, which Google
+provides under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms). Gemma 4, named below for a larger
 model, is Apache-2.0. So is Qwen3-TTS, the model of the llama-tts example.
 
 The stable-diffusion example downloads Qwen-Image 2.1 Turbo and its VAE, which are under the
@@ -23,7 +24,7 @@ Qwen3-VL 8B, is Apache-2.0. That license is the model's; it has nothing to do wi
 of virtgpu-container. The files come from three repositories on Hugging Face: the model as
 quantized by Unsloth, the VAE as repackaged by Comfy-Org, and the text encoder from Qwen.
 
-In llama-chat, llama-api and llama-tts the image is the llama.cpp project's, at the tag of the release that
+In llama-chat, llama-api, llama-tts and llama-embeddings the image is the llama.cpp project's, at the tag of the release that
 this version of virtgpu-container pairs with. The compose files take the tag from
 `LLAMA_CPP_TAG`:
 
@@ -138,6 +139,58 @@ stops the server.
 - The voice changes from one request to the next. `"seed": 42` gives the same voice each time.
   A recording gives its voice, through the server's own endpoint:
   `curl http://127.0.0.1:8081/tts -F "input=Hello." -F "speaker_ref=@voice.wav;type=audio/wav" -o hello.wav`
+
+## llama-embeddings
+
+Search by meaning. `llama-server` loads
+[EmbeddingGemma](https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF) and turns texts into
+embeddings; a Python program in a container of its own uses them to find the passages of a text
+that answer a question. Here the text is the documentation of virtgpu-container:
+
+```sh
+virtgpu-container up
+export DOCKER_HOST="$(virtgpu-container socket)"
+export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+cd examples/llama-embeddings
+cat ../../docs/*.md | docker compose run --rm -T search "Can another computer on my network connect to the server?"
+docker compose down
+```
+
+`run` builds the image of the program, starts `llama-server` with it, and prints the three
+passages closest to the question, each with its score and the heading it stands under:
+
+```
+0.46  Reaching a port from another machine
+      Without a rule, an SSH tunnel from the other machine reaches the port too, when Remote Login is
+      on for the Mac. The port then appears on that machine's `127.0.0.1`:
+      ...
+
+0.44  Reaching a port from another machine
+      To let other machines reach a port, for example to call llama.cpp's API from another computer,
+      add a rule for it on `0.0.0.0`:
+      ...
+
+0.38  Ports and network
+      - `-p HOST:GUEST` works as with Docker Desktop. A published port listens on the Mac's
+        `127.0.0.1` unless a rule says otherwise (below), and host ports below 1024 are not forwarded.
+      ...
+```
+
+The first run downloads the model (0.3 GB): the program waits for the server meanwhile, without
+saying so, and `docker compose logs llama` shows what the server is doing. `down` stops the
+server. On an M4 Pro the documentation, about fifty passages, is embedded in 0.8 seconds.
+
+- The search goes by meaning, not by words: the first passage has neither "computer" nor
+  "connect" in it. A question in another language works too: the model was trained on over a
+  hundred.
+- The text comes in on standard input, since a container sees no file of the Mac's: any text
+  does, for example `cat ~/notes/*.md`. `-T` keeps a terminal out of the way.
+- [search.py](llama-embeddings/search.py) is the OpenAI SDK (`client.embeddings.create`) and a
+  hundred lines in all. It cuts the text into passages of at most 1,200 characters, at Markdown
+  headings and blank lines where there are any, and embeds them again on every run: a program
+  that searches often would keep the embeddings.
+- `llama-server` runs with `-ub 2048`, to embed a passage in one piece: it otherwise takes 512
+  tokens at a time and refuses a longer text.
 
 ## llama-python
 
