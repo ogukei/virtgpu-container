@@ -6,7 +6,7 @@ compose reaches Docker Desktop, where the containers run without the GPU.
 
 | example | what |
 |---------|------|
-| [llama-chat](llama-chat/compose.yaml) | `llama-server` with Gemma 3 4B: chat in the browser at http://127.0.0.1:8080, and an OpenAI-compatible API. 16 GB Mac or more. |
+| [llama-chat](llama-chat/compose.yaml) | `llama-server` with Gemma 3 4B: chat in the browser at http://127.0.0.1:8080, with pictures as well as text, and an OpenAI-compatible API. 16 GB Mac or more. |
 | [llama-api](llama-api/compose.yaml) | A Python program in a container of its own asks `llama-server` one question through that API, with the OpenAI SDK. |
 | [llama-python](llama-python/compose.yaml) | llama.cpp from Python: `llama-cpp-python` in a venv asks Gemma 3 4B one question. |
 | [stable-diffusion](stable-diffusion/compose.yaml) | Image generation: stable-diffusion.cpp, built for the GPU of this release, makes a picture from a prompt with Qwen-Image 2.1 Turbo. |
@@ -46,8 +46,8 @@ In the logs, wait for "listening on http://0.0.0.0:8080"; until then the web UI 
 unavailable". After `down` the model stays in the `llama-cache` volume (`down -v` removes it).
 
 The first start pulls the image (about 290 MB), then downloads the model into the `llama-cache`
-volume (2.5 GB) and shows no progress in the logs. To see how far it is, from
-another shell:
+volume (3.3 GB: the model, and the part of it that reads images) and shows no progress in the
+logs. To see how far it is, from another shell:
 
 ```sh
 export DOCKER_HOST="$(virtgpu-container socket)"
@@ -61,7 +61,8 @@ Another model from Hugging Face: `LLAMA_HF_REPO=<repo>[:<quant>] docker compose 
 `LLAMA_HF_REPO=ggml-org/gemma-4-26B-A4B-it-GGUF:Q8_0`. That model is 26.9 GB and runs on a Mac
 with 64 GB of memory; the download takes a while. For models of that size, prefer a directory
 on the Mac shared with `share add` (see "Models" in [docs/usage.md](../docs/usage.md#models)):
-they then survive `virtgpu-container reset` and use no VM disk.
+they then survive `virtgpu-container reset` and use no VM disk. A model that reads images
+brings that part with it, as Gemma 4 does; on the GPU, only Gemma 3's was tried.
 
 Gemma 4 reasons before it answers. The web UI shows the reasoning apart from the answer, and
 the API returns it as `reasoning_content` next to `content`.

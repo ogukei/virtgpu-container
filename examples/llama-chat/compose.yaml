@@ -11,7 +11,6 @@ services:
     command:
       - -hf
       - ${LLAMA_HF_REPO:-ggml-org/gemma-3-4b-it-GGUF}
-      - --no-mmproj               # text chat only
       - -ngl
       - "99"
       - -c

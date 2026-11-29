@@ -179,8 +179,9 @@ project's images, with the llama.cpp of this release (v1.0.0):
 
 Image input is about 18x faster with the GPU: the part of a model that reads an image runs on
 it too, and a prompt with one image took 2.4 seconds against 43 with that part on the VM's CPU
-(`--no-mmproj-offload`; Gemma 3 4B on an M4 Pro, one run each, the same answer). The examples
-pass `--no-mmproj`, for text alone: leave it out to send images.
+(`--no-mmproj-offload`; Gemma 3 4B on an M4 Pro, one run each, the same answer). The
+[llama-chat example](../examples/README.md#llama-chat) runs that way: attach a picture in its
+web UI.
 
 Image generation runs on the GPU too, with stable-diffusion.cpp built for this release: the
 [stable-diffusion example](../examples/README.md#stable-diffusion).

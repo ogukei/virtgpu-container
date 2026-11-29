@@ -11,7 +11,7 @@ services:
     command:
       - -hf
       - ${LLAMA_HF_REPO:-ggml-org/gemma-3-4b-it-GGUF}
-      - --no-mmproj               # text chat only
+      - --no-mmproj               # the program sends text only: leave out the part that reads images
       - -ngl
       - "99"
       - -c
