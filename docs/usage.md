@@ -246,6 +246,20 @@ llama.cpp's own reserves the size of its result. It fits a llama.cpp of that com
 virtgpu-container the tag may be another one: a compose file or a script that takes it from
 `virtgpu-container image-tag` follows, and one with the tag written out does not.
 
+### One program on the GPU at a time
+
+The Mac side runs one llama.cpp backend, and the first program that loads the GPU backend has
+it until it exits. A program that starts meanwhile does not fall back to the CPU. It stops at
+once with this line, `--list-devices` included:
+
+```
+ggml-virtgpu: virtgpu_load_library: the API Remoting backend library failed to initialize its backend library: apir code=7)
+```
+
+Stop the first one and start the second again. `docker ps` lists the containers that run, and
+`docker compose down` in an example's directory stops that example. One `llama-server` answers
+several requests at once, so several programs can share it through its API.
+
 ### Nothing fails when the GPU is not used
 
 llama.cpp falls back to the CPU and is slow. To see what a container has, list its devices; the

@@ -4,7 +4,7 @@
 #   export DOCKER_HOST="$(virtgpu-container socket)"
 #   export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 #   docker compose up -d
-#   curl http://127.0.0.1:8081/v1/audio/speech -H 'Content-Type: application/json' \
+#   curl http://127.0.0.1:8080/v1/audio/speech -H 'Content-Type: application/json' \
 #     -d '{"input": "Hello from a container."}' -o hello.wav
 #   afplay hello.wav
 services:
@@ -25,7 +25,7 @@ services:
     volumes:
       - llama-cache:/cache
     ports:
-      - "8081:8080"               # 8081 on the Mac, so that it runs next to llama-chat
+      - "8080:8080"
 
 volumes:
   llama-cache:

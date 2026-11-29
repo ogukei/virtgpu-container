@@ -96,6 +96,8 @@ again. To remove everything, see [Uninstall](docs/usage.md#uninstall).
   they can call llama.cpp's server through its OpenAI-compatible API.
 - Use the llama.cpp project's image at the tag `virtgpu-container image-tag` prints. Other
   versions are not supported.
+- One program uses the GPU at a time. A second one stops when it starts, until the first has
+  exited.
 - Nothing fails without the GPU: llama.cpp falls back to the CPU. `--list-devices` shows whether
   a container has it.
 

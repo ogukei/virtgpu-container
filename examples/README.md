@@ -4,6 +4,9 @@ Every command here talks to the kit's VM, not Docker Desktop: set `DOCKER_HOST` 
 (or use a docker context, see [docs/usage.md](../docs/usage.md#connecting-your-cli)). Without it,
 compose reaches Docker Desktop, where the containers run without the GPU.
 
+Run one example at a time, and `docker compose down` before the next: one program uses the GPU
+at a time (see [Limitations](../docs/usage.md#one-program-on-the-gpu-at-a-time)).
+
 | example | what |
 |---------|------|
 | [llama-chat](llama-chat/compose.yaml) | `llama-server` with Gemma 3 4B: chat in the browser at http://127.0.0.1:8080, with pictures as well as text, and an OpenAI-compatible API. 16 GB Mac or more. |
@@ -119,13 +122,12 @@ The first start downloads the model (1.5 GB). When the log says "listening on
 http://0.0.0.0:8080", from another shell on the Mac:
 
 ```sh
-curl http://127.0.0.1:8081/v1/audio/speech -H 'Content-Type: application/json' \
+curl http://127.0.0.1:8080/v1/audio/speech -H 'Content-Type: application/json' \
   -d '{"input": "Hello from a container."}' -o hello.wav
 afplay hello.wav
 ```
 
-The port on the Mac is 8081, so that this example runs next to llama-chat. `docker compose down`
-stops the server.
+`docker compose down` stops the server.
 
 - `/v1/audio/speech` is the endpoint of the OpenAI API. The answer is a WAV file (24 kHz, mono),
   where OpenAI's answers with MP3.
@@ -138,7 +140,7 @@ stops the server.
   two: the server is then killed (the container exits with 137).
 - The voice changes from one request to the next. `"seed": 42` gives the same voice each time.
   A recording gives its voice, through the server's own endpoint:
-  `curl http://127.0.0.1:8081/tts -F "input=Hello." -F "speaker_ref=@voice.wav;type=audio/wav" -o hello.wav`
+  `curl http://127.0.0.1:8080/tts -F "input=Hello." -F "speaker_ref=@voice.wav;type=audio/wav" -o hello.wav`
 
 ## llama-embeddings
 
