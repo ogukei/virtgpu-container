@@ -228,10 +228,11 @@ image; a program that is not built on ggml ignores them. (With `virtgpu-containe
 a container gets the device only when it asks for it: see
 [Keeping a container off the GPU](#keeping-a-container-off-the-gpu).)
 
-The library is built from one llama.cpp commit, the one the Mac side is built from, with two
+The library is built from one llama.cpp commit, the one the Mac side is built from, with three
 changes (`.github/workflows/ci/patches/llama.cpp/`): it asks the Mac which operations the GPU
 runs, where llama.cpp's own takes every operation, and how much memory an operation needs, where
-llama.cpp's own reserves the size of its result. It fits a llama.cpp of that commit:
+llama.cpp's own reserves the size of its result; and it says so in words when another program
+has the GPU. It fits a llama.cpp of that commit:
 
 | Image | GPU |
 | --- | --- |
@@ -250,10 +251,10 @@ virtgpu-container the tag may be another one: a compose file or a script that ta
 
 The Mac side runs one llama.cpp backend, and the first program that loads the GPU backend has
 it until it exits. A program that starts meanwhile does not fall back to the CPU. It stops at
-once with this line, `--list-devices` included:
+once with this line and exit status 1, `--list-devices` included:
 
 ```
-ggml-virtgpu: virtgpu_load_library: the API Remoting backend library failed to initialize its backend library: apir code=7)
+ggml-virtgpu: the GPU is in use by another program, and one program uses it at a time. Stop that program and start this one again.
 ```
 
 Stop the first one and start the second again. `docker ps` lists the containers that run, and

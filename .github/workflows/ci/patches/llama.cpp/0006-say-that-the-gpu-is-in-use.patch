@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: virtgpu-container <noreply@github.com>
+Date: Sun, 29 Nov 2026 23:30:00 +0900
+Subject: [PATCH] Say that the GPU is in use
+
+The host side keeps one GGML backend, in one set of globals
+(ggml/src/ggml-virtgpu/backend/backend-dispatched.cpp), so one program
+uses the GPU at a time. To a second program that loads the frontend
+while the first one runs, it answers APIR_BACKEND_INITIALIZE_ALREADY_INITED.
+
+The frontend aborts on that answer as on any other failure to
+initialize, with the number and a stack trace:
+
+    virtgpu_load_library: the API Remoting backend library failed to
+    initialize its backend library: apir code=7)
+
+Nothing in it tells the reader that another program has the GPU, which
+is the one thing to know: stopping that program is all it takes.
+
+For that answer alone, print what happened and what to do, and exit
+with status 1 and no stack trace. Every other failure is as before.
+
+Only the frontend changes.
+---
+ ggml/src/ggml-virtgpu/virtgpu.cpp | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/ggml/src/ggml-virtgpu/virtgpu.cpp b/ggml/src/ggml-virtgpu/virtgpu.cpp
+index e3ae1cc75..545588668 100644
+--- a/ggml/src/ggml-virtgpu/virtgpu.cpp
++++ b/ggml/src/ggml-virtgpu/virtgpu.cpp
+@@ -1,5 +1,6 @@
+ #include "virtgpu.h"
+ #include "ggml-remoting.h"
++#include "backend/shared/apir_backend.h"
+ 
+ #include <stdio.h>
+ #include <unistd.h>
+@@ -167,6 +168,17 @@ static ApirLoadLibraryReturnCode virtgpu_load_library(virtgpu * gpu) {
+                    __func__, apir_ret, apir_load_library_error(apir_ret));
+     } else {
+         uint32_t lib_ret = apir_ret - APIR_LOAD_LIBRARY_INIT_BASE_INDEX;
++        // MODIFIED by virtgpu-container: the host has one backend, for one program at a time, and
++        // answers a second program with ALREADY_INITED. Say so in words and stop, where upstream
++        // aborts with the code and a stack trace as for any other failure. _exit and not exit:
++        // this runs while the program that loads the backend is still setting itself up.
++        if (lib_ret == APIR_BACKEND_INITIALIZE_ALREADY_INITED) {
++            fflush(stdout);
++            fprintf(stderr, GGML_VIRTGPU "the GPU is in use by another program, and one program uses it at a "
++                                         "time. Stop that program and start this one again.\n");
++            fflush(stderr);
++            _exit(EXIT_FAILURE);
++        }
+         GGML_ABORT(GGML_VIRTGPU
+                    "%s: the API Remoting backend library failed to initialize its backend library: apir code=%d)",
+                    __func__, lib_ret);
