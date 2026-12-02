@@ -26,7 +26,7 @@ llama.cpp / ggml                                   MIT      licenses/llama.cpp.t
   https://github.com/ggml-org/llama.cpp  (commit LLAMA_CPP_COMMIT in VERSIONS)
   Copyright (c) 2023-2026 The ggml authors. The Metal shader library is embedded in
   libggml-metal.
-  MODIFIED: built with the patches in .github/workflows/ci/patches/llama.cpp/ applied. Three of
+  MODIFIED: built with the patches in .github/workflows/ci/patches/llama.cpp/ applied. Four of
   them change these libraries, in ggml/src/ggml-virtgpu/backend/:
     0002-check-what-the-guest-sends.patch      libggml-virtgpu-backend checks what the guest
                                                sends before it uses it
@@ -35,6 +35,9 @@ llama.cpp / ggml                                   MIT      licenses/llama.cpp.t
     0004-free-the-graph-of-the-last-request.patch
                                                libggml-virtgpu-backend frees what it allocates
                                                for a graph, which upstream never does
+    0007-let-one-context-hold-the-backend.patch
+                                               libggml-virtgpu-backend serves the one program
+                                               that has the backend, and no other
   Each change is marked in the source with a comment starting "MODIFIED by virtgpu-container".
 
 llama.cpp, GGML-VirtGPU frontend for containers    MIT      licenses/llama.cpp.txt

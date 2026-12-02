@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: virtgpu-container <noreply@github.com>
+Date: Mon, 30 Nov 2026 00:30:00 +0900
+Subject: [PATCH] Let one context hold the backend
+
+The host side keeps one GGML backend, one list of buffers and one log
+file for the whole process. virglrenderer calls it once per context,
+that is once per program in the VM that loads the frontend, and passes
+the context's id to apir_backend_initialize, apir_backend_deinit and
+apir_backend_dispatcher. None of the three used the id.
+
+So when a second program started while a first one ran:
+
+- apir_backend_initialize opened the log file again and loaded the GGML
+  library again before it found the backend initialized and refused.
+- virglrenderer keeps the library handle and the dispatch function of a
+  context that was refused. When that context went away, it called
+  apir_backend_deinit, which freed every buffer in the list, those of
+  the first program, and closed the log file. The first program's next
+  graph named buffers that were gone, and the VM's host process stopped
+  in the Metal backend.
+- Requests of the refused context still reached apir_backend_dispatcher
+  and were carried out on the first program's backend.
+
+Remember which context holds the backend. Another context is refused in
+apir_backend_initialize before anything is touched, its
+apir_backend_deinit does nothing, and its requests are refused.
+
+One program still uses the GPU at a time. Only the host side changes.
+---
+ ggml/src/ggml-virtgpu/backend/backend.cpp | 30 +++++++++++++++++++++++++++++-
+ 1 file changed, 29 insertions(+), 1 deletion(-)
+
+diff --git a/ggml/src/ggml-virtgpu/backend/backend.cpp b/ggml/src/ggml-virtgpu/backend/backend.cpp
+index 535a05f3e..30769f3e4 100644
+--- a/ggml/src/ggml-virtgpu/backend/backend.cpp
++++ b/ggml/src/ggml-virtgpu/backend/backend.cpp
+@@ -18,6 +18,12 @@
+ static void * backend_library_handle = NULL;
+ static FILE * apir_logfile           = NULL;
+ 
++// MODIFIED by virtgpu-container: the context that the backend below belongs to. The backend, its
++// buffers and the log file are one set for the whole process, so one context has them at a time,
++// and no other context may initialize, use or release them.
++static bool     backend_held    = false;
++static uint32_t backend_held_by = 0;
++
+ static void log_to_file_callback(enum ggml_log_level level, const char * text, void * user_data) {
+     FILE * logfile = (FILE *) user_data;
+     fprintf(logfile, "[%d] %s", level, text);
+@@ -26,7 +32,13 @@ static void log_to_file_callback(enum ggml_log_level level, const char * text, v
+ 
+ extern "C" {
+ void apir_backend_deinit(uint32_t virgl_ctx_id) {
+-    GGML_UNUSED(virgl_ctx_id);
++    // MODIFIED by virtgpu-container: virglrenderer calls this for every context that loaded the
++    // library, the ones that were refused in apir_backend_initialize included. Only the context
++    // that has the backend releases it.
++    if (!backend_held || virgl_ctx_id != backend_held_by) {
++        return;
++    }
++    backend_held = false;
+ 
+     auto buffers = apir_get_track_backend_buffers();
+     for (const auto & buffer : buffers) {
+@@ -52,6 +64,16 @@ void apir_backend_deinit(uint32_t virgl_ctx_id) {
+ ApirLoadLibraryReturnCode apir_backend_initialize(uint32_t virgl_ctx_id, struct virgl_apir_callbacks * virgl_cbs) {
+     const char * dlsym_error;
+ 
++    // MODIFIED by virtgpu-container: refuse a second context here, before the log file is opened
++    // again and the GGML library is loaded again on its behalf.
++    if (backend_held) {
++        GGML_LOG_WARN(GGML_VIRTGPU_BCK "%s: context %u asks for the backend, which context %u has\n", __func__,
++                      virgl_ctx_id, backend_held_by);
++        return (ApirLoadLibraryReturnCode) (APIR_LOAD_LIBRARY_INIT_BASE_INDEX + APIR_BACKEND_INITIALIZE_ALREADY_INITED);
++    }
++    backend_held    = true;
++    backend_held_by = virgl_ctx_id;
++
+     const char * apir_log_to_file = getenv(APIR_LLAMA_CPP_LOG_TO_FILE_ENV);
+     if (apir_log_to_file) {
+         apir_logfile = fopen(apir_log_to_file, "w");
+@@ -128,6 +150,12 @@ uint32_t apir_backend_dispatcher(uint32_t               virgl_ctx_id,
+         .iface  = virgl_cbs,
+     };
+ 
++    // MODIFIED by virtgpu-container: a context that was refused still reaches this function.
++    if (!backend_held || virgl_ctx_id != backend_held_by) {
++        GGML_LOG_ERROR(GGML_VIRTGPU_BCK "%s: context %u does not have the backend\n", __func__, virgl_ctx_id);
++        return APIR_BACKEND_FORWARD_INDEX_INVALID;
++    }
++
+     if (cmd_type >= APIR_BACKEND_DISPATCH_TABLE_COUNT) {
+         GGML_LOG_ERROR(GGML_VIRTGPU_BCK "%s: Received an invalid dispatch index (%d >= %d)\n", __func__, cmd_type,
+                        APIR_BACKEND_DISPATCH_TABLE_COUNT);

@@ -613,7 +613,8 @@ virglrenderer and the Mac side of llama.cpp's GGML-VirtGPU backend. virtgpu-cont
 both with patches (`.github/workflows/ci/patches/`) that check what a request names before it is
 used: buffer and buffer type handles, the ranges that are read and written, the size of the
 shared memory, and the types, operations and tensor ids of a graph, which is decoded from a copy
-that the VM cannot change. What the operations of a graph do with its shapes is not checked.
+that the VM cannot change. Requests are taken from the one program that has the backend and
+from no other. What the operations of a graph do with its shapes is not checked.
 
 Past these checks, what keeps work on the GPU from the rest of the Mac is macOS itself: the GPU
 keeps each process's memory apart. That is Apple's to maintain, so keep macOS up to date.
