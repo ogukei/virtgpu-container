@@ -25,9 +25,9 @@ brew trust ogukei/virtgpu-container
 brew install ogukei/virtgpu-container/virtgpu-container
 ```
 
-`brew trust` lets Homebrew load what this tap holds: the cask `virtgpu-container` and the formula
-`virtgpu-container-fcos`, the Fedora CoreOS image that the VM disk is made from. The formula is a
-dependency of the cask and is installed with it; Homebrew downloads it from Fedora (about 1 GB).
+`brew trust` lets Homebrew load what this tap holds: the cask `virtgpu-container` and a formula
+with the Fedora CoreOS image that the VM disk is made from. The formula is a dependency of the
+cask and is installed with it; Homebrew downloads it from Fedora (about 1 GB).
 
 Upgrade to a new release with:
 
@@ -36,17 +36,21 @@ brew upgrade virtgpu-container
 ```
 
 Stop the VM first (`virtgpu-container down`): an upgrade replaces the files a running VM was
-started from.
+started from. When a release moves to a newer Fedora CoreOS, the upgrade downloads that image
+too: it is a formula of its own, named after the Fedora CoreOS release
+(`virtgpu-container-fcos@45.20261030.3.1`, for example). The image of the release before is
+then unused: Homebrew removes it the next time it cleans up, and `brew autoremove` does so at
+once.
 
 Development builds, which have tags like `v1.2.3-dev.4`, come before a release and do not reach
 the cask above. To try them, install the cask `virtgpu-container@dev` in its place. It follows
-every build, and each release as well, so it is never behind. It has a formula of its own for
-the Fedora CoreOS image, `virtgpu-container-dev-fcos`. The two casks install the same command, so
-uninstall one before installing the other; the VM, its images and volumes stay as they are.
+every build, and each release as well, so it is never behind. The two casks install the same
+command, so uninstall one before installing the other; the VM, its images and volumes stay as
+they are.
 
 ```sh
 virtgpu-container down
-brew uninstall virtgpu-container virtgpu-container-fcos
+brew uninstall virtgpu-container
 brew install ogukei/virtgpu-container/virtgpu-container@dev
 ```
 
@@ -606,10 +610,14 @@ Security fixes reach you as releases of virtgpu-container: every component is pi
 
 ```sh
 virtgpu-container down
-brew uninstall virtgpu-container virtgpu-container-fcos   # or: virtgpu-container@dev virtgpu-container-dev-fcos
+brew uninstall virtgpu-container
 brew untap ogukei/virtgpu-container
 rm -rf ~/Library/Application\ Support/virtgpu-container
 ```
+
+With the cask `virtgpu-container@dev`, uninstall that one. Homebrew removes the Fedora CoreOS
+image with the cask, as a dependency that nothing needs any more (`brew autoremove` does it if
+that is turned off).
 
 The last command removes the state directory: the VM disk (up to 60 GiB) with its images and
 volumes, the logs, the ssh key, and anything you put in its `models/`.

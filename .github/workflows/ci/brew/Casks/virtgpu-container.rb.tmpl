@@ -14,10 +14,10 @@
 # The archive is VirtgpuContainer.app: signed with a Developer ID certificate, notarized, with the
 # ticket stapled. Homebrew quarantines a cask's download and leaves the check to Gatekeeper. The
 # containers are the llama.cpp project's images, which the user's docker pulls from that
-# project's registry; nothing of them is in the archive. The Fedora CoreOS image is the formula @FCOS_FORMULA@
-# of this tap, a dependency: Homebrew fetches it from Fedora, and an upgrade of virtgpu-container
-# neither fetches nor copies it again. Homebrew loads a dependency from this tap only when the
-# tap is trusted (`brew trust`).
+# project's registry; nothing of them is in the archive. The Fedora CoreOS image is a formula of
+# this tap, a dependency: Homebrew fetches it from Fedora. The formula's name carries the FCOS
+# release, so an upgrade of virtgpu-container fetches an image only when the release pins a newer
+# one. Homebrew loads a dependency from this tap only when the tap is trusted (`brew trust`).
 cask "@CASK@" do
   version "@VERSION@"
   sha256 "@BUNDLE_SHA256@"

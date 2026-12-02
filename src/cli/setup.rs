@@ -166,14 +166,18 @@ fn sha256_file(path: &Path) -> Result<String> {
 pub fn prepare_disk(kit: &Kit) -> Result<()> {
     let gz = kit.fcos_image();
     if !gz.is_file() {
-        let formula = kit
-            .fcos_formula()
-            .map(|f| format!(" (the Homebrew formula {f} installs it)"));
+        // Not the formula by name: Homebrew removes an image that the tap's cask no longer names,
+        // which is this one once the tap has a release that pins a newer Fedora CoreOS, and
+        // that release's tap no longer has the formula. Reinstalling the cask installs the
+        // image of the release it brings.
+        let reinstall = kit
+            .cask()
+            .map(|c| format!(" (brew reinstall {c} installs it)"));
         bail!(
             "Fedora CoreOS {} is missing: {}{}",
             pins::FCOS_RELEASE,
             gz.display(),
-            formula.unwrap_or_default()
+            reinstall.unwrap_or_default()
         );
     }
     if sha256_file(&gz)? != pins::FCOS_RAW_GZ_SHA256 {

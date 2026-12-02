@@ -204,28 +204,30 @@ impl Kit {
     pub fn cask(&self) -> Option<&str> {
         self.caskroom_dir()?.file_name()?.to_str()
     }
-    /// The formula with the Fedora CoreOS image that the cask depends on: each cask has its own,
-    /// named after it. A formula's name cannot have the `@` of `virtgpu-container@dev`.
-    pub fn fcos_formula(&self) -> Option<String> {
-        Some(format!("{}-fcos", self.cask()?.replace('@', "-")))
-    }
     /// The command that upgrades this installation, if Homebrew made it.
     pub fn brew_upgrade(&self) -> Option<String> {
         Some(format!("brew upgrade {}", self.cask()?))
     }
     /// The pinned Fedora CoreOS image that `up` expands into the VM disk. Under Homebrew it is
-    /// the file of the cask's FCOS formula, whose version is the FCOS release. Outside Homebrew
-    /// it is a file next to the app (nothing can be added inside the app).
+    /// the file of a formula that the cask depends on. The formula's name carries the FCOS
+    /// release (.github/workflows/ci/make-tap-files.sh): a cask that pins a newer release then
+    /// depends on a formula that is not installed, and Homebrew installs it when it upgrades
+    /// the cask. A dependency that is installed in any version Homebrew leaves as it is, so
+    /// under one name an upgrade kept the image of the release before. Outside Homebrew the
+    /// image is a file next to the app (nothing can be added inside the app).
     pub fn fcos_image(&self) -> PathBuf {
         let name = format!("fcos-{}.raw.gz", pins::FCOS_RELEASE);
-        match self.brew_prefix().zip(self.fcos_formula()) {
-            Some((prefix, formula)) => prefix
-                .join("Cellar")
-                .join(&formula)
-                .join(pins::FCOS_RELEASE)
-                .join("share")
-                .join(&formula)
-                .join(name),
+        match self.brew_prefix() {
+            Some(prefix) => {
+                let formula = format!("virtgpu-container-fcos@{}", pins::FCOS_RELEASE);
+                prefix
+                    .join("Cellar")
+                    .join(&formula)
+                    .join(pins::FCOS_RELEASE)
+                    .join("share")
+                    .join(&formula)
+                    .join(name)
+            }
             None => self
                 .bundle
                 .ancestors()
@@ -334,17 +336,18 @@ mod tests {
             state: PathBuf::from("/Users/me/state"),
         };
         let name = format!("fcos-{}.raw.gz", pins::FCOS_RELEASE);
+        let formula = format!("virtgpu-container-fcos@{}", pins::FCOS_RELEASE);
+        let image = Path::new("/opt/homebrew/Cellar")
+            .join(&formula)
+            .join(pins::FCOS_RELEASE)
+            .join("share")
+            .join(&formula)
+            .join(&name);
         let brew = kit(
             "/opt/homebrew/Caskroom/virtgpu-container/0.0.4-dev.1/VirtgpuContainer.app/Contents",
         );
         assert_eq!(brew.brew_prefix(), Some(Path::new("/opt/homebrew")));
-        assert_eq!(
-            brew.fcos_image(),
-            Path::new("/opt/homebrew/Cellar/virtgpu-container-fcos")
-                .join(pins::FCOS_RELEASE)
-                .join("share/virtgpu-container-fcos")
-                .join(&name)
-        );
+        assert_eq!(brew.fcos_image(), image);
         assert_eq!(brew.cask(), Some("virtgpu-container"));
         assert_eq!(
             brew.brew_upgrade().as_deref(),
@@ -359,13 +362,8 @@ mod tests {
             dev.brew_upgrade().as_deref(),
             Some("brew upgrade virtgpu-container@dev")
         );
-        assert_eq!(
-            dev.fcos_image(),
-            Path::new("/opt/homebrew/Cellar/virtgpu-container-dev-fcos")
-                .join(pins::FCOS_RELEASE)
-                .join("share/virtgpu-container-dev-fcos")
-                .join(&name)
-        );
+        // the two casks share the formula of a release
+        assert_eq!(dev.fcos_image(), image);
         let plain = kit("/Users/me/kit/VirtgpuContainer.app/Contents");
         assert_eq!(plain.brew_prefix(), None);
         assert_eq!(plain.cask(), None);

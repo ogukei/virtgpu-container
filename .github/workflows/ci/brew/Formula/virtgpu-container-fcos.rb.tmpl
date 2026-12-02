@@ -4,15 +4,19 @@
 # Data only. Homebrew downloads the image from Fedora, checks the pinned SHA-256 and keeps the
 # file as it is; virtgpu-container depends on this formula and reads the file when it creates the
 # VM disk (and checks the SHA-256 again). It is a formula of its own because the image is large
-# and rarely changes: an upgrade of virtgpu-container leaves it alone. Fetching it from Fedora
-# also means that this project does not redistribute Fedora's image.
+# and rarely changes: an upgrade of virtgpu-container that keeps the pin leaves it alone.
+# Fetching it from Fedora also means that this project does not redistribute Fedora's image.
 #
-# The tap has two formulae of this template, one for each cask: a development build that moves
-# the pin must not change the image under a release. They are separate downloads of the same
-# kind of file.
+# The tap has one formula of this template for each FCOS release that a cask pins, with the
+# release in its name. Homebrew takes a cask's dependency as satisfied when any version of it is
+# installed, so a formula of one name would stay at the image it was first installed with. With
+# the release in the name, a cask that pins a newer one depends on a formula that is not
+# installed, and upgrading the cask installs it. The image of the release before is then
+# unused, and Homebrew removes it when it cleans up (`brew autoremove`). The two casks depend on
+# the same formula when they pin the same release.
 #
-# The version is the FCOS release, and virtgpu-container looks for the file under that version:
-#   <prefix>/Cellar/@FCOS_FORMULA@/<release>/share/@FCOS_FORMULA@/fcos-<release>.raw.gz
+# virtgpu-container looks for the file here:
+#   <prefix>/Cellar/@FCOS_FORMULA@/@FCOS_RELEASE@/share/@FCOS_FORMULA@/fcos-@FCOS_RELEASE@.raw.gz
 class @FCOS_CLASS@ < Formula
   desc "Fedora CoreOS image for the virtgpu-container VM"
   homepage "https://fedoraproject.org/coreos/"
