@@ -100,7 +100,8 @@ pub fn mount_shares(kit: &Kit) {
 /// podman finds it, labelled so that containers may read it, and then has that podman give it to
 /// every container: the file, and the variable by which llama.cpp finds an out-of-tree backend.
 /// The file is in place before podman is told of it, since podman refuses to start a container
-/// whose volume is missing. `{append=true}` keeps podman's own defaults.
+/// whose volume is missing. `{append=true}` keeps podman's own defaults. Fedora CoreOS has no
+/// /etc/containers/containers.conf.d of its own, so the directory is made here.
 const INSTALL_BACKEND: &str = r#"set -e
 dir=/var/lib/virtgpu-container
 lib=$dir/libggml-virtgpu.so
@@ -109,6 +110,7 @@ cat > "$lib.new"
 chmod 0644 "$lib.new"
 chcon -t container_file_t "$lib.new"
 mv -f "$lib.new" "$lib"
+mkdir -p /etc/containers/containers.conf.d
 cat > /etc/containers/containers.conf.d/20-virtgpu-container-backend.conf <<EOF
 [containers]
 volumes = ["$lib:/opt/virtgpu-container/libggml-virtgpu.so:ro", {append=true}]
@@ -153,9 +155,10 @@ pub fn install_backend(kit: &Kit) {
 /// Runs in the guest as root; $1 = all | on-request. The device is a default of the VM's podman
 /// when every container gets it, in a file of its own, and there is no such file otherwise:
 /// podman adds a container's own devices to its defaults and has no way to take a default away
-/// from one container.
+/// from one container. The directory is made here for the reason given at `INSTALL_BACKEND`.
 const APPLY_GPU: &str = r#"set -e
 if [ "$1" = all ]; then
+  mkdir -p /etc/containers/containers.conf.d
   printf '[containers]\ndevices = ["/dev/dri"]\n' > /etc/containers/containers.conf.d/10-virtgpu-container.conf
 else
   rm -f /etc/containers/containers.conf.d/10-virtgpu-container.conf
