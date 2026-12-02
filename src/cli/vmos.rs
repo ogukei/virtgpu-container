@@ -79,8 +79,11 @@ pub fn sync(kit: &Kit) -> Outcome {
             Outcome::Kept
         }
         Some(Ordering::Less) => {
+            // The time is the registry's: one request for each layer that the VM does not have,
+            // and a new Fedora major shares none (nine minutes for the 300 of 45, on a line that
+            // carries their bytes in under one). The output arrives when it is done, so say it.
             log(format!(
-                "updating the VM's OS: Fedora CoreOS {have} -> {want} (download, then a restart)"
+                "updating the VM's OS: Fedora CoreOS {have} -> {want} (download, then a restart; this can take 10 minutes or more, with nothing shown until it is done)"
             ));
             let image = format!(
                 "ostree-image-signed:docker://{}@{}",

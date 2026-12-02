@@ -580,11 +580,12 @@ Security fixes reach you as releases of virtgpu-container: every component is pi
   when the VM disk is created, so an existing VM is brought to the release's Fedora CoreOS in
   place. On `up`, if the VM runs an older release than the one the installed version pins, it is
   rebased to it (`rpm-ostree`, the signed image from `quay.io/fedora/fedora-coreos` by digest)
-  and restarted: a download and about a minute more. Images, volumes and models stay. It never
-  downgrades (a VM newer than the pin is kept, with a warning), and a failure (no network, for
-  example) leaves the VM on its current OS and is retried on the next `up`.
-  `virtgpu-container update-vm` does the same on a running VM. Not yet exercised on hardware: the
-  first Fedora CoreOS release after this one will be.
+  and restarted. The VM downloads the layers of the image that it does not have, and `up` shows
+  nothing until that is done. It took nine minutes from Fedora CoreOS 44 to 45, a new Fedora
+  major, where every layer is new; releases of one major share most of their layers. Images,
+  volumes and models stay. It never downgrades (a VM newer than the pin is kept, with a
+  warning), and a failure (no network, for example) leaves the VM on its current OS and is
+  retried on the next `up`. `virtgpu-container update-vm` does the same on a running VM.
 - **llama.cpp**: a release may move to a newer llama.cpp. `virtgpu-container image-tag` then
   prints another tag, and the first use of that image pulls it. The backend library that the VM
   gives to containers is replaced on the next `up`.
