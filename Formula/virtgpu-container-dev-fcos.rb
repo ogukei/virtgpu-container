@@ -16,17 +16,17 @@
 class VirtgpuContainerDevFcos < Formula
   desc "Fedora CoreOS image for the virtgpu-container VM"
   homepage "https://fedoraproject.org/coreos/"
-  url "https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/44.20261023.3.1/aarch64/fedora-coreos-44.20261023.3.1-applehv.aarch64.raw.gz", using: :nounzip # keep the .raw.gz
-  version "44.20261023.3.1"
-  sha256 "06ffe27d055cce5c847d69e1ee6eeacf2f0ab73838f81d721c475c7504fbaa71"
+  url "https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/45.20261030.3.1/aarch64/fedora-coreos-45.20261030.3.1-applehv.aarch64.raw.gz", using: :nounzip # keep the .raw.gz
+  version "45.20261030.3.1"
+  sha256 "6faa791083ccddc6a4b9ab31dc8835b9cedaac0ad91cfdb319d994792873ef9a"
 
   depends_on arch: :arm64
 
   def install
-    pkgshare.install Dir["*"].first => "fcos-44.20261023.3.1.raw.gz"
+    pkgshare.install Dir["*"].first => "fcos-45.20261030.3.1.raw.gz"
   end
 
   test do
-    assert_path_exists pkgshare/"fcos-44.20261023.3.1.raw.gz"
+    assert_path_exists pkgshare/"fcos-45.20261030.3.1.raw.gz"
   end
 end
