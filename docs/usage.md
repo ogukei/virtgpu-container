@@ -13,7 +13,7 @@ For a first run, start with the [README](../README.md#quickstart).
   Docker Desktop is not needed.
 - Memory: 4 GiB for the VM, plus the model and its KV cache, which sit in the Mac's unified
   memory on the GPU side. As a guide, Gemma 3 4B (Q4_K_M, 2.5 GB) runs on a 16 GB Mac and
-  Gemma 4 26B A4B (Q8_0, 26.9 GB) on a 64 GB Mac. More in [memory.md](memory.md).
+  Gemma 4 26B A4B (Q8_0, 26.9 GB) on a 64 GB Mac. More in [Memory](#memory).
 - Disk: about 1.1 GB for the installation, plus the VM disk, a sparse file of at most 60 GiB
   that grows as the VM writes (images, volumes, models downloaded inside containers).
 
@@ -510,6 +510,41 @@ without the device still starts. llama.cpp in it finds no GPU, says so in lines 
 - This is about the GPU alone. A container still reaches the Internet and your LAN, and sees
   what is mounted into it.
 
+## Memory
+
+Two things use the Mac's memory:
+
+- The VM: 4 GiB by default ([VM size](#vm-size)). The llama.cpp process and the guest's file
+  cache live here. The model does not.
+- The GPU side: the model's weights, its KV cache and its compute buffers are Metal buffers in
+  the Mac's unified memory, outside the VM.
+
+So a model needs about its file size plus its context on the GPU side, next to the VM's 4 GiB.
+Metal lets the GPU use only part of the Mac's memory, about 53 GB on a 64 GB Mac:
+`--list-devices` prints the amount.
+
+### The 64 GB limit of libkrun
+
+llama.cpp's VirtGPU documentation says that with libkrun, VM memory plus GPU memory is limited
+to 64 GB in total. virtgpu-container's krunkit is patched
+(`.github/workflows/ci/patches/krunkit/`) to set that limit by the address space the Mac can
+give a VM. Where that is 40 bits (1 TiB), Metal is the only limit of the GPU side. The base M1
+gives 36 bits, so it keeps the 64 GB limit, and with at most 16 GB of memory it cannot reach it.
+Models larger than 64 GB are untested.
+
+### What Activity Monitor shows
+
+Activity Monitor and `ps` overstate the memory the VM uses. Guest RAM pages that the host side
+has written (the guest's file cache, filled over virtio-blk) are counted twice for the krunkit
+process: once in its own address space and once in the hypervisor's mapping. Reading a 2.5 GB
+file inside the guest raises krunkit's reported size by 4.8 GB while the Mac's free memory
+(`vm_stat`) falls by 2.4 GB. The system-wide numbers are the real ones.
+
+What stays after a container stops is the guest's page cache. The guest kernel keeps it until
+something needs the memory, so the VM's RAM is its upper bound. Memory the guest does free goes
+back to the Mac within seconds, and the model's buffers on the GPU side are released when the
+container exits.
+
 ## VM size
 
 Three variables set the size of the VM at `virtgpu-container up`. They are not saved: the next
@@ -517,7 +552,7 @@ Three variables set the size of the VM at `virtgpu-container up`. They are not s
 
 | variable | default | |
 |----------|---------|---|
-| `VIRTGPU_CONTAINER_MEMORY_MIB` | 4096 | VM memory. The model does not live here. More keeps more page cache resident after a container stops ([memory.md](memory.md)). |
+| `VIRTGPU_CONTAINER_MEMORY_MIB` | 4096 | VM memory. The model does not live here. More keeps more page cache resident after a container stops ([Memory](#memory)). |
 | `VIRTGPU_CONTAINER_CPUS` | 4 | VM CPUs. |
 | `VIRTGPU_CONTAINER_DISK_GIB` | 60 | VM disk size. Used only when the disk is created: the first `up`, or the first after `reset`. |
 
