@@ -9,9 +9,12 @@ name: pins
 #
 # The branches and their commits are made through the API with GITHUB_TOKEN, so the commits are
 # signed by GitHub and authored by github-actions[bot]: nothing in the run holds a signing key or
-# a git identity. The organisation does not let GITHUB_TOKEN open pull requests, so the PRs and
-# the issue use the PINS_TOKEN secret: a fine-grained PAT for this repository only, with Contents
-# (it deletes the branch of a PR that is no longer needed), Pull requests and Issues read/write.
+# a git identity. The PRs and the issue are made as a GitHub App, so that GITHUB_TOKEN does not
+# need the repository setting that lets Actions open pull requests. The App is installed on this
+# repository alone, with Contents (it deletes the branch of a PR that is no longer needed), Pull
+# requests and Issues read/write. Its client ID is the variable PINS_APP_CLIENT_ID and its
+# private key the secret PINS_APP_PRIVATE_KEY; the first step turns them into a token that lasts
+# an hour and is revoked when the job ends.
 on:
   schedule:
     - cron: "0 4 * * 1"
@@ -36,11 +39,16 @@ jobs:
   scan:
     runs-on: ubuntu-24.04
     steps:
-      - name: PINS_TOKEN is set
-        env:
-          PINS_TOKEN: ${{ secrets.PINS_TOKEN }}
-        run: |
-          [ -n "$PINS_TOKEN" ] || { echo "::error::secret PINS_TOKEN is missing (see the top of pins.yml)"; exit 1; }
+      # first, so that a run without the App's key stops before it writes anything
+      - name: Token of the pins GitHub App
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.PINS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PINS_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false   # nothing is pushed: the commits are made through the API
@@ -92,7 +100,7 @@ jobs:
         env:
           URGENT: ${{ inputs.urgent }}
         with:
-          github-token: ${{ secrets.PINS_TOKEN }}
+          github-token: ${{ steps.app.outputs.token }}
           script: |
             const fs = require('fs');
             const PINS = `${process.env.WORK}/pins`;
