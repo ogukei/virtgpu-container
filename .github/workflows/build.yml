@@ -1,6 +1,6 @@
 name: build
 
-# A v* tag builds, checks, signs and publishes (the Release, and the tap files on main). Started by
+# A v* tag builds, checks, signs and publishes (the Release, and the files of the tap). Started by
 # hand on main, the build and check jobs run without signing or publishing anything (the bundle
 # keeps its ad-hoc signature): a way to see that main builds, which also
 # leaves the build caches where the next tag finds them (a tag's own cache is not readable from
@@ -226,9 +226,9 @@ jobs:
 
   # A release's bundle is signed with the Developer ID certificate and notarized by Apple. The
   # certificate and the notary key are secrets of the `release` environment, which only v* tags
-  # may use, and this is the only job that names it. It runs our script and Apple's tools on the
-  # host job's artifact, and nothing from that artifact: the job that builds third-party code
-  # never holds the certificate. The GGML-VirtGPU frontend for containers goes into the bundle
+  # may use, and this is the only job that names them (the tap job names the environment for a
+  # secret of its own). It runs our script and Apple's tools on the host job's artifact, and
+  # nothing from that artifact: the job that builds third-party code never holds the certificate. The GGML-VirtGPU frontend for containers goes into the bundle
   # first, as a file, so that the signature seals it. The signed bundle is a second artifact, the
   # one the Release gets.
   sign:
@@ -304,7 +304,7 @@ jobs:
           retention-days: 3  # as for the bundle of the host job
 
   # Publishing is two writes that cannot be made as one: the assets go into a Release, then the
-  # cask that names them goes onto main. Each has a job of its own, so that when only the second
+  # cask that names them goes into the tap. Each has a job of its own, so that when only the second
   # fails, "Re-run failed jobs" runs the second alone. This job does not replace the assets of a
   # Release that exists: it fails, and what was published stays what it was.
   release:
@@ -351,24 +351,34 @@ jobs:
 
   # The tap files name the Release's bundle: its SHA-256 and, while the repository is private,
   # the ID the Release gave it (the cask fetches the bundle through the API, which names an asset
-  # by ID). So they are rendered from the Release, attached to it, and committed to main: what
-  # lands on main is what was published with the assets it names. Which files a tag renders is
+  # by ID). So they are rendered from the Release, attached to it, and committed to the tap: what
+  # lands there is what was published with the assets it names. Which files a tag renders is
   # make-tap-files.sh's: a development build renders the dev cask and the formula it names, so the
   # cask that users install stays at the last release. The formula with the Fedora CoreOS image
   # has the release in its name, so a release that moves the pin adds one: the commit deletes
   # the formulae that no cask names any more, and the tap holds one for each cask at most.
+  # The tap is a repository of its own, ogukei/homebrew-tap, so that installing is
+  # `brew install ogukei/tap/virtgpu-container`. This run's own token does not reach it: the commit
+  # is made with TAP_TOKEN, a fine-grained PAT for that repository alone with Contents read/write,
+  # a secret of the `release` environment. This job runs our script and nothing a build made.
   # Every step here can run again (the upload replaces the files), so re-running this job is the
   # retry. The commit goes through the API rather than `git push`: GitHub signs commits it
-  # creates, so main can require signed commits. expectedHeadOid turns a concurrent change to
-  # main into a failed step (STALE_DATA) instead of a race.
+  # creates, so the tap can require signed commits. expectedHeadOid turns a concurrent change to
+  # the tap into a failed step (STALE_DATA) instead of a race.
   tap:
-    name: Homebrew tap files on main
+    name: Homebrew tap files
     needs: release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: release
     permissions:
-      contents: write        # the files on the Release, and their commit
+      contents: write        # the files on the Release
     steps:
+      - name: TAP_TOKEN is set
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          [ -n "$TAP_TOKEN" ] || { echo "::error::secret TAP_TOKEN is missing (see the comment above the tap job in build.yml)"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
@@ -384,26 +394,37 @@ jobs:
           BUNDLE_TAG="${GITHUB_REF_NAME}" BUNDLE_ASSET_ID="${asset_id}" bash .github/workflows/ci/make-tap-files.sh
           for f in .work/release/Casks/*.rb .work/release/Formula/*.rb; do ruby -c "$f"; done
           gh release upload "${GITHUB_REF_NAME}" --clobber .work/release/Casks/*.rb .work/release/Formula/*.rb
-      - name: Publish them on main (the repository doubles as the Homebrew tap)
+      - name: Publish them in the tap
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         with:
+          github-token: ${{ secrets.TAP_TOKEN }}
           script: |
             const fs = require('fs');
-            const { data: main } = await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' });
+            const tap = { owner: 'ogukei', repo: 'homebrew-tap' };
+            const { data: main } = await github.rest.git.getRef({ ...tap, ref: 'heads/main' });
             const content = async (path) =>
-              (await github.rest.repos.getContent({ ...context.repo, path, ref: main.object.sha })).data;
-            const onMain = async (dir) => (await content(dir)).map((f) => f.path).filter((p) => p.endsWith('.rb'));
+              (await github.rest.repos.getContent({ ...tap, path, ref: main.object.sha })).data;
+            // a tap that has had no release yet has neither directory
+            const onMain = async (dir) => {
+              try {
+                return (await content(dir)).map((f) => f.path).filter((p) => p.endsWith('.rb'));
+              } catch (e) {
+                if (e.status !== 404) throw e;
+                return [];
+              }
+            };
             // whatever make-tap-files.sh rendered for this tag
             const paths = ['Casks', 'Formula'].flatMap((dir) =>
               fs.readdirSync(`.work/release/${dir}`).filter((f) => f.endsWith('.rb')).map((f) => `${dir}/${f}`));
             const additions = paths.map((path) => ({
               path, contents: fs.readFileSync(`.work/release/${path}`).toString('base64') }));
-            // The casks as this commit leaves them: the rendered ones, and main's for the rest.
-            // Each names the formula it depends on; a formula with a Fedora CoreOS image (of the
-            // name make-tap-files.sh gives it, or of the two names before that) that none of them
-            // names is deleted.
+            // The two casks as this commit leaves them: the rendered ones, and the tap's for the
+            // rest. Each names the formula it depends on; a formula with a Fedora CoreOS image (of
+            // the name make-tap-files.sh gives it) that neither names is deleted. Whatever else
+            // the tap holds is not read.
+            const ours = (await onMain('Casks')).filter((p) => /^Casks\/virtgpu-container(@dev)?\.rb$/.test(p));
             const named = new Set();
-            for (const path of new Set([...(await onMain('Casks')), ...paths.filter((p) => p.startsWith('Casks/'))])) {
+            for (const path of new Set([...ours, ...paths.filter((p) => p.startsWith('Casks/'))])) {
               const text = paths.includes(path)
                 ? fs.readFileSync(`.work/release/${path}`, 'utf8')
                 : Buffer.from((await content(path)).content, 'base64').toString();
@@ -412,12 +433,12 @@ jobs:
               named.add(`Formula/${dependency[1]}.rb`);
             }
             const deletions = (await onMain('Formula'))
-              .filter((path) => /^Formula\/virtgpu-container-(dev-)?fcos(@[^\/]+)?\.rb$/.test(path) && !named.has(path))
+              .filter((path) => /^Formula\/virtgpu-container-fcos@[^\/]+\.rb$/.test(path) && !named.has(path))
               .map((path) => ({ path }));
             const cask = paths.includes('Casks/virtgpu-container.rb') ? 'cask' : 'dev cask';
             await github.graphql(`mutation($input: CreateCommitOnBranchInput!) {
               createCommitOnBranch(input: $input) { commit { oid } } }`, { input: {
-                branch: { repositoryNameWithOwner: process.env.GITHUB_REPOSITORY, branchName: 'main' },
+                branch: { repositoryNameWithOwner: `${tap.owner}/${tap.repo}`, branchName: 'main' },
                 expectedHeadOid: main.object.sha,
                 message: { headline: `Update the ${cask} to ${process.env.GITHUB_REF_NAME}` },
                 fileChanges: { additions, deletions } } });

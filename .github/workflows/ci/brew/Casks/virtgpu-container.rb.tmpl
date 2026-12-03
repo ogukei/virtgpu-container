@@ -32,7 +32,7 @@ cask "@CASK@" do
   homepage "https://github.com/ogukei/virtgpu-container"
 
   depends_on arch: :arm64
-  depends_on formula: "ogukei/virtgpu-container/@FCOS_FORMULA@"
+  depends_on formula: "ogukei/tap/@FCOS_FORMULA@"
   depends_on macos: :tahoe
 
   conflicts_with cask: "@OTHER_CASK@"
