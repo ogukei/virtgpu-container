@@ -57,7 +57,7 @@ cask "virtgpu-container" do
   version "0.0.4-dev.2"
   sha256 "00"
 
-  url "https://api.github.com/repos/ogukei/virtgpu-container/releases/assets/1",
+  url "https://github.com/ogukei/virtgpu-container/releases/download/v#{version}/b-v#{version}.tar.gz"
 "#;
         assert_eq!(cask_tag(c).as_deref(), Some("v0.0.4-dev.2"));
         assert_eq!(cask_tag("cask \"x\" do\nend\n"), None);

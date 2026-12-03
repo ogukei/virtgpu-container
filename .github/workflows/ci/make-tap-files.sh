@@ -13,15 +13,14 @@
 # (src/kit/paths.rs). A formula of an earlier release stays in the tap for the cask that still
 # pins it; the tap job of build.yml deletes it when no cask does.
 #
-# A cask needs the bundle's .sha256 in $WORK/release (the tap job downloads it from the Release)
-# and BUNDLE_ASSET_ID, the ID the Release gave the tarball. The formula is the pin in VERSIONS
-# alone. Output: the files in $WORK/release, under the directories they have in the tap.
+# A cask needs the bundle's .sha256 in $WORK/release (the tap job downloads it from the Release).
+# The formula is the pin in VERSIONS alone. Output: the files in $WORK/release, under the
+# directories they have in the tap.
 source "$(dirname "$0")/common.sh"
 RELEASE="$WORK/release"
 TAG="${BUNDLE_TAG:-${GITHUB_REF_NAME:-dev}}"
 BUNDLE_TAR="$RELEASE/virtgpu-container-macos-arm64-$TAG.tar.gz"
 [[ -f "$BUNDLE_TAR.sha256" ]] || die "missing $BUNDLE_TAR.sha256"
-[[ "${BUNDLE_ASSET_ID:-}" =~ ^[0-9]+$ ]] || die "BUNDLE_ASSET_ID is not a release asset ID: '${BUNDLE_ASSET_ID:-}'"
 TMPL="$ROOT/.github/workflows/ci/brew"
 mkdir -p "$RELEASE/Casks" "$RELEASE/Formula"
 
@@ -41,7 +40,6 @@ render_cask() {
   local cask="$1" other="$2"
   sed -e "s|@TAG@|$TAG|g" -e "s|@VERSION@|${TAG#v}|g" \
       -e "s|@BUNDLE_SHA256@|$(cut -d' ' -f1 "$BUNDLE_TAR.sha256")|g" \
-      -e "s|@BUNDLE_ASSET_ID@|$BUNDLE_ASSET_ID|g" \
       -e "s|@CASK@|$cask|g" -e "s|@OTHER_CASK@|$other|g" -e "s|@FCOS_FORMULA@|$FORMULA|g" \
       "$TMPL/Casks/virtgpu-container.rb.tmpl" > "$RELEASE/Casks/$cask.rb"
   placeholders_gone "$RELEASE/Casks/$cask.rb"

@@ -349,10 +349,9 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" "${prerelease[@]}" --title "${GITHUB_REF_NAME}" --notes "Automated build of ${GITHUB_SHA}" \
             dist/bundle-macos-arm64/* dist/backend-arm64/fcos.json
 
-  # The tap files name the Release's bundle: its SHA-256 and, while the repository is private,
-  # the ID the Release gave it (the cask fetches the bundle through the API, which names an asset
-  # by ID). So they are rendered from the Release, attached to it, and committed to the tap: what
-  # lands there is what was published with the assets it names. Which files a tag renders is
+  # The tap files name the Release's bundle: its URL and its SHA-256. So they are rendered from
+  # the Release, attached to it, and committed to the tap: what lands there is what was published
+  # with the assets it names. Which files a tag renders is
   # make-tap-files.sh's: a development build renders the dev cask and the formula it names, so the
   # cask that users install stays at the last release. The formula with the Fedora CoreOS image
   # has the release in its name, so a release that moves the pin adds one: the commit deletes
@@ -397,8 +396,7 @@ jobs:
         run: |
           mkdir -p .work/release
           gh release download "${GITHUB_REF_NAME}" --pattern "${ASSET}.sha256" --dir .work/release --clobber
-          asset_id="$(gh api "repos/${GH_REPO}/releases/tags/${GITHUB_REF_NAME}" | jq -r --arg name "${ASSET}" '.assets[] | select(.name == $name) | .id')"
-          BUNDLE_TAG="${GITHUB_REF_NAME}" BUNDLE_ASSET_ID="${asset_id}" bash .github/workflows/ci/make-tap-files.sh
+          BUNDLE_TAG="${GITHUB_REF_NAME}" bash .github/workflows/ci/make-tap-files.sh
           for f in .work/release/Casks/*.rb .work/release/Formula/*.rb; do ruby -c "$f"; done
           gh release upload "${GITHUB_REF_NAME}" --clobber .work/release/Casks/*.rb .work/release/Formula/*.rb
       - name: Publish them in the tap
