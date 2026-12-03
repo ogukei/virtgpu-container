@@ -359,8 +359,11 @@ jobs:
   # the formulae that no cask names any more, and the tap holds one for each cask at most.
   # The tap is a repository of its own, ogukei/homebrew-tap, so that installing is
   # `brew install ogukei/tap/virtgpu-container`. This run's own token does not reach it: the commit
-  # is made with TAP_TOKEN, a fine-grained PAT for that repository alone with Contents read/write,
-  # a secret of the `release` environment. This job runs our script and nothing a build made.
+  # is made as a GitHub App that is installed on that repository alone, with Contents read/write.
+  # The App's client ID (TAP_APP_CLIENT_ID, a variable) and private key (TAP_APP_PRIVATE_KEY, a
+  # secret) belong to the `release` environment; the first step turns them into a token that
+  # lasts an hour and is revoked when the job ends. This job runs our script and nothing a build
+  # made.
   # Every step here can run again (the upload replaces the files), so re-running this job is the
   # retry. The commit goes through the API rather than `git push`: GitHub signs commits it
   # creates, so the tap can require signed commits. expectedHeadOid turns a concurrent change to
@@ -374,11 +377,15 @@ jobs:
     permissions:
       contents: write        # the files on the Release
     steps:
-      - name: TAP_TOKEN is set
-        env:
-          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
-        run: |
-          [ -n "$TAP_TOKEN" ] || { echo "::error::secret TAP_TOKEN is missing (see the comment above the tap job in build.yml)"; exit 1; }
+      - name: Token of the tap's GitHub App
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.TAP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TAP_APP_PRIVATE_KEY }}
+          owner: ogukei
+          repositories: homebrew-tap
+          permission-contents: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
@@ -397,7 +404,7 @@ jobs:
       - name: Publish them in the tap
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         with:
-          github-token: ${{ secrets.TAP_TOKEN }}
+          github-token: ${{ steps.app.outputs.token }}
           script: |
             const fs = require('fs');
             const tap = { owner: 'ogukei', repo: 'homebrew-tap' };
