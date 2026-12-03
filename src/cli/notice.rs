@@ -11,19 +11,12 @@ use std::path::{Path, PathBuf};
 use crate::kit::paths::Kit;
 use crate::kit::{pins, version};
 
-fn tap_casks(prefix: &Path, cask: &str) -> Vec<PathBuf> {
-    let Ok(owners) = fs::read_dir(prefix.join("Library/Taps")) else {
-        return Vec::new();
-    };
-    owners
-        .flatten()
-        .map(|o| {
-            o.path()
-                .join("homebrew-virtgpu-container/Casks")
-                .join(format!("{cask}.rb"))
-        })
-        .filter(|p| p.is_file())
-        .collect()
+/// Where brew keeps the tap's copy of `cask`. The tap is ogukei/tap: the tap job of build.yml
+/// writes the casks there.
+fn tap_cask(prefix: &Path, cask: &str) -> PathBuf {
+    prefix
+        .join("Library/Taps/ogukei/homebrew-tap/Casks")
+        .join(format!("{cask}.rb"))
 }
 
 /// The release tag of the cask: its `version "<tag without the v>"` line.
@@ -36,14 +29,11 @@ fn cask_tag(text: &str) -> Option<String> {
     Some(format!("v{version}"))
 }
 
-/// The newest release the local tap knows of, if it is newer than this one.
+/// The release of the cask in the local tap, if it is newer than this one.
 fn newer_release(kit: &Kit) -> Option<String> {
-    tap_casks(kit.brew_prefix()?, kit.cask()?)
-        .iter()
-        .filter_map(|p| fs::read_to_string(p).ok())
-        .filter_map(|t| cask_tag(&t))
-        .filter(|t| version::compare_release(t, pins::VERSION) == Some(Ordering::Greater))
-        .max_by(|a, b| version::compare_release(a, b).unwrap_or(Ordering::Equal))
+    let text = fs::read_to_string(tap_cask(kit.brew_prefix()?, kit.cask()?)).ok()?;
+    let tag = cask_tag(&text)?;
+    (version::compare_release(&tag, pins::VERSION) == Some(Ordering::Greater)).then_some(tag)
 }
 
 /// What to say when the local tap knows of a newer release.

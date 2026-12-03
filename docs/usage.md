@@ -20,9 +20,8 @@ For a first run, start with the [README](../README.md#quickstart).
 ## Install
 
 ```sh
-brew tap ogukei/virtgpu-container https://github.com/ogukei/virtgpu-container
-brew trust ogukei/virtgpu-container
-brew install ogukei/virtgpu-container/virtgpu-container
+brew trust ogukei/tap
+brew install ogukei/tap/virtgpu-container
 ```
 
 `brew trust` lets Homebrew load what this tap holds: the cask `virtgpu-container` and a formula
@@ -51,11 +50,11 @@ they are.
 ```sh
 virtgpu-container down
 brew uninstall virtgpu-container
-brew install ogukei/virtgpu-container/virtgpu-container@dev
+brew install ogukei/tap/virtgpu-container@dev
 ```
 
-The repository doubles as a Homebrew tap: CI writes the casks and the formulae, with the
-checksums of what they install. The release archive is an app bundle,
+The tap is a repository of its own, `ogukei/homebrew-tap`: CI writes the casks and the formulae
+there, with the checksums of what they install. The release archive is an app bundle,
 `VirtgpuContainer.app`, with the binaries inside. It is signed with a
 Developer ID certificate and notarized by Apple, and carries the notarization ticket. Homebrew
 keeps the app under its own prefix and links the `virtgpu-container` command; nothing goes into
@@ -612,7 +611,7 @@ Security fixes reach you as releases of virtgpu-container: every component is pi
 ```sh
 virtgpu-container down
 brew uninstall virtgpu-container
-brew untap ogukei/virtgpu-container
+brew untap ogukei/tap
 rm -rf ~/Library/Application\ Support/virtgpu-container
 ```
 
