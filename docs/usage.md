@@ -9,7 +9,7 @@ For a first run, start with the [README](../README.md#quickstart).
 ## Requirements
 
 - An Apple Silicon Mac with macOS 26 or later.
-- The `docker` CLI, with or without Docker Desktop. The `podman` CLI works too.
+- The `docker` CLI. Docker Desktop is compatible but not required. The `podman` CLI works too.
   - If Docker Desktop's
     [license](https://docs.docker.com/subscription-billing/desktop-license/) suits you,
     `brew install --cask docker-desktop`: it comes with the `docker` CLI and Docker Compose.

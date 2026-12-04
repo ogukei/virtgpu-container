@@ -15,7 +15,7 @@ virtgpu-container gives it the GPU.
 
 - An Apple Silicon Mac with macOS 26 or later; 16 GB of memory or more is recommended.
 - [Homebrew](https://brew.sh).
-- The `docker` CLI, with or without Docker Desktop. The `podman` CLI works too.
+- The `docker` CLI. Docker Desktop is compatible but not required. The `podman` CLI works too.
 
 ## Quickstart
 
