@@ -63,9 +63,9 @@ docker compose up -d
 docker compose logs -f
 ```
 
-The first start pulls the image and downloads the model (3.3 GB): expect about 10 minutes. When
-the log says "listening on http://0.0.0.0:8080", open http://127.0.0.1:8080. The API is at
-`http://127.0.0.1:8080/v1` and asks for no key.
+The first start pulls the image and downloads the model (3.3 GB). The download shows no progress
+in the log: expect about 10 minutes. When the log says "listening on http://0.0.0.0:8080", open
+http://127.0.0.1:8080. The API is at `http://127.0.0.1:8080/v1` and asks for no key.
 
 Stop the server with:
 
