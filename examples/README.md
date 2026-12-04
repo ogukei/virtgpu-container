@@ -43,7 +43,7 @@ export DOCKER_HOST="$(virtgpu-container socket)"
 export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 cd examples/llama-chat
 docker compose up -d
-docker compose logs -f
+docker logs -f llama-chat-llama-1
 docker compose down
 ```
 
@@ -53,7 +53,9 @@ unavailable". After `down` the model stays in the `llama-cache` volume (`down -v
 The first start pulls the image (about 290 MB), then downloads the model into the `llama-cache`
 volume (3.3 GB: the model, and the part of it that reads images). The logs show a progress bar
 for the download: the compose file gives the server a terminal (`tty: true`), and llama.cpp draws
-the bar only on one.
+the bar only on one. Follow the logs with `docker logs -f`, as above: `docker compose logs -f`
+holds a line back until it ends, and the bar is one line redrawn in place, so there it stays at
+0% until the download is over.
 
 The port has no host IP in the compose file: virtgpu-container publishes it on the Mac's
 `127.0.0.1` itself.

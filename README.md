@@ -59,7 +59,7 @@ export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 git clone https://github.com/ogukei/virtgpu-container
 cd virtgpu-container/examples/llama-chat
 docker compose up -d
-docker compose logs -f
+docker logs -f llama-chat-llama-1
 ```
 
 The first start pulls the image and downloads the model (3.3 GB): expect about 10 minutes. The

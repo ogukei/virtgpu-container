@@ -16,7 +16,8 @@ services:
       - -c
       - "8192"
     # llama.cpp draws the progress bar of a download only on a terminal. Without one the first
-    # start prints nothing for minutes while it downloads the model.
+    # start prints nothing for minutes while it downloads the model. `docker logs -f` shows the
+    # bar as it moves; `docker compose logs -f` holds it back until the download is over.
     tty: true
     environment:
       LLAMA_CACHE: /cache
