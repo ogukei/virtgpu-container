@@ -25,8 +25,7 @@ brew install ogukei/tap/virtgpu-container
 virtgpu-container up
 ```
 
-`brew trust` lets Homebrew load what this tap holds: virtgpu-container and the OS image of its
-VM. The first `up` takes a few minutes: it creates the VM's disk and boots it.
+The first `up` takes a few minutes: it creates the VM's disk and boots it.
 
 If you have no `docker` CLI yet, `brew install --cask docker-desktop` installs one, with Docker
 Compose. For a way without Docker Desktop, see [docs/usage.md](docs/usage.md#requirements).
