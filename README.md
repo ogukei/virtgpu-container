@@ -15,8 +15,11 @@ virtgpu-container gives it the GPU.
 
 - An Apple Silicon Mac with macOS 26 or later; 16 GB of memory or more is recommended.
 - [Homebrew](https://brew.sh).
-- The `docker` or `podman` CLI. The command-line client alone is enough (`brew install docker`);
-  Docker Desktop is not needed.
+- The `docker` or `podman` CLI. Docker Desktop is compatible but not required.
+  - If its [license](https://docs.docker.com/subscription-billing/desktop-license/) suits you,
+    install Docker Desktop: it comes with the `docker` CLI and Docker Compose.
+  - Otherwise, `brew install docker`, and `brew install docker-compose` for the
+    [examples](#examples). Homebrew then prints a setting to add to `~/.docker/config.json`.
 
 ## Quickstart
 
