@@ -30,9 +30,7 @@ The first `up` takes a few minutes: it creates the VM's disk and boots it.
 If you have no `docker` CLI yet, `brew install --cask docker-desktop` installs one, with Docker
 Compose. For a way without Docker Desktop, see [docs/usage.md](docs/usage.md#requirements).
 
-Point `docker` at the VM and list the GPU from inside a container. The image is the llama.cpp
-project's own; `virtgpu-container image-tag` prints the tag of the llama.cpp release that this
-version was built for:
+Point `docker` at the VM and list the GPU from inside a container:
 
 ```sh
 export DOCKER_HOST="$(virtgpu-container socket)"
