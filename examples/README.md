@@ -51,13 +51,9 @@ In the logs, wait for "listening on http://0.0.0.0:8080"; until then the web UI 
 unavailable". After `down` the model stays in the `llama-cache` volume (`down -v` removes it).
 
 The first start pulls the image (about 290 MB), then downloads the model into the `llama-cache`
-volume (3.3 GB: the model, and the part of it that reads images) and shows no progress in the
-logs. To see how far it is, from another shell:
-
-```sh
-export DOCKER_HOST="$(virtgpu-container socket)"
-docker run --rm -v llama-chat_llama-cache:/cache --entrypoint du "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" -sh /cache
-```
+volume (3.3 GB: the model, and the part of it that reads images). The logs show a progress bar
+for the download: the compose file gives the server a terminal (`tty: true`), and llama.cpp draws
+the bar only on one.
 
 The port has no host IP in the compose file: virtgpu-container publishes it on the Mac's
 `127.0.0.1` itself.

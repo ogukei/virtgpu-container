@@ -15,6 +15,9 @@ services:
       - "99"
       - -c
       - "8192"
+    # llama.cpp draws the progress bar of a download only on a terminal. Without one the first
+    # start prints nothing for minutes while it downloads the model.
+    tty: true
     environment:
       LLAMA_CACHE: /cache
     volumes:
