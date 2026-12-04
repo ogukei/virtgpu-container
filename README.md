@@ -17,7 +17,8 @@ virtgpu-container gives it the GPU.
 - [Homebrew](https://brew.sh).
 - The `docker` or `podman` CLI. Docker Desktop is compatible but not required.
   - If its [license](https://docs.docker.com/subscription-billing/desktop-license/) suits you,
-    install Docker Desktop: it comes with the `docker` CLI and Docker Compose.
+    `brew install --cask docker-desktop`: Docker Desktop comes with the `docker` CLI and Docker
+    Compose.
   - Otherwise, `brew install docker`, and `brew install docker-compose` for the
     [examples](#examples). Homebrew then prints a setting to add to `~/.docker/config.json`.
 

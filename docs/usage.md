@@ -11,7 +11,8 @@ For a first run, start with the [README](../README.md#quickstart).
 - An Apple Silicon Mac with macOS 26 or later.
 - The `docker` or `podman` CLI. Docker Desktop is compatible but not required.
   - If its [license](https://docs.docker.com/subscription-billing/desktop-license/) suits you,
-    install Docker Desktop: it comes with the `docker` CLI and Docker Compose.
+    `brew install --cask docker-desktop`: Docker Desktop comes with the `docker` CLI and Docker
+    Compose.
   - Otherwise, `brew install docker`, and `brew install docker-compose` for the
     [examples](../examples/README.md). Homebrew installs Compose where `docker` does not look,
     so `docker compose` finds it only once `~/.docker/config.json` names that directory:
