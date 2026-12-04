@@ -15,8 +15,7 @@ virtgpu-container gives it the GPU.
 
 - An Apple Silicon Mac with macOS 26 or later; 16 GB of memory or more is recommended.
 - [Homebrew](https://brew.sh).
-- The `docker` or `podman` CLI. The command-line client alone is enough (`brew install docker`);
-  Docker Desktop is not needed.
+- The `docker` or `podman` CLI. Docker Desktop is compatible but not required.
 
 ## Quickstart
 
@@ -28,6 +27,9 @@ virtgpu-container up
 
 `brew trust` lets Homebrew load what this tap holds: virtgpu-container and the OS image of its
 VM. The first `up` takes a few minutes: it creates the VM's disk and boots it.
+
+If you have no `docker` CLI yet, `brew install --cask docker-desktop` installs one, with Docker
+Compose. For a way without Docker Desktop, see [docs/usage.md](docs/usage.md#requirements).
 
 Point `docker` at the VM and list the GPU from inside a container. The image is the llama.cpp
 project's own; `virtgpu-container image-tag` prints the tag of the llama.cpp release that this
