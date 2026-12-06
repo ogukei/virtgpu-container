@@ -9,15 +9,12 @@
 # a release of ggml-org/llama.cpp: its tag, and the commit the tag named when it was pinned (the
 # commit is what gets built). The pins workflow proposes each newer release (pins/review).
 LLAMA_CPP_REPO="https://github.com/ggml-org/llama.cpp.git"
-LLAMA_CPP_TAG="v1.0.0"
-LLAMA_CPP_COMMIT="b1b770d90d94cad9e9ea5b993bdbc383a522fb28"
+LLAMA_CPP_TAG="v1.1.1"
+LLAMA_CPP_COMMIT="1579b02545274244eb159d204218d8dfab37baf0"
 # ggml/src/ggml-virtgpu/CMakeLists.txt downloads venus_hw.h at configure time without a hash (from
 # gitlab.freedesktop.org/virgl/virglrenderer, src/venus_hw.h at the tag virglrenderer-1.2.0); the
 # builds verify it against this value.
 VENUS_HW_H_SHA256="7bc1a8195294d681f4081719e7c4dfea396765e82b5583a2471fad9705aab64e"
-# The nightly build number of that release (nightly-tag.txt of the release). The llama.cpp project
-# tags its images with it; see LLAMA_CPP_IMAGE_TAG below.
-LLAMA_CPP_BUILD="b12359"
 
 # ---- virglrenderer with the APIR (API Remoting) component, macOS flavour for krunkit -------
 # Upstream MR (not merged yet): https://gitlab.freedesktop.org/virgl/virglrenderer/-/merge_requests/1590
@@ -83,7 +80,8 @@ FCOS_IMAGE_DIGEST="sha256:a47a39fb7cc50b38d9e9bc28bc3c3a821b44fa7ab937c0bff38e05
 # loads in those images.
 BACKEND_BASE_IMAGE="docker.io/library/ubuntu:26.04"
 # The images that run on the GPU are the llama.cpp project's own, of the pinned release:
-# ghcr.io/ggml-org/llama.cpp:<kind>-<this>, <kind> being server, light or full. They are built
-# from the pinned commit, which is what the frontend and the host side need them to be.
-# `virtgpu-container image-tag` prints the tag, and the release's build checks that it exists.
-LLAMA_CPP_IMAGE_TAG="${LLAMA_CPP_TAG}-${LLAMA_CPP_BUILD}-${LLAMA_CPP_COMMIT:0:7}"
+# ghcr.io/ggml-org/llama.cpp:<kind>-<this>, <kind> being server, light or full. The tag names
+# the release and not the commit, and the frontend and the host side need an image built from
+# the pinned commit: the release's build checks that the image exists and says that commit.
+# `virtgpu-container image-tag` prints the tag.
+LLAMA_CPP_IMAGE_TAG="${LLAMA_CPP_TAG}"

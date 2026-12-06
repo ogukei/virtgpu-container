@@ -158,22 +158,18 @@ krunkit() {
 # ---- llama.cpp (release tags) --------------------------------------------------------------------
 # Always for review, minor and patch releases too: upstream's version numbers promise the public C
 # API, not the GGML-VirtGPU path between guest and host, and only hardware can test that path.
-# A release tag names one nightly build (nightly-tag.txt of the release); the llama.cpp project
-# tags its images with that number, so it moves with the tag.
+# The llama.cpp project tags its images with the release, so they move with the tag.
 llama() {
-  local tag t commit build
+  local tag t commit
   read -r tag t < <(latest_release ggml-org/llama.cpp) && [[ -n "$tag" ]] || return 1
   if [[ "$tag" == "$LLAMA_CPP_TAG" ]]; then moved llama.cpp ggml-org/llama.cpp "$tag" "$LLAMA_CPP_COMMIT"; return; fi
   if ! old_enough llama "$t"; then
     log "llama.cpp: $tag is $(age_days "$t") days old; waiting"; return 0
   fi
   commit="$(tag_commit ggml-org/llama.cpp "$tag")" && [[ -n "$commit" ]] || return 1
-  build="$(gh release download "$tag" --repo ggml-org/llama.cpp --pattern nightly-tag.txt --output - | tr -d '[:space:]')" \
-    && [[ "$build" =~ ^b[0-9]+$ ]] || return 1
   set_pin review LLAMA_CPP_TAG "$tag"
   set_pin review LLAMA_CPP_COMMIT "$commit"
-  set_pin review LLAMA_CPP_BUILD "$build"
-  note review "llama.cpp $LLAMA_CPP_TAG -> $tag (${commit:0:8}, build $build; the host side, the frontend library and the llama.cpp project's images move together: test on hardware. The host and backend jobs stop if a patch in .github/workflows/ci/patches/llama.cpp no longer applies: rebase it, or drop it if llama.cpp made the change. struct virgl_apir_callbacks (llama.cpp) and struct apir_callbacks (virglrenderer) must keep the same members in the same order. BACKEND_BASE_IMAGE follows UBUNTU_VERSION in its .devops/cpu.Dockerfile)"
+  note review "llama.cpp $LLAMA_CPP_TAG -> $tag (${commit:0:8}; the host side, the frontend library and the llama.cpp project's images move together: test on hardware. The host and backend jobs stop if a patch in .github/workflows/ci/patches/llama.cpp no longer applies: rebase it, or drop it if llama.cpp made the change. struct virgl_apir_callbacks (llama.cpp) and struct apir_callbacks (virglrenderer) must keep the same members in the same order. BACKEND_BASE_IMAGE follows UBUNTU_VERSION in its .devops/cpu.Dockerfile)"
 }
 
 # ---- dev container tools (.devcontainer/; nothing here ships) --------------------------------------

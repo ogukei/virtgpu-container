@@ -139,7 +139,7 @@ has them, and the one to use is the release this version of virtgpu-container wa
 docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" --list-devices
 ```
 
-The first run pulls the image (about 290 MB). The GPU shows as `[virtgpu] MTL0`.
+The first run pulls the image (about 310 MB). The GPU shows as `[virtgpu] MTL0`.
 
 That image is `server`: its entrypoint is `llama-server`. Serve a model from the VM's models
 directory:
@@ -156,7 +156,7 @@ curl http://127.0.0.1:8080/health
 ```
 
 The project publishes two more kinds, and `image-tag` takes the kind: `light` is `llama-cli`
-alone, and `full` (about 920 MB) has every tool behind one entrypoint, for example:
+alone, and `full` (about 1.05 GB) has every tool behind one entrypoint, for example:
 
 ```sh
 docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag full)" --bench -h
@@ -181,16 +181,19 @@ A ready-made chat server with a web UI is in [examples/](../examples/README.md).
 
 ## What has been run
 
-The GPU does more than chat. These kinds of model were run on it with this release
-(llama.cpp v1.0.0), all but the last in the llama.cpp project's images:
+The GPU does more than chat. These kinds of model have been run on it, all but the last in the
+llama.cpp project's images:
 
 | Kind | Model | With |
 | --- | --- | --- |
-| Text generation | Gemma 3 4B, Gemma 4 E2B, Gemma 4 26B A4B, Llama 3.2 3B | `llama-server` (the [llama-chat example](../examples/README.md#llama-chat)); `llama-bench` |
+| Text generation | Gemma 3 4B, Gemma 4 E2B, Gemma 4 26B A4B, Llama 3.2 3B, Qwen4 35B A3B | `llama-server` (the [llama-chat example](../examples/README.md#llama-chat)); `llama-bench` |
 | Image input | Gemma 3 4B with its projector (`mmproj`) | `llama-server` (the [llama-chat example](../examples/README.md#llama-chat)) |
 | Embeddings | EmbeddingGemma 300M | `llama-server --embedding` (the [llama-embeddings example](../examples/README.md#llama-embeddings)) |
 | Text to speech | Qwen3-TTS | `llama-server` (the [llama-tts example](../examples/README.md#llama-tts)); `llama-tts`, in the `full` image |
 | Image generation | Qwen-Image 2.1, Qwen-Image 2.1 Turbo | `sd-cli` of stable-diffusion.cpp, built as in the [stable-diffusion example](../examples/README.md#stable-diffusion) |
+
+With this release (llama.cpp v1.1.1), the [examples](../examples/README.md) were run again, and
+Qwen4 35B A3B for the first time. The rest was run with llama.cpp v1.0.0.
 
 Image input is about 18x faster with the GPU: the part of a model that reads an image runs on
 it too, and a prompt with one image took 2.4 seconds against 43 with that part on the VM's CPU
@@ -216,7 +219,7 @@ docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag full)"
   --bench -hf bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M -p 512 -n 128 -r 5 -ngl 99
 ```
 
-This pulls the `full` image (about 920 MB) and downloads the model (2.0 GB) into the container,
+This pulls the `full` image (about 1.05 GB) and downloads the model (2.0 GB) into the container,
 which is removed when the run ends.
 
 ## Limitations
@@ -313,7 +316,7 @@ place. The model runs on the GPU.
 ### The images are not part of virtgpu-container
 
 They come from the llama.cpp project's registry. The first use of an image needs the network
-(about 290 MB for `server` and `light`, about 920 MB for `full`), and what a tag holds is up to
+(about 310 MB for `server` and `light`, about 1.05 GB for `full`), and what a tag holds is up to
 that project. Images are Linux arm64.
 
 ### What follows from this

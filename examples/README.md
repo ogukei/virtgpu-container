@@ -48,7 +48,7 @@ docker compose logs -f
 docker compose down
 ```
 
-`docker compose run --rm download` pulls the image (about 290 MB), then downloads the model into
+`docker compose run --rm download` pulls the image (about 310 MB), then downloads the model into
 the `llama-cache` volume (3.3 GB: the model, and the part of it that reads images) with a
 progress bar, and exits. When the model is already in the volume it returns at once. Without
 this step the server downloads the model itself at its first start, but its log shows no
@@ -232,9 +232,10 @@ Three things make a program on `llama-cpp-python` use the GPU:
   do: the first lines of `main.py`.
 - The version of `llama-cpp-python` is pinned. It compiles the llama.cpp that it vendors, which
   has to fit the GPU backend of this release of virtgpu-container (see
-  [Limitations](../docs/usage.md#it-has-to-be-the-llamacpp-of-this-release)). The pinned one was
-  tried with the llama.cpp that this release is built for (v1.0.0); another may load the backend
-  and then fail or give wrong results.
+  [Limitations](../docs/usage.md#it-has-to-be-the-llamacpp-of-this-release)). The pinned one has
+  a llama.cpp from just after v1.0.0, older than the one this release is built for (v1.1.1), and
+  the example was tried with it; another may load the backend and then fail or give wrong
+  results.
 
 ## stable-diffusion
 
@@ -276,7 +277,7 @@ docker compose run --rm -T generate "a lighthouse at dusk, oil painting" -W 384 
 What makes stable-diffusion.cpp use the GPU, and what to know about it:
 
 - It is built against the ggml of the llama.cpp that this release of virtgpu-container is built
-  for, with backends loaded at run time ([Dockerfile](stable-diffusion/Dockerfile)). The commit
+  for, with backends loaded at run time ([Dockerfile](stable-diffusion/Dockerfile)). The release
   comes from `LLAMA_CPP_TAG`: after an upgrade of virtgpu-container, build again. The image of
   the stable-diffusion.cpp project itself does not run on the GPU here.
 - The build applies two patches to stable-diffusion.cpp's source
@@ -291,7 +292,7 @@ What makes stable-diffusion.cpp use the GPU, and what to know about it:
   Mac's GPU does not run in that form may stop the VM.
 - The model's weights take about 9 GB of the Mac's memory. The example was tried on a Mac with
   64 GB.
-- It was tried with llama.cpp v1.0.0 and stable-diffusion.cpp `master-1104-5dcfa79`, the commit
+- It was tried with llama.cpp v1.1.1 and stable-diffusion.cpp `master-1104-5dcfa79`, the commit
   the Dockerfile names.
 - The picture is not the same, pixel for pixel, as the one a CPU makes from the same prompt and
   seed: the two compute in a different order. On the GPU the same prompt and seed give the same

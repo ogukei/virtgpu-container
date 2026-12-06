@@ -1,9 +1,9 @@
 # Image generation on the GPU: stable-diffusion.cpp, built for the GPU backend of this release
 # of virtgpu-container.
 #
-# The GPU backend that the VM gives to a container is made for the ggml of one llama.cpp commit,
+# The GPU backend that the VM gives to a container is made for the ggml of one llama.cpp release,
 # and what it sends to the Mac is ggml's own structures. stable-diffusion.cpp ships a ggml of its
-# own. So it is built here against the ggml of that llama.cpp commit instead, with backends
+# own. So it is built here against the ggml of that llama.cpp release instead, with backends
 # loaded at run time (GGML_BACKEND_DL), which is how the VM's backend gets in.
 FROM debian:trixie-slim AS build
 
@@ -11,8 +11,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# The tag that `virtgpu-container image-tag` prints, such as server-v1.0.0-b12359-b1b770d. Its
-# last part is the llama.cpp commit of this release, which is the ggml to build against.
+# The tag that `virtgpu-container image-tag` prints, such as server-v1.1.1. Its last part is the
+# llama.cpp release that this release of virtgpu-container is built for, which is the ggml to
+# build against.
 ARG LLAMA_CPP_TAG
 # stable-diffusion.cpp master-1104-5dcfa79, the commit this example was tried with
 ARG SD_CPP_COMMIT=5dcfa79801213f23e27b3e83617350ebb8ea93aa
@@ -21,15 +22,20 @@ ARG SD_CPP_COMMIT=5dcfa79801213f23e27b3e83617350ebb8ea93aa
 ARG BUILD_JOBS=2
 
 WORKDIR /src
-# The last part has to be a commit: seven hexadecimal digits or more, and not the name of a
-# branch or a tag, which would build against some other ggml without a word.
-RUN commit="${LLAMA_CPP_TAG##*-}" \
-    && case "$commit" in \
-        *[!0-9a-f]* | "" | ? | ?? | ??? | ???? | ????? | ??????) \
-            echo "LLAMA_CPP_TAG does not end in a commit: pass the tag that virtgpu-container image-tag prints" >&2; exit 1 ;; \
+# The last part has to be a release such as v1.1.1 and nothing more. A moving tag such as
+# `server` has none, and a suffix such as `~5` names another commit: either would build against
+# some other ggml without a word.
+RUN release="${LLAMA_CPP_TAG##*-}" \
+    && case "$release" in \
+        v[0-9]*.[0-9]*.[0-9]*) ;; \
+        *) release="" ;; \
+    esac \
+    && case "$release" in \
+        "" | *[!v0-9.]*) \
+            echo "LLAMA_CPP_TAG does not end in a release: pass the tag that virtgpu-container image-tag prints" >&2; exit 1 ;; \
     esac \
     && git clone --filter=blob:none https://github.com/ggml-org/llama.cpp \
-    && git -C llama.cpp checkout --quiet "$(git -C llama.cpp rev-parse --verify "${commit}^{commit}")"
+    && git -C llama.cpp checkout --quiet "refs/tags/${release}"
 # llama.cpp's copy of ggml is configured on its own here. It then asks for ggml.pc.in, a file
 # that only the ggml repository has; an empty one is enough, since nothing here uses pkg-config.
 RUN : > llama.cpp/ggml/ggml.pc.in \
