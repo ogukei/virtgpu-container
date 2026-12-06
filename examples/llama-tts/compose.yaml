@@ -3,6 +3,7 @@
 #   virtgpu-container up
 #   export DOCKER_HOST="$(virtgpu-container socket)"
 #   export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+#   docker compose run --rm download
 #   docker compose up -d
 #   curl http://127.0.0.1:8080/v1/audio/speech -H 'Content-Type: application/json' \
 #     -d '{"input": "Hello from a container."}' -o hello.wav
@@ -26,6 +27,23 @@ services:
       - llama-cache:/cache
     ports:
       - "8080:8080"
+
+  # Downloads the model and exits, showing a progress bar, as in llama-chat: the server would
+  # download it itself, but its log shows no progress. `up` does not start this service.
+  download:
+    image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG:?set it first with  export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"}
+    profiles:
+      - download
+    entrypoint:
+      - /app/llama
+      - download
+    command:
+      - -hf
+      - ${LLAMA_HF_REPO:-ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF}
+    environment:
+      LLAMA_CACHE: /cache
+    volumes:
+      - llama-cache:/cache
 
 volumes:
   llama-cache:
