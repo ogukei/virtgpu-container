@@ -542,9 +542,8 @@ Metal lets the GPU use only part of the Mac's memory, about 53 GB on a 64 GB Mac
 llama.cpp's VirtGPU documentation says that with libkrun, VM memory plus GPU memory is limited
 to 64 GB in total. virtgpu-container lifts that limit: its krunkit is patched
 (`.github/workflows/ci/patches/krunkit/`) to size it by the address space the Mac can give a
-VM. Where that is 40 bits (1 TiB), Metal is the only limit of the GPU side. The one exception is
-the base M1, which gives 36 bits and so keeps the 64 GB limit; with at most 16 GB of memory it
-cannot reach it. Models larger than 64 GB are untested.
+VM. Where that is 40 bits (1 TiB), Metal is the only limit of the GPU side. Models larger than
+64 GB are untested.
 
 ### What Activity Monitor shows
 
