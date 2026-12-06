@@ -276,7 +276,7 @@ docker compose run --rm -T generate "a lighthouse at dusk, oil painting" -W 384 
 What makes stable-diffusion.cpp use the GPU, and what to know about it:
 
 - It is built against the ggml of the llama.cpp that this release of virtgpu-container is built
-  for, with backends loaded at run time ([Dockerfile](stable-diffusion/Dockerfile)). The commit
+  for, with backends loaded at run time ([Dockerfile](stable-diffusion/Dockerfile)). The release
   comes from `LLAMA_CPP_TAG`: after an upgrade of virtgpu-container, build again. The image of
   the stable-diffusion.cpp project itself does not run on the GPU here.
 - The build applies two patches to stable-diffusion.cpp's source

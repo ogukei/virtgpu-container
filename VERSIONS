@@ -80,9 +80,8 @@ FCOS_IMAGE_DIGEST="sha256:a47a39fb7cc50b38d9e9bc28bc3c3a821b44fa7ab937c0bff38e05
 # loads in those images.
 BACKEND_BASE_IMAGE="docker.io/library/ubuntu:26.04"
 # The images that run on the GPU are the llama.cpp project's own, of the pinned release:
-# ghcr.io/ggml-org/llama.cpp:<kind>-<this>, <kind> being server, light or full. The project tags
-# them with the release alone (since v1.1.0; v1.0.0 had the build number and the commit as well).
-# They have to be built from the pinned commit, which is what the frontend and the host side
-# need: `virtgpu-container image-tag` prints the tag, and the release's build checks that the
-# image exists and says that commit.
+# ghcr.io/ggml-org/llama.cpp:<kind>-<this>, <kind> being server, light or full. The tag names
+# the release and not the commit, and the frontend and the host side need an image built from
+# the pinned commit: the release's build checks that the image exists and says that commit.
+# `virtgpu-container image-tag` prints the tag.
 LLAMA_CPP_IMAGE_TAG="${LLAMA_CPP_TAG}"

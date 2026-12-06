@@ -1,9 +1,9 @@
 # Image generation on the GPU: stable-diffusion.cpp, built for the GPU backend of this release
 # of virtgpu-container.
 #
-# The GPU backend that the VM gives to a container is made for the ggml of one llama.cpp commit,
+# The GPU backend that the VM gives to a container is made for the ggml of one llama.cpp release,
 # and what it sends to the Mac is ggml's own structures. stable-diffusion.cpp ships a ggml of its
-# own. So it is built here against the ggml of that llama.cpp commit instead, with backends
+# own. So it is built here against the ggml of that llama.cpp release instead, with backends
 # loaded at run time (GGML_BACKEND_DL), which is how the VM's backend gets in.
 FROM debian:trixie-slim AS build
 
@@ -22,15 +22,20 @@ ARG SD_CPP_COMMIT=5dcfa79801213f23e27b3e83617350ebb8ea93aa
 ARG BUILD_JOBS=2
 
 WORKDIR /src
-# The last part has to be a release, v and three numbers: a moving tag such as `server` has
-# none, and would build against some other ggml without a word.
+# The last part has to be a release such as v1.1.1 and nothing more. A moving tag such as
+# `server` has none, and a suffix such as `~5` names another commit: either would build against
+# some other ggml without a word.
 RUN release="${LLAMA_CPP_TAG##*-}" \
     && case "$release" in \
         v[0-9]*.[0-9]*.[0-9]*) ;; \
-        *) echo "LLAMA_CPP_TAG does not end in a release: pass the tag that virtgpu-container image-tag prints" >&2; exit 1 ;; \
+        *) release="" ;; \
+    esac \
+    && case "$release" in \
+        "" | *[!v0-9.]*) \
+            echo "LLAMA_CPP_TAG does not end in a release: pass the tag that virtgpu-container image-tag prints" >&2; exit 1 ;; \
     esac \
     && git clone --filter=blob:none https://github.com/ggml-org/llama.cpp \
-    && git -C llama.cpp checkout --quiet "$(git -C llama.cpp rev-parse --verify "refs/tags/${release}^{commit}")"
+    && git -C llama.cpp checkout --quiet "refs/tags/${release}"
 # llama.cpp's copy of ggml is configured on its own here. It then asks for ggml.pc.in, a file
 # that only the ggml repository has; an empty one is enough, since nothing here uses pkg-config.
 RUN : > llama.cpp/ggml/ggml.pc.in \
