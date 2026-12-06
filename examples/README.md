@@ -62,12 +62,13 @@ The port has no host IP in the compose file: virtgpu-container publishes it on t
 `127.0.0.1` itself.
 
 Another model from Hugging Face: put `LLAMA_HF_REPO=<repo>[:<quant>]` in front of both
-commands, `docker compose run --rm download` and `docker compose up -d`, e.g.
-`LLAMA_HF_REPO=ggml-org/gemma-4-26B-A4B-it-GGUF:Q8_0`. That model is 26.9 GB and runs on a Mac
-with 64 GB of memory. For models of that size, prefer a directory
-on the Mac shared with `share add` (see "Models" in [docs/usage.md](../docs/usage.md#models)):
-they then survive `virtgpu-container reset` and use no VM disk. A model that reads images
-brings that part with it, as Gemma 4 does; on the GPU, only Gemma 3's was tried.
+commands, `docker compose run --rm download` and `docker compose up -d`; an `up` without it
+starts the default model. For example, `LLAMA_HF_REPO=ggml-org/gemma-4-26B-A4B-it-GGUF:Q8_0`:
+that model is 26.9 GB and runs on a Mac with 64 GB of memory. For models of that size, prefer a
+directory on the Mac shared with `share add` (see "Models" in
+[docs/usage.md](../docs/usage.md#models)): they then survive `virtgpu-container reset` and use
+no VM disk. A model that reads images brings that part with it, as Gemma 4 does; on the GPU,
+only Gemma 3's was tried.
 
 Gemma 4 reasons before it answers. The web UI shows the reasoning apart from the answer, and
 the API returns it as `reasoning_content` next to `content`.
