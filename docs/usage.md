@@ -139,7 +139,7 @@ has them, and the one to use is the release this version of virtgpu-container wa
 docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" --list-devices
 ```
 
-The first run pulls the image (about 290 MB). The GPU shows as `[virtgpu] MTL0`.
+The first run pulls the image (about 310 MB). The GPU shows as `[virtgpu] MTL0`.
 
 That image is `server`: its entrypoint is `llama-server`. Serve a model from the VM's models
 directory:
@@ -313,7 +313,7 @@ place. The model runs on the GPU.
 ### The images are not part of virtgpu-container
 
 They come from the llama.cpp project's registry. The first use of an image needs the network
-(about 290 MB for `server` and `light`, about 920 MB for `full`), and what a tag holds is up to
+(about 310 MB for `server` and `light`, about 1.05 GB for `full`), and what a tag holds is up to
 that project. Images are Linux arm64.
 
 ### What follows from this

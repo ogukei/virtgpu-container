@@ -37,7 +37,7 @@ export DOCKER_HOST="$(virtgpu-container socket)"
 docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" --list-devices
 ```
 
-The first run pulls the image (about 290 MB). It prints `Available devices:` followed by the
+The first run pulls the image (about 310 MB). It prints `Available devices:` followed by the
 Mac's GPU, for example `[virtgpu] MTL0: Apple M4 Pro (53084 MiB, 53083 MiB free)`.
 
 `DOCKER_HOST` applies to this shell only. The VM is a second engine: Docker Desktop, if you have

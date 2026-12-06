@@ -48,7 +48,7 @@ docker compose logs -f
 docker compose down
 ```
 
-`docker compose run --rm download` pulls the image (about 290 MB), then downloads the model into
+`docker compose run --rm download` pulls the image (about 310 MB), then downloads the model into
 the `llama-cache` volume (3.3 GB: the model, and the part of it that reads images) with a
 progress bar, and exits. When the model is already in the volume it returns at once. Without
 this step the server downloads the model itself at its first start, but its log shows no
