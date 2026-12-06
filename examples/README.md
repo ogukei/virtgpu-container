@@ -53,7 +53,8 @@ the `llama-cache` volume (3.3 GB: the model, and the part of it that reads image
 progress bar, and exits. When the model is already in the volume it returns at once. Without
 this step the server downloads the model itself at its first start, but its log shows no
 progress: llama.cpp draws the bar only on a terminal, which `docker compose run` gives it and
-the server started by `up` does not have.
+the server started by `up` does not have. Ctrl-C stops the download, and the same line run
+again goes on from where it stopped.
 
 In the logs, wait for "listening on http://0.0.0.0:8080"; until then the web UI says "Server
 unavailable". After `down` the model stays in the `llama-cache` volume (`down -v` removes it).

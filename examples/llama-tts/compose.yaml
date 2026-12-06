@@ -34,6 +34,10 @@ services:
     image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG:?set it first with  export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"}
     profiles:
       - download
+    # So that Ctrl-C stops the download. Linux drops a signal sent to a container's first process
+    # unless that process handles it, and this program handles none: with `init` it is no longer
+    # the first. Run the same line again and the download goes on from where it stopped.
+    init: true
     entrypoint:
       - /app/llama
       - download
