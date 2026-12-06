@@ -42,6 +42,7 @@ virtgpu-container up
 export DOCKER_HOST="$(virtgpu-container socket)"
 export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 cd examples/llama-chat
+docker compose run --rm download
 docker compose up -d
 docker compose logs -f
 docker compose down
@@ -50,21 +51,19 @@ docker compose down
 In the logs, wait for "listening on http://0.0.0.0:8080"; until then the web UI says "Server
 unavailable". After `down` the model stays in the `llama-cache` volume (`down -v` removes it).
 
-The first start pulls the image (about 290 MB), then downloads the model into the `llama-cache`
-volume (3.3 GB: the model, and the part of it that reads images) and shows no progress in the
-logs. To see how far it is, from another shell:
-
-```sh
-export DOCKER_HOST="$(virtgpu-container socket)"
-docker run --rm -v llama-chat_llama-cache:/cache --entrypoint du "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag)" -sh /cache
-```
+`docker compose run --rm download` pulls the image (about 290 MB), then downloads the model into
+the `llama-cache` volume (3.3 GB: the model, and the part of it that reads images) with a
+progress bar, and exits. When the model is already in the volume it returns at once. Without
+this step the server downloads the model itself at its first start, but its log shows no
+progress: llama.cpp draws the bar only on a terminal, which `docker compose run` gives it and a
+detached service does not have.
 
 The port has no host IP in the compose file: virtgpu-container publishes it on the Mac's
 `127.0.0.1` itself.
 
-Another model from Hugging Face: `LLAMA_HF_REPO=<repo>[:<quant>] docker compose up -d`, e.g.
-`LLAMA_HF_REPO=ggml-org/gemma-4-26B-A4B-it-GGUF:Q8_0`. That model is 26.9 GB and runs on a Mac
-with 64 GB of memory; the download takes a while. For models of that size, prefer a directory
+Another model from Hugging Face: set `LLAMA_HF_REPO=<repo>[:<quant>]` for both `run` and `up`,
+e.g. `export LLAMA_HF_REPO=ggml-org/gemma-4-26B-A4B-it-GGUF:Q8_0`. That model is 26.9 GB and
+runs on a Mac with 64 GB of memory. For models of that size, prefer a directory
 on the Mac shared with `share add` (see "Models" in [docs/usage.md](../docs/usage.md#models)):
 they then survive `virtgpu-container reset` and use no VM disk. A model that reads images
 brings that part with it, as Gemma 4 does; on the GPU, only Gemma 3's was tried.
