@@ -3,6 +3,7 @@
 #   virtgpu-container up
 #   export DOCKER_HOST="$(virtgpu-container socket)"
 #   export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+#   docker compose run --rm download
 #   docker compose up -d
 #   open http://127.0.0.1:8080
 services:
@@ -21,6 +22,25 @@ services:
       - llama-cache:/cache
     ports:
       - "8080:8080"
+
+  # Downloads the model and exits, showing a progress bar. The server downloads the model itself
+  # when it is missing, but its log shows no progress: llama.cpp draws the bar only on a
+  # terminal, and `docker compose run` gives it one. `up` does not start this service. It has
+  # the server's image, cache and volume, and not its port: it serves nothing.
+  download:
+    image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG:?set it first with  export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"}
+    profiles:
+      - download
+    entrypoint:
+      - /app/llama
+      - download
+    command:
+      - -hf
+      - ${LLAMA_HF_REPO:-ggml-org/gemma-3-4b-it-GGUF}
+    environment:
+      LLAMA_CACHE: /cache
+    volumes:
+      - llama-cache:/cache
 
 volumes:
   llama-cache:

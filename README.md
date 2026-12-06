@@ -58,13 +58,15 @@ export DOCKER_HOST="$(virtgpu-container socket)"
 export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 git clone https://github.com/ogukei/virtgpu-container
 cd virtgpu-container/examples/llama-chat
+docker compose run --rm download
 docker compose up -d
 docker compose logs -f
 ```
 
-The first start pulls the image and downloads the model (3.3 GB). The download shows no progress
-in the log: expect about 10 minutes. When the log says "listening on http://0.0.0.0:8080", open
-http://127.0.0.1:8080. The API is at `http://127.0.0.1:8080/v1` and asks for no key.
+The `run` line pulls the image and downloads the model (3.3 GB), showing the progress of both.
+The `up` line starts the server, and the `logs` line follows its log: when it says "listening on
+http://0.0.0.0:8080", open http://127.0.0.1:8080. The API is at `http://127.0.0.1:8080/v1` and
+asks for no key.
 
 Stop the server with:
 
