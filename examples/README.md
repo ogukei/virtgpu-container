@@ -61,9 +61,10 @@ detached service does not have.
 The port has no host IP in the compose file: virtgpu-container publishes it on the Mac's
 `127.0.0.1` itself.
 
-Another model from Hugging Face: set `LLAMA_HF_REPO=<repo>[:<quant>]` for both `run` and `up`,
-e.g. `export LLAMA_HF_REPO=ggml-org/gemma-4-26B-A4B-it-GGUF:Q8_0`. That model is 26.9 GB and
-runs on a Mac with 64 GB of memory. For models of that size, prefer a directory
+Another model from Hugging Face: put `LLAMA_HF_REPO=<repo>[:<quant>]` in front of both
+commands, `docker compose run --rm download` and `docker compose up -d`, e.g.
+`LLAMA_HF_REPO=ggml-org/gemma-4-26B-A4B-it-GGUF:Q8_0`. That model is 26.9 GB and runs on a Mac
+with 64 GB of memory. For models of that size, prefer a directory
 on the Mac shared with `share add` (see "Models" in [docs/usage.md](../docs/usage.md#models)):
 they then survive `virtgpu-container reset` and use no VM disk. A model that reads images
 brings that part with it, as Gemma 4 does; on the GPU, only Gemma 3's was tried.
