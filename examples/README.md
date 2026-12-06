@@ -55,8 +55,8 @@ unavailable". After `down` the model stays in the `llama-cache` volume (`down -v
 the `llama-cache` volume (3.3 GB: the model, and the part of it that reads images) with a
 progress bar, and exits. When the model is already in the volume it returns at once. Without
 this step the server downloads the model itself at its first start, but its log shows no
-progress: llama.cpp draws the bar only on a terminal, which `docker compose run` gives it and a
-detached service does not have.
+progress: llama.cpp draws the bar only on a terminal, which `docker compose run` gives it and
+the server started by `up` does not have.
 
 The port has no host IP in the compose file: virtgpu-container publishes it on the Mac's
 `127.0.0.1` itself.
