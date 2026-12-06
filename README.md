@@ -64,8 +64,9 @@ docker compose logs -f
 ```
 
 The `run` line pulls the image and downloads the model (3.3 GB), showing the progress of both.
-When the log says "listening on http://0.0.0.0:8080", open http://127.0.0.1:8080. The API is at
-`http://127.0.0.1:8080/v1` and asks for no key.
+The `up` line starts the server, and the `logs` line follows its log: when it says "listening on
+http://0.0.0.0:8080", open http://127.0.0.1:8080. The API is at `http://127.0.0.1:8080/v1` and
+asks for no key.
 
 Stop the server with:
 
