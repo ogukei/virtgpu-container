@@ -4,6 +4,7 @@
 #   virtgpu-container up
 #   export DOCKER_HOST="$(virtgpu-container socket)"
 #   export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+#   docker compose run --rm download
 #   cat ../../docs/*.md | docker compose run --rm -T search "How do I keep a container off the GPU?"
 #   docker compose down
 services:
@@ -19,6 +20,24 @@ services:
       # refuses a longer text; 2048 is as much as this model reads.
       - -ub
       - "2048"
+    environment:
+      LLAMA_CACHE: /cache
+    volumes:
+      - llama-cache:/cache
+
+  # Downloads the model and exits, showing a progress bar, as in llama-chat: the server would
+  # download it itself, but its log shows no progress. `up` and `run` of the other services do
+  # not start this one.
+  download:
+    image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG:?set it first with  export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"}
+    profiles:
+      - download
+    entrypoint:
+      - /app/llama
+      - download
+    command:
+      - -hf
+      - ${LLAMA_HF_REPO:-ggml-org/embeddinggemma-300M-GGUF}
     environment:
       LLAMA_CACHE: /cache
     volumes:

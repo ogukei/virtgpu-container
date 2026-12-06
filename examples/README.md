@@ -83,13 +83,16 @@ virtgpu-container up
 export DOCKER_HOST="$(virtgpu-container socket)"
 export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 cd examples/llama-api
+docker compose run --rm download
 docker compose run --rm python
 docker compose down
 ```
 
-`run` builds the image of the Python program, starts `llama-server` with it, and prints the
-question and the answer of [main.py](llama-api/main.py). The first run downloads the model
-(2.5 GB): the program waits for the server meanwhile, without saying so. `down` stops the server.
+`run --rm download` downloads the model (2.5 GB) with a progress bar and exits, as in
+llama-chat. `run --rm python` builds the image of the Python program, starts `llama-server` with
+it, and prints the question and the answer of [main.py](llama-api/main.py). Without the download
+step the server downloads the model at its first start: the program waits for it meanwhile,
+without saying so. `down` stops the server.
 
 The program is the OpenAI SDK with nothing particular to llama.cpp in it. It finds the server
 through two environment variables, set in the compose file:
@@ -115,11 +118,13 @@ virtgpu-container up
 export DOCKER_HOST="$(virtgpu-container socket)"
 export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 cd examples/llama-tts
+docker compose run --rm download
 docker compose up -d
 docker compose logs -f
 ```
 
-The first start downloads the model (1.5 GB). When the log says "listening on
+The `run` line downloads the model (1.5 GB) with a progress bar and exits, as in llama-chat.
+The `up` line starts the server, and the `logs` line follows its log: when it says "listening on
 http://0.0.0.0:8080", from another shell on the Mac:
 
 ```sh
@@ -155,12 +160,15 @@ virtgpu-container up
 export DOCKER_HOST="$(virtgpu-container socket)"
 export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 cd examples/llama-embeddings
+docker compose run --rm download
 cat ../../docs/*.md | docker compose run --rm -T search "Can another computer on my network connect to the server?"
 docker compose down
 ```
 
-`run` builds the image of the program, starts `llama-server` with it, and prints the three
-passages closest to the question, each with its score and the heading it stands under:
+`run --rm download` downloads the model (0.3 GB) with a progress bar and exits, as in
+llama-chat. `run --rm -T search` builds the image of the program, starts `llama-server` with it,
+and prints the three passages closest to the question, each with its score and the heading it
+stands under:
 
 ```
 0.46  Reaching a port from another machine
@@ -179,9 +187,10 @@ passages closest to the question, each with its score and the heading it stands 
       ...
 ```
 
-The first run downloads the model (0.3 GB): the program waits for the server meanwhile, without
-saying so, and `docker compose logs llama` shows what the server is doing. `down` stops the
-server. On an M4 Pro the documentation, about fifty passages, is embedded in 0.8 seconds.
+Without the download step the server downloads the model at its first start: the program waits
+for it meanwhile, without saying so, and `docker compose logs llama` shows what the server is
+doing. `down` stops the server. On an M4 Pro the documentation, about fifty passages, is
+embedded in 0.8 seconds.
 
 - The search goes by meaning, not by words: the first passage has neither "computer" nor
   "connect" in it. A question in another language works too: the model was trained on over a
