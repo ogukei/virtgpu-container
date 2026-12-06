@@ -190,10 +190,7 @@ llama.cpp project's images:
 | Image input | Gemma 3 4B with its projector (`mmproj`) | `llama-server` (the [llama-chat example](../examples/README.md#llama-chat)) |
 | Embeddings | EmbeddingGemma 300M | `llama-server --embedding` (the [llama-embeddings example](../examples/README.md#llama-embeddings)) |
 | Text to speech | Qwen3-TTS | `llama-server` (the [llama-tts example](../examples/README.md#llama-tts)); `llama-tts`, in the `full` image |
-| Image generation | Qwen-Image 2.1, Qwen-Image 2.1 Turbo | `sd-cli` of stable-diffusion.cpp, built as in the [stable-diffusion example](../examples/README.md#stable-diffusion) |
-
-With this release (llama.cpp v1.1.1), the [examples](../examples/README.md) were run again, and
-Qwen4 35B A3B for the first time. The rest was run with llama.cpp v1.0.0.
+| Image generation | Qwen-Image 2.1 Turbo | `sd-cli` of stable-diffusion.cpp, built as in the [stable-diffusion example](../examples/README.md#stable-diffusion) |
 
 Image input is about 18x faster with the GPU: the part of a model that reads an image runs on
 it too, and a prompt with one image took 2.4 seconds against 43 with that part on the VM's CPU
