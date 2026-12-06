@@ -48,15 +48,15 @@ docker compose logs -f
 docker compose down
 ```
 
-In the logs, wait for "listening on http://0.0.0.0:8080"; until then the web UI says "Server
-unavailable". After `down` the model stays in the `llama-cache` volume (`down -v` removes it).
-
 `docker compose run --rm download` pulls the image (about 290 MB), then downloads the model into
 the `llama-cache` volume (3.3 GB: the model, and the part of it that reads images) with a
 progress bar, and exits. When the model is already in the volume it returns at once. Without
 this step the server downloads the model itself at its first start, but its log shows no
 progress: llama.cpp draws the bar only on a terminal, which `docker compose run` gives it and
 the server started by `up` does not have.
+
+In the logs, wait for "listening on http://0.0.0.0:8080"; until then the web UI says "Server
+unavailable". After `down` the model stays in the `llama-cache` volume (`down -v` removes it).
 
 The port has no host IP in the compose file: virtgpu-container publishes it on the Mac's
 `127.0.0.1` itself.
