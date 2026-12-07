@@ -56,11 +56,11 @@ NODE_MAJOR="24"
 MACOS_MIN="26.0"
 
 # ---- gvproxy (official release binary, re-signed at bundle time) ---------------------------
-GVPROXY_VERSION="v0.9.0"
+GVPROXY_VERSION="v0.9.1"
 GVPROXY_REPO="https://github.com/containers/gvisor-tap-vsock.git"   # for the vendored dependency licenses only
-GVPROXY_COMMIT="6dbb5d4fa0033356c72a201346f8350594229868"           # what the tag named when it was pinned
+GVPROXY_COMMIT="e161590892af8049457a588201bead5788f604fc"           # what the tag named when it was pinned
 GVPROXY_DARWIN_URL="https://github.com/containers/gvisor-tap-vsock/releases/download/${GVPROXY_VERSION}/gvproxy-darwin"
-GVPROXY_DARWIN_SHA256="e2a6825ba789fe588828b418c09aaf16525dec6d8cb2d16c94e72535dd4606be"
+GVPROXY_DARWIN_SHA256="25d14c07b1aa04a99ceca014be7fb723be045a8884320b59e5b14dbe58e1eff3"
 
 # ---- Fedora CoreOS (stable, aarch64, applehv) ---------------------------------------------
 # From https://builds.coreos.fedoraproject.org/streams/stable.json (2026-11-02). The .sig is
