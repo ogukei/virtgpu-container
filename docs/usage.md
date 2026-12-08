@@ -186,7 +186,7 @@ llama.cpp project's images:
 
 | Kind | Model | With |
 | --- | --- | --- |
-| Text generation | Gemma 3 4B, Gemma 4 E2B, Gemma 4 26B A4B, Llama 3.2 3B, Qwen4 35B A3B | `llama-server` (the [llama-chat example](../examples/README.md#llama-chat)); `llama-bench` |
+| Text generation | Gemma 3 4B, Gemma 4 E2B, Gemma 4 26B A4B, Llama 3.2 3B, Qwen4 35B A3B, Flint 1.1 | `llama-server` (the [llama-chat example](../examples/README.md#llama-chat)); `llama-bench` |
 | Image input | Gemma 3 4B with its projector (`mmproj`) | `llama-server` (the [llama-chat example](../examples/README.md#llama-chat)) |
 | Embeddings | EmbeddingGemma 300M | `llama-server --embedding` (the [llama-embeddings example](../examples/README.md#llama-embeddings)) |
 | Text to speech | Qwen3-TTS | `llama-server` (the [llama-tts example](../examples/README.md#llama-tts)); `llama-tts`, in the `full` image |
