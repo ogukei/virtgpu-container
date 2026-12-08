@@ -15,7 +15,7 @@ at a time (see [Limitations](../docs/usage.md#one-program-on-the-gpu-at-a-time))
 | [llama-embeddings](llama-embeddings/compose.yaml) | Search by meaning: `llama-server` with EmbeddingGemma embeds a text, and a Python program finds the passages that answer a question. |
 | [llama-python](llama-python/compose.yaml) | llama.cpp from Python: `llama-cpp-python` in a venv asks Gemma 3 4B one question. |
 | [stable-diffusion](stable-diffusion/compose.yaml) | Image generation: stable-diffusion.cpp, built for the GPU of this release, makes a picture from a prompt with Qwen-Image 2.1 Turbo. |
-| [sbx-opencode-integration](sbx-opencode-integration/compose.yaml) | A coding agent in a sandbox: OpenCode in Docker Sandboxes (`sbx`) works on a project with Flint 1.1, a model made for coding agents, which `llama-server` runs for it. 64 GB Mac. |
+| [sbx-opencode-integration](sbx-opencode-integration/compose.yaml) | A coding agent in a sandbox: OpenCode in Docker Sandboxes (`sbx`) works on a project with Flint 1.1, a model made for coding agents, which `llama-server` runs for it. It has been run on an M4 Pro with 64 GB of memory. |
 
 The examples download Gemma 3 4B, and llama-embeddings downloads EmbeddingGemma, which Google
 provides under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms). Gemma 4, named below for a larger
@@ -353,8 +353,8 @@ Build a command-line tool in Python called "logstat" that summarizes a web serve
 - Add a short README.md with usage.
 ```
 
-The model thinks at length before it writes the first file, and it installs Python first,
-which the sandbox comes without.
+On an M4 Pro the task takes about a quarter of an hour: the model thinks at length before it
+writes the first file, and it installs Python first, which the sandbox comes without.
 
 What joins the two is the kit, [llama-server.yaml](sbx-opencode-integration/llama-server/llama-server.yaml). It
 adds two things to the `opencode` kit that `sbx` ships:
