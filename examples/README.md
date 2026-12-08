@@ -340,6 +340,22 @@ selected. On the way it warns that it has no OpenAI credentials: the example nee
 `docker compose down` stops the server; the sandbox is `sbx`'s to stop and remove (`sbx ls`,
 `sbx rm`).
 
+A first task to give it, in an empty project:
+
+```text
+Build a command-line tool in Python called "logstat" that summarizes a web server access log in Common Log Format.
+
+- `python -m logstat access.log` prints: total requests, requests per status code, the 5 most requested paths, and the 5 busiest hours.
+- `--json` prints the same summary as JSON.
+- Skip lines that do not parse, and report how many were skipped.
+- Use only the standard library.
+- Write unit tests with unittest, including a small sample log as a fixture, and run them until they pass.
+- Add a short README.md with usage.
+```
+
+The model thinks for minutes before it writes the first file, and it installs Python first,
+which the sandbox comes without.
+
 What joins the two is the kit, [llama-server.yaml](sbx-opencode-integration/llama-server/llama-server.yaml). It
 adds two things to the `opencode` kit that `sbx` ships:
 
