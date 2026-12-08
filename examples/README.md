@@ -29,9 +29,9 @@ Qwen3-VL 8B, is Apache-2.0. That license is the model's; it has nothing to do wi
 of virtgpu-container. The files come from three repositories on Hugging Face: the model as
 quantized by Unsloth, the VAE as repackaged by Comfy-Org, and the text encoder from Qwen.
 
-In llama-chat, llama-api, llama-tts, llama-embeddings and sbx-opencode-integration the image is the llama.cpp project's, at the tag of the release that
-this version of virtgpu-container pairs with. The compose files take the tag from
-`LLAMA_CPP_TAG`:
+In llama-chat, llama-api, llama-tts, llama-embeddings and sbx-opencode-integration the image is the
+llama.cpp project's, at the tag of the release that this version of virtgpu-container pairs with.
+The compose files take the tag from `LLAMA_CPP_TAG`:
 
 ```sh
 export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
@@ -353,7 +353,7 @@ Build a command-line tool in Python called "logstat" that summarizes a web serve
 - Add a short README.md with usage.
 ```
 
-The model thinks for minutes before it writes the first file, and it installs Python first,
+The model thinks at length before it writes the first file, and it installs Python first,
 which the sandbox comes without.
 
 What joins the two is the kit, [llama-server.yaml](sbx-opencode-integration/llama-server/llama-server.yaml). It
