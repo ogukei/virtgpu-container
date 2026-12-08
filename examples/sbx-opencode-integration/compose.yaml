@@ -1,0 +1,61 @@
+# A model on the Apple GPU for a coding agent in a sandbox: llama.cpp's server with Flint 1.1,
+# and OpenCode in Docker Sandboxes (sbx), set up by the kit in llama-server/.
+#
+#   virtgpu-container up
+#   export DOCKER_HOST="$(virtgpu-container socket)"
+#   export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+#   docker compose run --rm download
+#   docker compose up -d
+#   sbx run opencode --kit ./llama-server ~/my-project
+services:
+  llama:
+    image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG:?set it first with  export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"}
+    command:
+      - -hf
+      - ${LLAMA_HF_REPO:-ggml-org/Flint-v1.1-GGUF:Q4_K_M}
+      - -ngl
+      - "99"
+      # An agent's prompt is long: its instructions and the descriptions of its tools come before
+      # the first word of the conversation, and every file it reads is added. The kit tells
+      # OpenCode the same number (limit.context in llama-server/llama-server.yaml).
+      - -c
+      - "65536"
+      # What the model's card recommends, for a request that names none of the three.
+      - --temp
+      - "1.0"
+      - --top-p
+      - "0.95"
+      - --top-k
+      - "20"
+    environment:
+      LLAMA_CACHE: /cache
+    volumes:
+      - llama-cache:/cache
+    # The sandbox reaches this port through the Mac's 127.0.0.1, where virtgpu-container
+    # publishes it: the kit allows host.docker.internal:8080 and nothing else of the Mac.
+    ports:
+      - "8080:8080"
+
+  # Downloads the model and exits, showing a progress bar, as in llama-chat: the server would
+  # download it itself, but its log shows no progress. `up` does not start this service.
+  download:
+    image: ghcr.io/ggml-org/llama.cpp:${LLAMA_CPP_TAG:?set it first with  export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"}
+    profiles:
+      - download
+    # So that Ctrl-C stops the download. Linux drops a signal sent to a container's first process
+    # unless that process handles it, and this program handles none: with `init` it is no longer
+    # the first. Run the same line again and the download goes on from where it stopped.
+    init: true
+    entrypoint:
+      - /app/llama
+      - download
+    command:
+      - -hf
+      - ${LLAMA_HF_REPO:-ggml-org/Flint-v1.1-GGUF:Q4_K_M}
+    environment:
+      LLAMA_CACHE: /cache
+    volumes:
+      - llama-cache:/cache
+
+volumes:
+  llama-cache:

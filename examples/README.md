@@ -15,10 +15,12 @@ at a time (see [Limitations](../docs/usage.md#one-program-on-the-gpu-at-a-time))
 | [llama-embeddings](llama-embeddings/compose.yaml) | Search by meaning: `llama-server` with EmbeddingGemma embeds a text, and a Python program finds the passages that answer a question. |
 | [llama-python](llama-python/compose.yaml) | llama.cpp from Python: `llama-cpp-python` in a venv asks Gemma 3 4B one question. |
 | [stable-diffusion](stable-diffusion/compose.yaml) | Image generation: stable-diffusion.cpp, built for the GPU of this release, makes a picture from a prompt with Qwen-Image 2.1 Turbo. |
+| [sbx-opencode-integration](sbx-opencode-integration/compose.yaml) | A coding agent in a sandbox: OpenCode in Docker Sandboxes (`sbx`) works on a project with Flint 1.1, a model made for coding agents, which `llama-server` runs for it. 64 GB Mac. |
 
 The examples download Gemma 3 4B, and llama-embeddings downloads EmbeddingGemma, which Google
 provides under the [Gemma Terms of Use](https://ai.google.dev/gemma/terms). Gemma 4, named below for a larger
-model, is Apache-2.0. So is Qwen3-TTS, the model of the llama-tts example.
+model, is Apache-2.0. So are Qwen3-TTS, the model of the llama-tts example, and Flint 1.1, the
+model of the sbx-opencode-integration example.
 
 The stable-diffusion example downloads Qwen-Image 2.1 Turbo and its VAE, which are under the
 [Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE):
@@ -27,7 +29,7 @@ Qwen3-VL 8B, is Apache-2.0. That license is the model's; it has nothing to do wi
 of virtgpu-container. The files come from three repositories on Hugging Face: the model as
 quantized by Unsloth, the VAE as repackaged by Comfy-Org, and the text encoder from Qwen.
 
-In llama-chat, llama-api, llama-tts and llama-embeddings the image is the llama.cpp project's, at the tag of the release that
+In llama-chat, llama-api, llama-tts, llama-embeddings and sbx-opencode-integration the image is the llama.cpp project's, at the tag of the release that
 this version of virtgpu-container pairs with. The compose files take the tag from
 `LLAMA_CPP_TAG`:
 
@@ -300,3 +302,63 @@ What makes stable-diffusion.cpp use the GPU, and what to know about it:
   picture again.
 - With `virtgpu-container gpu --on-request`, add `devices: ["/dev/dri"]` to the `generate`
   service.
+
+## sbx-opencode-integration
+
+A coding agent with its model on the Mac. [OpenCode](https://opencode.ai) runs in a sandbox of
+[Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`), where it reads and changes
+the files of one project, and `llama-server` runs
+[Flint 1.1](https://huggingface.co/ggml-org/Flint-v1.1-GGUF), a model made for coding agents,
+for it on the GPU. It needs `sbx` 0.45 or later.
+
+Start the server:
+
+```sh
+virtgpu-container up
+export DOCKER_HOST="$(virtgpu-container socket)"
+export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
+cd examples/sbx-opencode-integration
+docker compose run --rm download
+docker compose up -d
+docker compose logs -f
+```
+
+The `run` line downloads the model (23.4 GB) with a progress bar and exits, as in llama-chat.
+The model goes into a volume, on the VM's disk, which is 60 GiB unless you made it larger: for
+another way see "Models" in [docs/usage.md](../docs/usage.md#models). The `up` line starts the
+server, and the `logs` line follows its log.
+
+When the log says "listening on http://0.0.0.0:8080", start OpenCode from another shell, in
+the same directory, with the project it is to work on:
+
+```sh
+sbx run opencode --kit ./llama-server ~/my-project
+```
+
+`sbx` makes a sandbox for the project and starts OpenCode in it, with the model of the server
+selected. On the way it warns that it has no OpenAI credentials: the example needs none.
+`docker compose down` stops the server; the sandbox is `sbx`'s to stop and remove (`sbx ls`,
+`sbx rm`).
+
+What joins the two is the kit, [llama-server.yaml](sbx-opencode-integration/llama-server/llama-server.yaml). It
+adds two things to the `opencode` kit that `sbx` ships:
+
+- A rule that lets the sandbox reach port 8080 of the Mac, and no other port of it. From a
+  sandbox the Mac is `host.docker.internal`, and the request arrives at the Mac's `127.0.0.1`,
+  where virtgpu-container publishes the server's port: no rule of `virtgpu-container ports` is
+  needed.
+- OpenCode's configuration: the server as a provider, at
+  `http://host.docker.internal:8080/v1`, and its model as the one to start with.
+
+And what to know about it:
+
+- A sandbox keeps the kit it was made with. After a change to the kit, make another sandbox
+  (`--name` gives it a name of its own), or remove the first one.
+- The server runs with a context of 65,536 tokens (`-c` in the compose file), and the kit tells
+  OpenCode the same number (`limit.context`), so that OpenCode shortens a long conversation
+  before the server refuses it. Change the two together.
+- Another model from Hugging Face goes in front of both `docker compose` commands, as in
+  llama-chat (`LLAMA_HF_REPO`). It has to be one that calls tools. OpenCode goes on showing the
+  name in the kit: `llama-server` serves the one model it loaded, whatever name a request
+  carries. The compose file's `--temp`, `--top-p` and `--top-k` are what Flint's card
+  recommends: change them for another model.

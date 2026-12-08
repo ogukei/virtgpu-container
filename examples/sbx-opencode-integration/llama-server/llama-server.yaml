@@ -1,0 +1,55 @@
+# syntax=docker/sandbox-kit:3
+# A kit for Docker Sandboxes (sbx): OpenCode in a sandbox uses the llama-server that the compose
+# file beside this directory starts on the Mac.
+#
+#   sbx run opencode --kit ./llama-server ~/my-project
+#
+# A mixin: it adds to the `opencode` kit that sbx ships, which stays the one that installs and
+# starts OpenCode.
+schemaVersion: "3"
+kind: mixin
+displayName: llama-server on this Mac
+description: >-
+  Points OpenCode at llama.cpp's server on the Mac (virtgpu-container, port 8080) and lets the
+  sandbox reach that port.
+
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          # The Mac as the sandbox names it. With the port, since a rule without one would open
+          # every port of the Mac to the sandbox.
+          - host.docker.internal:8080
+
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      files:
+        # OpenCode's own configuration file. sbx writes it again at every start of the sandbox,
+        # so a change made to it in the sandbox does not stay: change it here.
+        - path: /home/agent/.config/opencode/opencode.json
+          content: |
+            {
+              "$schema": "https://opencode.ai/config.json",
+              "model": "llama-server/flint-1.1",
+              "provider": {
+                "llama-server": {
+                  "npm": "@ai-sdk/openai-compatible",
+                  "name": "llama-server on this Mac",
+                  "options": {
+                    "baseURL": "http://host.docker.internal:8080/v1"
+                  },
+                  "models": {
+                    "flint-1.1": {
+                      "name": "Flint 1.1",
+                      "limit": {
+                        "context": 65536,
+                        "output": 32768
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          mode: "0644"
+          description: Name llama-server as OpenCode's provider and its model as the default
