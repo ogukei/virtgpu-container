@@ -65,14 +65,14 @@ GVPROXY_DARWIN_SHA256="25d14c07b1aa04a99ceca014be7fb723be045a8884320b59e5b14dbe5
 # ---- Fedora CoreOS (stable, aarch64, applehv) ---------------------------------------------
 # From https://builds.coreos.fedoraproject.org/streams/stable.json (2026-11-02). The .sig is
 # verified against https://fedoraproject.org/fedora.gpg in CI (Linux); the Mac checks SHA-256.
-FCOS_RELEASE="45.20261030.3.1"
+FCOS_RELEASE="45.20261118.3.1"
 FCOS_RAW_GZ_URL="https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/${FCOS_RELEASE}/aarch64/fedora-coreos-${FCOS_RELEASE}-applehv.aarch64.raw.gz"
-FCOS_RAW_GZ_SHA256="6faa791083ccddc6a4b9ab31dc8835b9cedaac0ad91cfdb319d994792873ef9a"
+FCOS_RAW_GZ_SHA256="0d1c7e640336b356122310673c155c060c2a999789fbad8e55e832c8775c2362"
 FEDORA_GPG_URL="https://fedoraproject.org/fedora.gpg"
 # The same release as an OCI image (multi-arch index digest of the version tag on quay.io): what
 # an existing VM is rebased to on `virtgpu-container up` / `update-vm` (rpm-ostree, signature-verified).
 FCOS_IMAGE="quay.io/fedora/fedora-coreos"
-FCOS_IMAGE_DIGEST="sha256:a47a39fb7cc50b38d9e9bc28bc3c3a821b44fa7ab937c0bff38e052e05a84e1f"
+FCOS_IMAGE_DIGEST="sha256:e936aceab105c8c3317aa42dedb1f2838ab78aee6f89a4dec7ac14130620adce"
 
 # ---- containers ----------------------------------------------------------------------------
 # The GGML-VirtGPU frontend (guest/backend.Containerfile) is built on the base that the llama.cpp
