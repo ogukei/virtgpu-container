@@ -186,11 +186,14 @@ llama.cpp project's images:
 
 | Kind | Model | With |
 | --- | --- | --- |
-| Text generation | Gemma 3 4B, Gemma 4 E2B, Gemma 4 26B A4B, Llama 3.2 3B, Qwen4 35B A3B, Flint 1.1 | `llama-server` (the [llama-chat example](../examples/README.md#llama-chat)); `llama-bench` |
+| Text generation | Gemma 3 4B, Gemma 4 E2B, Gemma 4 26B A4B, Llama 3.2 3B, Qwen4 35B A3B, Flint 1.1, Muse Glimmer 1.5 30B | `llama-server` (the [llama-chat example](../examples/README.md#llama-chat)); `llama-bench` |
 | Image input | Gemma 3 4B with its projector (`mmproj`) | `llama-server` (the [llama-chat example](../examples/README.md#llama-chat)) |
 | Embeddings | EmbeddingGemma 300M | `llama-server --embedding` (the [llama-embeddings example](../examples/README.md#llama-embeddings)) |
 | Text to speech | Qwen3-TTS | `llama-server` (the [llama-tts example](../examples/README.md#llama-tts)); `llama-tts`, in the `full` image |
 | Image generation | Qwen-Image 2.1 Turbo | `sd-cli` of stable-diffusion.cpp, built as in the [stable-diffusion example](../examples/README.md#stable-diffusion) |
+
+Muse Glimmer 1.5 ran as a text model, started with `--no-mmproj`: the llama.cpp of this release
+does not have its projector for images and video yet.
 
 Image input is about 18x faster with the GPU: the part of a model that reads an image runs on
 it too, and a prompt with one image took 2.4 seconds against 43 with that part on the VM's CPU
