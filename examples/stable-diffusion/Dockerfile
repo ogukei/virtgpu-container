@@ -18,7 +18,7 @@ ARG LLAMA_CPP_TAG
 # stable-diffusion.cpp master-1104-5dcfa79, the commit this example was tried with
 ARG SD_CPP_COMMIT=5dcfa79801213f23e27b3e83617350ebb8ea93aa
 # Compilers running at once. Some files of stable-diffusion.cpp take well over 1 GB each to
-# compile; in a VM with 4 GB, one per CPU gets the compiler killed.
+# compile and one takes more than 3 GB: the build needs a VM of 8 GiB (examples/README.md).
 ARG BUILD_JOBS=2
 
 WORKDIR /src

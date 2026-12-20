@@ -246,7 +246,8 @@ llama.cpp does not make pictures. [stable-diffusion.cpp](https://github.com/leej
 does, on the same ggml, and this example builds it so that it runs on the GPU here.
 
 ```sh
-virtgpu-container up
+virtgpu-container down
+VIRTGPU_CONTAINER_MEMORY_MIB=8192 virtgpu-container up
 export DOCKER_HOST="$(virtgpu-container socket)"
 export LLAMA_CPP_TAG="$(virtgpu-container image-tag)"
 cd examples/stable-diffusion
@@ -255,8 +256,11 @@ docker compose run --rm models
 docker compose run --rm -T generate "a lovely cat holding a sign that says hello" > cat.png
 ```
 
-- `build` compiles ggml and stable-diffusion.cpp in the VM, two files at a time so that the
-  compiler fits the VM's memory: about five minutes on an M4 Pro.
+- The VM is started with 8 GiB of memory, not the 4 GiB it has by default
+  ([VM size](../docs/usage.md#vm-size)): one file of stable-diffusion.cpp takes more than 3 GB
+  to compile. With 4 GiB the compiler is killed and the build stops.
+- `build` compiles ggml and stable-diffusion.cpp in the VM, two files at a time: about five
+  minutes on an M4 Pro.
 - `models` downloads the model's three files into a volume, 9.9 GB of the VM's disk, and checks
   each against its SHA-256. Run again, it only checks.
 - `generate` writes one picture, a PNG of 1024x1024, to its standard output, and
