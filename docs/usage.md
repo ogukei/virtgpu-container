@@ -156,7 +156,7 @@ curl http://127.0.0.1:8080/health
 ```
 
 The project publishes two more kinds, and `image-tag` takes the kind: `light` is `llama-cli`
-alone, and `full` (about 1.05 GB) has every tool behind one entrypoint, for example:
+alone, and `full` (about 950 MB) has every tool behind one entrypoint, for example:
 
 ```sh
 docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag full)" --bench -h
@@ -216,7 +216,7 @@ docker run --rm "ghcr.io/ggml-org/llama.cpp:$(virtgpu-container image-tag full)"
   --bench -hf bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M -p 512 -n 128 -r 5 -ngl 99
 ```
 
-This pulls the `full` image (about 1.05 GB) and downloads the model (2.0 GB) into the container,
+This pulls the `full` image (about 950 MB) and downloads the model (2.0 GB) into the container,
 which is removed when the run ends.
 
 ## Limitations
@@ -313,7 +313,7 @@ place. The model runs on the GPU.
 ### The images are not part of virtgpu-container
 
 They come from the llama.cpp project's registry. The first use of an image needs the network
-(about 310 MB for `server` and `light`, about 1.05 GB for `full`), and what a tag holds is up to
+(about 310 MB for `server` and `light`, about 950 MB for `full`), and what a tag holds is up to
 that project. Images are Linux arm64.
 
 ### What follows from this
