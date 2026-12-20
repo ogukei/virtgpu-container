@@ -236,7 +236,7 @@ Three things make a program on `llama-cpp-python` use the GPU:
 - The version of `llama-cpp-python` is pinned. It compiles the llama.cpp that it vendors, which
   has to fit the GPU backend of this release of virtgpu-container (see
   [Limitations](../docs/usage.md#it-has-to-be-the-llamacpp-of-this-release)). The pinned one has
-  a llama.cpp from just after v1.0.0, older than the one this release is built for (v1.1.1), and
+  a llama.cpp from just after v1.0.0, older than the one this release is built for (v1.2.0), and
   the example was tried with it; another may load the backend and then fail or give wrong
   results.
 
@@ -299,7 +299,7 @@ What makes stable-diffusion.cpp use the GPU, and what to know about it:
   Mac's GPU does not run in that form may stop the VM.
 - The model's weights take about 9 GB of the Mac's memory. The example was tried on a Mac with
   64 GB.
-- It was tried with llama.cpp v1.1.1 and stable-diffusion.cpp `master-1104-5dcfa79`, the commit
+- It was tried with llama.cpp v1.2.0 and stable-diffusion.cpp `master-1104-5dcfa79`, the commit
   the Dockerfile names.
 - The picture is not the same, pixel for pixel, as the one a CPU makes from the same prompt and
   seed: the two compute in a different order. On the GPU the same prompt and seed give the same
