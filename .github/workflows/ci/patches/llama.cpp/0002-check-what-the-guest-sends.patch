@@ -19,10 +19,14 @@ from the guest. It used several things from a request as they came:
   get_alloc_size) keeps guest addresses in its pointers, and its type
   and op index tables on the host. Clear the pointers, read the sources
   up to the first empty slot and empty the slots after it, and take
-  only a type and an op that exist. The buffer handle that may follow
-  such a tensor is skipped: what takes these tensors reads shapes, not
-  buffers, and the frontend does not send the buffer's handle there
-  (apir_encode_ggml_buffer_handle writes the address of its argument).
+  only a type and an op that exist. The numbers of the types have gaps
+  (types that were removed, and 44 to 142 since ggml 1.3.0): ggml gives
+  a type in a gap a block size of 0, and it is refused like a number
+  past the last one, here and in a graph. The buffer handle that may
+  follow such a tensor is skipped: what takes these tensors reads
+  shapes, not buffers, and the frontend does not send the buffer's
+  handle there (apir_encode_ggml_buffer_handle writes the address of
+  its argument).
 - A graph may name tensor ids that were not sent, or types and ops that
   do not exist, or start with counts that do not fit what was sent.
   Such a graph is refused as a whole.
@@ -75,24 +79,26 @@ writes to is still the guest's word (the callback into virglrenderer
 gives a pointer and no size), and a graph's shapes and strides are not
 checked against what its ops need.
 ---
- .../ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp | 76 +++++++++++++++++++++-
+ .../ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp | 79 +++++++++++++++++++++-
  .../backend/backend-dispatched-backend.cpp         |  7 +-
  .../backend/backend-dispatched-buffer-type.cpp     | 39 +++++++++--
- .../backend/backend-dispatched-buffer.cpp          | 29 ++++++++-
+ .../backend/backend-dispatched-buffer.cpp          | 29 +++++++-
  .../backend/backend-dispatched-device.cpp          | 28 +++++++-
- .../src/ggml-virtgpu/backend/shared/apir_cs_ggml.h | 60 +++++++++++++++--
- 6 files changed, 222 insertions(+), 17 deletions(-)
+ .../src/ggml-virtgpu/backend/shared/apir_cs_ggml.h | 62 +++++++++++++++--
+ 6 files changed, 227 insertions(+), 17 deletions(-)
 
 diff --git a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
-index 60a8a93bf..83a578b99 100644
+index 60a8a93bf..dd3f4a0fa 100644
 --- a/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
 +++ b/ggml/src/ggml-virtgpu/backend/apir_cs_ggml-rpc-back.cpp
-@@ -28,6 +28,12 @@ std::unordered_set<ggml_backend_buffer_t> apir_get_track_backend_buffers() {
+@@ -28,6 +28,14 @@ std::unordered_set<ggml_backend_buffer_t> apir_get_track_backend_buffers() {
  }
  
  ggml_tensor * apir_deserialize_tensor(ggml_context * ctx, const apir_rpc_tensor * tensor) {
-+    // MODIFIED by virtgpu-container: the type and the op index tables on the host
-+    if (tensor->type >= GGML_TYPE_COUNT || tensor->op >= GGML_OP_COUNT) {
++    // MODIFIED by virtgpu-container: the type and the op index tables on the host. The numbers of
++    // the types have gaps, and a type that does not exist has a block size of 0.
++    if (tensor->type >= GGML_TYPE_COUNT || ggml_blck_size((ggml_type) tensor->type) == 0 ||
++        tensor->op >= GGML_OP_COUNT) {
 +        GGML_LOG_WARN("ggml-virtgpu-backend: %s: Invalid type or op from guest\n", __func__);
 +        return nullptr;
 +    }
@@ -100,7 +106,7 @@ index 60a8a93bf..83a578b99 100644
      ggml_tensor * result =
          ggml_new_tensor_4d(ctx, (ggml_type) tensor->type, tensor->ne[0], tensor->ne[1], tensor->ne[2], tensor->ne[3]);
      for (uint32_t i = 0; i < GGML_MAX_DIMS; i++) {
-@@ -51,6 +57,9 @@ ggml_tensor * apir_deserialize_tensor(ggml_context * ctx, const apir_rpc_tensor
+@@ -51,6 +59,9 @@ ggml_tensor * apir_deserialize_tensor(ggml_context * ctx, const apir_rpc_tensor
  
          GGML_ASSERT(tensor_data + tensor_size >= tensor_data);  // check for overflow
          GGML_ASSERT(tensor_data >= buffer_start && tensor_data + tensor_size <= buffer_start + buffer_size);
@@ -110,7 +116,7 @@ index 60a8a93bf..83a578b99 100644
      }
  
      result->op = (ggml_op) tensor->op;
-@@ -73,7 +82,7 @@ ggml_tensor * apir_create_node(uint64_t
+@@ -73,7 +84,7 @@ ggml_tensor * apir_create_node(uint64_t
      if (tensor_map.find(id) != tensor_map.end()) {
          return tensor_map[id];
      }
@@ -119,7 +125,7 @@ index 60a8a93bf..83a578b99 100644
      ggml_tensor *           result = apir_deserialize_tensor(ctx, tensor);
      if (result == nullptr) {
          return nullptr;
-@@ -91,6 +100,12 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
+@@ -91,6 +102,12 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
                                       uint32_t                n_tensors,
                                       const apir_rpc_tensor * tensors,
                                       const uint64_t *        nodes) {
@@ -132,7 +138,7 @@ index 60a8a93bf..83a578b99 100644
      size_t buf_size = ggml_tensor_overhead() * (n_nodes + n_tensors) + ggml_graph_overhead_custom(n_nodes, false);
      ggml_init_params params = {
          /*.mem_size   =*/buf_size,
-@@ -104,6 +119,26 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
+@@ -104,6 +121,27 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
      for (uint32_t i = 0; i < n_tensors; i++) {
          tensor_ptrs[tensors[i].id] = &tensors[i];
      }
@@ -142,7 +148,8 @@ index 60a8a93bf..83a578b99 100644
 +    auto known = [&tensor_ptrs](uint64_t id) { return id == 0 || tensor_ptrs.find(id) != tensor_ptrs.end(); };
 +    bool valid = true;
 +    for (uint32_t i = 0; i < n_tensors && valid; i++) {
-+        valid = tensors[i].type < GGML_TYPE_COUNT && tensors[i].op < GGML_OP_COUNT && known(tensors[i].view_src);
++        valid = tensors[i].type < GGML_TYPE_COUNT && ggml_blck_size((ggml_type) tensors[i].type) != 0 &&
++                tensors[i].op < GGML_OP_COUNT && known(tensors[i].view_src);
 +        for (int j = 0; j < GGML_MAX_SRC && valid; j++) {
 +            valid = known(tensors[i].src[j]);
 +        }
@@ -159,7 +166,7 @@ index 60a8a93bf..83a578b99 100644
      std::unordered_map<uint64_t, ggml_tensor *> tensor_map;
      for (uint32_t i = 0; i < n_nodes; i++) {
          int64_t id;
-@@ -111,5 +146,44 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
+@@ -111,5 +149,44 @@ ggml_cgraph * apir_deserialize_graph(uint32_t                n_nodes,
          graph->nodes[i] = apir_create_node(id, ctx, tensor_ptrs, tensor_map);
      }
  
@@ -431,10 +438,10 @@ index 87872df1c..b3502a2a6 100644
      return 0;
  }
 diff --git a/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h b/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h
-index fabe3e401..97890547b 100644
+index fabe3e401..b6da0844d 100644
 --- a/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h
 +++ b/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h
-@@ -207,25 +207,77 @@ static inline void apir_encode_ggml_tensor_inline(apir_encoder * enc, const ggml
+@@ -207,25 +207,79 @@ static inline void apir_encode_ggml_tensor_inline(apir_encoder * enc, const ggml
      }
  }
  
@@ -442,8 +449,10 @@ index fabe3e401..97890547b 100644
 +// The tensor arrives as the guest's own struct, so every field is the guest's choice. The type
 +// and the op index tables on the host, and the pointers are guest addresses.
 +
-+static inline bool apir_tensor_enums_in_range(const ggml_tensor * tensor) {
-+    return (uint32_t) tensor->type < GGML_TYPE_COUNT && (uint32_t) tensor->op < GGML_OP_COUNT;
++// The numbers of the types have gaps, and a type that does not exist has a block size of 0.
++static inline bool apir_tensor_type_and_op_exist(const ggml_tensor * tensor) {
++    return (uint32_t) tensor->type < GGML_TYPE_COUNT && ggml_blck_size(tensor->type) != 0 &&
++           (uint32_t) tensor->op < GGML_OP_COUNT;
 +}
 +
 +// A tensor that came along with the op (a source, or the view source). The host looks at its
@@ -460,7 +469,7 @@ index fabe3e401..97890547b 100644
 +        tensor->src[i] = NULL;
 +    }
 +
-+    return apir_tensor_enums_in_range(tensor);
++    return apir_tensor_type_and_op_exist(tensor);
 +}
 +
  static inline const ggml_tensor * apir_decode_ggml_tensor_inplace(apir_decoder * dec) {
@@ -473,7 +482,7 @@ index fabe3e401..97890547b 100644
  
 -    // tensor->data is a pointer inside the device buffer. No need to touch it
 -    // tensor->buffer is a pointer to a buffer. Decode the buffer handle encoded in sequence.
-+    bool ok = apir_tensor_enums_in_range(tensor);
++    bool ok = apir_tensor_type_and_op_exist(tensor);
 +
 +    // A buffer handle follows when tensor->buffer is set. It is skipped and the tensor gets no
 +    // buffer: supports_op and get_alloc_size read shapes, not buffers, and the frontend does not
