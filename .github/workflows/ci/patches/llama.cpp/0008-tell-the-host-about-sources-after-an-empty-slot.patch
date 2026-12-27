@@ -1,0 +1,179 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: virtgpu-container <noreply@github.com>
+Date: Mon, 28 Dec 2026 12:00:00 +0900
+Subject: [PATCH] Tell the host about sources after an empty slot
+
+The frontend asks the host whether its backend runs an op and how much
+memory the op needs (0001, 0005). It sends the op, followed by one
+tensor per source for as long as the source slots are not empty, and
+the host reads them the same way. An op that fills a slot after an
+empty one could not be described, so the frontend refused it without
+asking and answered its size without asking. Flash attention over K/V
+rows is such an op (src[5] without src[4]): llama.cpp fell back to
+flash attention over the whole cache with a dense mask. A matmul with
+a scale for its input and none for its weights is another: it ran on
+the CPU.
+
+The op is sent with its source pointers as they are, so the host can
+tell the filled slots from the empty ones. Send one tensor for each
+filled slot, in the order of the slots, and read them so. The frontend
+asks about every op, and the key of its kept answers says which slots
+are filled.
+
+On the host every filled slot is replaced by the tensor that was sent
+for it and checked as before. A filled slot for which nothing was sent
+makes the read fail and the request is refused: before, such a slot
+was emptied.
+
+Both sides change, and they must be of the same build: a host without
+this change reads the sources up to the first empty slot and would
+answer for flash attention over K/V rows as if it had no row lists.
+---
+ .../src/ggml-virtgpu/backend/shared/apir_cs_ggml.h | 11 ++++-----
+ ggml/src/ggml-virtgpu/ggml-backend-buffer-type.cpp |  6 -----
+ ggml/src/ggml-virtgpu/ggml-backend-device.cpp      |  5 ----
+ ggml/src/ggml-virtgpu/ggml-remoting.h              | 27 ++++++++--------------
+ ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp   | 15 ++++++++----
+ 5 files changed, 24 insertions(+), 40 deletions(-)
+
+diff --git a/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h b/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h
+index b6da084..3e34f59 100644
+--- a/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h
++++ b/ggml/src/ggml-virtgpu/backend/shared/apir_cs_ggml.h
+@@ -262,13 +262,12 @@ static inline const ggml_tensor * apir_decode_ggml_tensor_inplace(apir_decoder *
+         ok                            = apir_attached_tensor_ok(tensor_view_src) && ok;
+     }
+ 
+-    // one tensor follows for each source up to the first empty slot; the slots after it are not
+-    // sent, so what they hold is a guest address
+-    bool src_ended = false;
++    // one tensor follows for each source slot that is not empty, in the order of the slots. A
++    // filled slot may come after an empty one (flash attention over K/V rows: src[5] without
++    // src[4]). What a filled slot holds is a guest address: it is replaced by the tensor that was
++    // sent for it, and when none was sent the read fails and the request is refused.
+     for (int i = 0; i < GGML_MAX_SRC; i++) {
+-        if (src_ended || !tensor->src[i]) {
+-            src_ended      = true;
+-            tensor->src[i] = NULL;
++        if (!tensor->src[i]) {
+             continue;
+         }
+         ggml_tensor * tensor_src = (ggml_tensor *) (uintptr_t) apir_decoder_use_inplace(dec, sizeof(ggml_tensor));
+diff --git a/ggml/src/ggml-virtgpu/ggml-backend-buffer-type.cpp b/ggml/src/ggml-virtgpu/ggml-backend-buffer-type.cpp
+index 3cc7b94..dad67fc 100644
+--- a/ggml/src/ggml-virtgpu/ggml-backend-buffer-type.cpp
++++ b/ggml/src/ggml-virtgpu/ggml-backend-buffer-type.cpp
+@@ -63,12 +63,6 @@ static size_t ggml_backend_remoting_buffer_type_get_alloc_size(ggml_backend_buff
+     // needs beyond the tensor itself was never reserved: Metal keeps working data behind the
+     // result of TOP_K, CUMSUM, ARGSORT, ARGMAX, MUL_MAT_ID and FLASH_ATTN_EXT, and wrote it over
+     // whatever came next in the buffer. Ask the host for every tensor.
+-    //
+-    // An op whose sources have a gap cannot be described to the host. supports_op refuses such
+-    // an op, so the scheduler does not give it to the host.
+-    if (ggml_remoting_op_has_src_gap(tensor)) {
+-        return ggml_nbytes(tensor);
+-    }
+ 
+     // The planner asks about every node of every graph, several times. The host's answer depends
+     // only on what is in the key, so each distinct question costs one round trip.
+diff --git a/ggml/src/ggml-virtgpu/ggml-backend-device.cpp b/ggml/src/ggml-virtgpu/ggml-backend-device.cpp
+index 28e88fc..9affe58 100644
+--- a/ggml/src/ggml-virtgpu/ggml-backend-device.cpp
++++ b/ggml/src/ggml-virtgpu/ggml-backend-device.cpp
+@@ -52,11 +52,6 @@ static bool ggml_backend_remoting_device_supports_op(ggml_backend_dev_t dev, con
+     return true;
+ #else
+     // MODIFIED by virtgpu-container: from here to the #endif.
+-    // An op whose sources have a gap cannot be described to the host (ggml-remoting.h).
+-    if (ggml_remoting_op_has_src_gap(op)) {
+-        return false;
+-    }
+-
+     // The scheduler asks about every node each time it splits a graph. The host's answer depends
+     // only on what is in the key, so each distinct question costs one round trip.
+     const std::string key = ggml_remoting_op_key(op);
+diff --git a/ggml/src/ggml-virtgpu/ggml-remoting.h b/ggml/src/ggml-virtgpu/ggml-remoting.h
+index 49e8bed..43426bd 100644
+--- a/ggml/src/ggml-virtgpu/ggml-remoting.h
++++ b/ggml/src/ggml-virtgpu/ggml-remoting.h
+@@ -19,24 +19,10 @@
+ #define USE_METAL_GUEST_SUPPORTS_OP 0
+ 
+ // MODIFIED by virtgpu-container: from here to DEV_TO_GPU.
+-// An op is sent to the host as its own struct, followed by one struct per source for as long as
+-// the source slots are not empty (apir_encode_op_shape in virtgpu-forward-device.cpp). An op
+-// whose sources have a gap cannot be described this way. Flash attention over K/V rows is one: it fills src[5] and leaves
+-// src[4] empty.
+-static inline bool ggml_remoting_op_has_src_gap(const ggml_tensor * op) {
+-    bool src_ended = false;
+-    for (int i = 0; i < GGML_MAX_SRC; i++) {
+-        if (!op->src[i]) {
+-            src_ended = true;
+-        } else if (src_ended) {
+-            return true;
+-        }
+-    }
+-    return false;
+-}
+-
+ // What the host's answers about an op depend on (supports_op, get_alloc_size): the op, its type,
+-// shape, strides and params, and the type, shape and strides of its sources.
++// shape, strides and params, which of its source slots are filled, and the type, shape and
++// strides of those sources. A filled slot may come after an empty one: flash attention over K/V
++// rows fills src[5] and leaves src[4] empty.
+ static inline std::string ggml_remoting_op_key(const ggml_tensor * op) {
+     std::string key;
+     auto        add = [&key](const void * data, size_t size) { key.append((const char *) data, size); };
+@@ -45,7 +31,12 @@ static inline std::string ggml_remoting_op_key(const ggml_tensor * op) {
+     add(op->ne, sizeof(op->ne));
+     add(op->nb, sizeof(op->nb));
+     add(op->op_params, sizeof(op->op_params));
+-    for (int i = 0; i < GGML_MAX_SRC && op->src[i]; i++) {
++    for (int i = 0; i < GGML_MAX_SRC; i++) {
++        const char filled = op->src[i] ? 1 : 0;
++        add(&filled, sizeof(filled));
++        if (!filled) {
++            continue;
++        }
+         add(&op->src[i]->type, sizeof(op->src[i]->type));
+         add(op->src[i]->ne, sizeof(op->src[i]->ne));
+         add(op->src[i]->nb, sizeof(op->src[i]->nb));
+diff --git a/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp b/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp
+index 016201a..24c12e3 100644
+--- a/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp
++++ b/ggml/src/ggml-virtgpu/virtgpu-forward-device.cpp
+@@ -112,7 +112,8 @@ void apir_device_get_memory(virtgpu * gpu, size_t * free, size_t * total) {
+ // One answer of Metal does look at pointers: for flash attention it compares the view sources of
+ // K and V, to see whether V is a view of K. With the pointers cleared it takes them for two
+ // tensors and reserves the working copy of V on its own, which is the larger size for any K/V
+-// of more than a few dozen rows.
++// of more than a few dozen rows. Over K/V rows the same holds for the row lists, and llama.cpp
++// makes none shorter than 256 rows.
+ static ggml_tensor apir_tensor_shape_only(const ggml_tensor * tensor, bool keep_src) {
+     ggml_tensor shape = *tensor;
+ 
+@@ -129,16 +130,20 @@ static ggml_tensor apir_tensor_shape_only(const ggml_tensor * tensor, bool keep_
+     return shape;
+ }
+ 
+-// The host reads the op, then one tensor per source for as long as the op's source slots are not
+-// empty (apir_decode_ggml_tensor_inplace). It stops at the first empty slot, so the caller must
+-// not ask about an op whose sources have a gap.
++// The host reads the op, then one tensor for each source slot of the op that is not empty, in the
++// order of the slots (apir_decode_ggml_tensor_inplace). The op goes with its source pointers as
++// they are, which is how the host knows the filled slots: a filled slot may come after an empty
++// one (flash attention over K/V rows fills src[5] and leaves src[4] empty).
+ void apir_encode_op_shape(apir_encoder * encoder, const ggml_tensor * op) {
+     const size_t tensor_size = sizeof(ggml_tensor);
+ 
+     ggml_tensor op_shape = apir_tensor_shape_only(op, true);
+     apir_encoder_write(encoder, tensor_size, &op_shape, tensor_size);
+ 
+-    for (int i = 0; i < GGML_MAX_SRC && op->src[i]; i++) {
++    for (int i = 0; i < GGML_MAX_SRC; i++) {
++        if (!op->src[i]) {
++            continue;
++        }
+         ggml_tensor src_shape = apir_tensor_shape_only(op->src[i], false);
+         apir_encoder_write(encoder, tensor_size, &src_shape, tensor_size);
+     }
