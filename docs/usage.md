@@ -296,20 +296,6 @@ W ggml-virtgpu: Host minor (1) and guest minor (2) version differ
 The two ends compare protocol versions when they connect. The virglrenderer branch pinned on
 the Mac side is one minor revision behind llama.cpp's, and the two work together.
 
-### Flash attention over K/V rows is not used
-
-Two lines are expected when a model starts:
-
-```
-W resolve_fused_ops: layer 0 is assigned to device [virtgpu] MTL0 but Flash Attention over K/V rows is assigned to device CPU (usually due to missing support)
-W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
-```
-
-llama.cpp asks the backend in the container which operations the GPU runs, and the backend asks
-the Mac. One form of flash attention, the one over rows of the key and value cache, cannot be
-put to the Mac, so the backend declines it and llama.cpp uses plain flash attention in its
-place. The model runs on the GPU.
-
 ### The images are not part of virtgpu-container
 
 They come from the llama.cpp project's registry. The first use of an image needs the network
