@@ -26,7 +26,7 @@ llama.cpp / ggml                                   MIT      licenses/llama.cpp.t
   https://github.com/ggml-org/llama.cpp  (commit LLAMA_CPP_COMMIT in VERSIONS)
   Copyright (c) 2023-2026 The ggml authors. The Metal shader library is embedded in
   libggml-metal.
-  MODIFIED: built with the patches in .github/workflows/ci/patches/llama.cpp/ applied. Four of
+  MODIFIED: built with the patches in .github/workflows/ci/patches/llama.cpp/ applied. Five of
   them change these libraries, in ggml/src/ggml-virtgpu/backend/:
     0002-check-what-the-guest-sends.patch      libggml-virtgpu-backend checks what the guest
                                                sends before it uses it
@@ -38,6 +38,9 @@ llama.cpp / ggml                                   MIT      licenses/llama.cpp.t
     0007-let-one-context-hold-the-backend.patch
                                                libggml-virtgpu-backend serves the one program
                                                that has the backend, and no other
+    0008-tell-the-host-about-sources-after-an-empty-slot.patch
+                                               libggml-virtgpu-backend reads an op's sources
+                                               slot by slot, past an empty slot
   Each change is marked in the source with a comment starting "MODIFIED by virtgpu-container".
 
 llama.cpp, GGML-VirtGPU frontend for containers    MIT      licenses/llama.cpp.txt
@@ -45,7 +48,7 @@ llama.cpp, GGML-VirtGPU frontend for containers    MIT      licenses/llama.cpp.t
   A Linux arm64 library: `virtgpu-container up` copies it into the VM, and the VM gives it to
   every container. Built from the same llama.cpp commit by guest/backend.Containerfile on
   BACKEND_BASE_IMAGE (in VERSIONS).
-  MODIFIED: built with the patches in .github/workflows/ci/patches/llama.cpp/ applied. Three of
+  MODIFIED: built with the patches in .github/workflows/ci/patches/llama.cpp/ applied. Four of
   them change this library, in ggml/src/ggml-virtgpu/:
     0001-ask-the-host-which-ops-it-runs.patch  ask the host which ops its backend runs instead
                                                of taking every op
@@ -54,6 +57,9 @@ llama.cpp, GGML-VirtGPU frontend for containers    MIT      licenses/llama.cpp.t
                                                of reserving the size of its result
     0006-say-that-the-gpu-is-in-use.patch      when another program has the GPU, say so and
                                                exit instead of aborting with a code
+    0008-tell-the-host-about-sources-after-an-empty-slot.patch
+                                               ask the host about an op that fills a source
+                                               slot after an empty one, instead of refusing it
   Each change is marked in the source with a comment starting "MODIFIED by virtgpu-container".
   It contains the venus_hw.h header from virglrenderer (MIT,
   Copyright 2020 Chromium; licenses/virglrenderer-venus_hw.h.txt, taken from the header at build
