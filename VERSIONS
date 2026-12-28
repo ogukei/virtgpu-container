@@ -26,8 +26,8 @@ VIRGL_COMMIT="40a802c0c629496cea05e8eb4d4aceff9a1fa58f"   # branch head, 2026-02
 # Each is a release tag and the commit that tag named when it was pinned. The commit is what gets
 # built: a tag can be moved upstream, a commit cannot.
 LIBKRUN_REPO="https://github.com/containers/libkrun.git"
-LIBKRUN_TAG="v1.19.8"          # balloon Replace mode: reported free pages go back to the host on macOS; 2026-11-06
-LIBKRUN_COMMIT="c4d283c233bc0ae1993c289ec2a1b4da2242f1f8"
+LIBKRUN_TAG="v2.0.0"          # balloon Replace mode: reported free pages go back to the host on macOS; 2026-11-06
+LIBKRUN_COMMIT="35010041be248e17d662730b1869d249151918e2"
 KRUNKIT_REPO="https://github.com/containers/krunkit.git"
 KRUNKIT_TAG="v1.3.2"           # 2026-07-03; carries edk2/KRUN_EFI.silent.fd since ee24161; + ci/patches/krunkit
 KRUNKIT_COMMIT="a096d4aa3dc70fc1b577eaef4829b19abf9fa7ad"
@@ -40,7 +40,7 @@ EDK2_FD_SHA256="9ba725c245f634c86d9cc0850ddcb60b7efe05c6abb53f7ebabf9cd0b070d3de
 #      from /opt/homebrew at runtime). manifest.json in the bundle records the versions that went in.
 
 # ---- Rust toolchain for the virtgpu-container CLI (rust-toolchain.toml must name the same version) ----
-RUST_TOOLCHAIN="1.100.1"
+RUST_TOOLCHAIN="1.101.0"
 
 # ---- dev container (.devcontainer/): where .github/workflows/ci/check.sh runs; nothing here ships ----
 # rustup-init for aarch64-unknown-linux-gnu, checked against the hash published next to it
@@ -49,7 +49,7 @@ RUSTUP_VERSION="1.29.3"
 RUSTUP_SHA256_ARM64="9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282"
 # @devcontainers/cli on npm, and the Node major that runs it (both outside the container). The pins
 # workflow follows rustup-init and the CLI; the Node major is moved by hand, when the LTS changes.
-DEVCONTAINERS_CLI_VERSION="0.92.0"
+DEVCONTAINERS_CLI_VERSION="0.93.0"
 NODE_MAJOR="24"
 
 # ---- deployment target: every Mach-O in the bundle must run on this macOS (CI checks minos) --
