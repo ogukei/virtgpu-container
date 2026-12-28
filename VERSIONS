@@ -45,8 +45,8 @@ RUST_TOOLCHAIN="1.100.1"
 # ---- dev container (.devcontainer/): where .github/workflows/ci/check.sh runs; nothing here ships ----
 # rustup-init for aarch64-unknown-linux-gnu, checked against the hash published next to it
 # (static.rust-lang.org/rustup/archive/<version>/aarch64-unknown-linux-gnu/rustup-init.sha256)
-RUSTUP_VERSION="1.29.3"
-RUSTUP_SHA256_ARM64="9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282"
+RUSTUP_VERSION="1.29.4"
+RUSTUP_SHA256_ARM64="62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125"
 # @devcontainers/cli on npm, and the Node major that runs it (both outside the container). The pins
 # workflow follows rustup-init and the CLI; the Node major is moved by hand, when the LTS changes.
 DEVCONTAINERS_CLI_VERSION="0.92.0"
@@ -65,14 +65,14 @@ GVPROXY_DARWIN_SHA256="25d14c07b1aa04a99ceca014be7fb723be045a8884320b59e5b14dbe5
 # ---- Fedora CoreOS (stable, aarch64, applehv) ---------------------------------------------
 # From https://builds.coreos.fedoraproject.org/streams/stable.json (2026-11-02). The .sig is
 # verified against https://fedoraproject.org/fedora.gpg in CI (Linux); the Mac checks SHA-256.
-FCOS_RELEASE="45.20261030.3.1"
+FCOS_RELEASE="45.20261201.3.2"
 FCOS_RAW_GZ_URL="https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/${FCOS_RELEASE}/aarch64/fedora-coreos-${FCOS_RELEASE}-applehv.aarch64.raw.gz"
-FCOS_RAW_GZ_SHA256="6faa791083ccddc6a4b9ab31dc8835b9cedaac0ad91cfdb319d994792873ef9a"
+FCOS_RAW_GZ_SHA256="23ede000babd1977ed26f0e58f2601cd9b3bf7120305de59e7081a42de3ca382"
 FEDORA_GPG_URL="https://fedoraproject.org/fedora.gpg"
 # The same release as an OCI image (multi-arch index digest of the version tag on quay.io): what
 # an existing VM is rebased to on `virtgpu-container up` / `update-vm` (rpm-ostree, signature-verified).
 FCOS_IMAGE="quay.io/fedora/fedora-coreos"
-FCOS_IMAGE_DIGEST="sha256:a47a39fb7cc50b38d9e9bc28bc3c3a821b44fa7ab937c0bff38e052e05a84e1f"
+FCOS_IMAGE_DIGEST="sha256:3ac81ae22576a6bc3d7593fe93560f0a3ee7eca45857335123c2efe55cd23a25"
 
 # ---- containers ----------------------------------------------------------------------------
 # The GGML-VirtGPU frontend (guest/backend.Containerfile) is built on the base that the llama.cpp
